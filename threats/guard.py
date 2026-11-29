@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from classification.registry_rules import rule_for
 from common.config import get_settings
-from integrations.brand_watch import default_watchlist
+from integrations.brand_watch import default_watchlist, global_watchlist
 from integrations.lookalike import top_index
 
 
@@ -29,6 +29,8 @@ def protected_owner(session: Session, name: str) -> str | None:
         if (candidate := ".".join(parts[i:])) in domains:
             return candidate
     if official := default_watchlist().official_domain(name):
+        return official
+    if official := global_watchlist().official_domain(name):
         return official
     if rule := rule_for(name):
         return f".{rule.suffix}"

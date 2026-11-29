@@ -12,7 +12,7 @@
 #     country's domain (vodafone.al, a .cz partner portal) for it.
 #   * names under an `official` domain are ignored; matches are queued for a scan at high priority and always
 #     end in human review (a model's suspicion never becomes a published threat flag).
-version: draft-2026-11-08
+version: 2026-11-29
 brands:
   # --- banks and payment
   - {name: Garanti BBVA, sector: bank, substrings: [garantibbva], official: [garantibbva.com.tr]}
@@ -28,25 +28,43 @@ brands:
   - {name: Enpara, sector: bank, substrings: [enpara], official: [enpara.com]}
   - {name: Kuveyt Türk, sector: bank, substrings: [kuveytturk], official: [kuveytturk.com.tr]}
   - {name: Papara, sector: payment, substrings: [papara], official: [papara.com]}
-  # --- public services
+  - {name: Paycell, sector: payment, substrings: [paycell], official: [paycell.com.tr]}
+  - {name: Tosla, sector: payment, substrings: [toslakart], tokens: [tosla], official: [tosla.com]}
+  - {name: Param, sector: payment, substrings: [paramkart, parampay], official: [param.com.tr]}
+  # --- public services and utilities
   - {name: e-Devlet, sector: government, substrings: [edevlet, turkiyegov], official: [turkiye.gov.tr]}
   - {name: PTT, sector: government, tokens: [ptt], substrings: [pttkargo, pttavm], official: [ptt.gov.tr, pttavm.com]}
-  - {name: HGS, sector: government, tokens: [hgs], official: [ptt.gov.tr]}
+  - {name: HGS, sector: government, tokens: [hgs], official: [ptt.gov.tr, hgsmusteri.ptt.gov.tr]}
   - {name: SGK, sector: government, tokens: [sgk], official: [sgk.gov.tr]}
   - {name: Gelir İdaresi, sector: government, tokens: [gib], substrings: [gelirdaresi, gelir-idaresi], official: [gib.gov.tr]}
   - {name: MHRS / e-Nabız, sector: government, substrings: [enabiz], tokens: [mhrs], official: [mhrs.gov.tr, enabiz.gov.tr]}
+  - {name: UYAP, sector: government, tokens: [uyap], substrings: [uyapvatandas], official: [uyap.gov.tr]}
+  - {name: ÖSYM, sector: government, tokens: [osym], substrings: [aisosym], official: [osym.gov.tr]}
+  - {name: TOKİ, sector: government, tokens: [toki], substrings: [tokibasvuru], official: [toki.gov.tr]}
+  - {name: İSKİ, sector: government, tokens: [iski], official: [iski.istanbul, iski.gov.tr]}
+  - {name: İGDAŞ, sector: government, substrings: [igdas], official: [igdas.istanbul, igdas.com.tr]}
+  - {name: Enerjisa, sector: government, substrings: [enerjisa], official: [enerjisa.com.tr]}
   # --- cargo
   - {name: Yurtiçi Kargo, sector: cargo, substrings: [yurticikargo], official: [yurticikargo.com]}
   - {name: Aras Kargo, sector: cargo, substrings: [araskargo], official: [araskargo.com.tr]}
   - {name: MNG Kargo, sector: cargo, substrings: [mngkargo], official: [mngkargo.com.tr]}
   - {name: Sürat Kargo, sector: cargo, substrings: [suratkargo], official: [suratkargo.com.tr]}
-  # --- e-commerce and telecom
+  # --- e-commerce, delivery and telecom
   - {name: Trendyol, sector: e-commerce, substrings: [trendyol], official: [trendyol.com]}
   - {name: Hepsiburada, sector: e-commerce, substrings: [hepsiburada], official: [hepsiburada.com]}
   - {name: Sahibinden, sector: e-commerce, substrings: [sahibinden], official: [sahibinden.com]}
-  - {name: Turkcell, sector: telecom, substrings: [turkcell], official: [turkcell.com.tr]}
+  - {name: Yemeksepeti, sector: e-commerce, substrings: [yemeksepeti], official: [yemeksepeti.com]}
+  - {name: Çiçeksepeti, sector: e-commerce, substrings: [ciceksepeti], official: [ciceksepeti.com]}
+  - {name: Migros, sector: e-commerce, substrings: [migrossanalmarket, migroskart], tokens: [migros], official: [migros.com.tr], group: true}
+  - {name: A101, sector: e-commerce, substrings: [a101kapida, a101ekstra], tokens: [a101], official: [a101.com.tr]}
+  - {name: Getir, sector: e-commerce, substrings: [getiryemek, getircarsi], tokens: [getir], official: [getir.com]}
+  - {name: Turkcell, sector: telecom, substrings: [turkcell, superonline], official: [turkcell.com.tr, superonline.net]}
   - {name: Vodafone TR, sector: telecom, substrings: [vodafone], official: [vodafone.com.tr, vodafone.com], group: true}
   - {name: Türk Telekom, sector: telecom, substrings: [turktelekom], official: [turktelekom.com.tr]}
-  # --- travel
+  - {name: TurkNet, sector: telecom, substrings: [turknet], official: [turk.net]}
+  # --- travel and ticketing
   - {name: Türk Hava Yolları, sector: travel, substrings: [turkishairlines], tokens: [thy], official: [turkishairlines.com, thy.com]}
   - {name: Pegasus, sector: travel, substrings: [flypgs], official: [flypgs.com]}
+  - {name: Obilet, sector: travel, substrings: [obilet], official: [obilet.com]}
+  - {name: Biletix, sector: entertainment, substrings: [biletix], official: [biletix.com]}
+  - {name: Passo, sector: entertainment, substrings: [passolig], official: [passo.com.tr, passolig.com.tr]}

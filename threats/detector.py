@@ -33,6 +33,10 @@ under another country's domain (vodafone.al, a .cz partner portal); a brand only
 site (vodafone.pyramid-online.net, a customer's space at a service) needs a threat list or a new certificate as
 well; and a social platform (WhatsApp, Telegram, ...) that a page names only in its description or text is an
 integration, not a claim.
+``page_proven_v5`` (2026-11-29) closes the redirect blind spot (checks ``final_host`` for official/popular/protected
+destinations and for host-based brand claims), adds ``<label>`` fallback for obfuscated inputs, crypto seed-phrase
+phishing, Turkish banking fields, cargo/HGS/tax fee scams, Telegram/Discord exfiltration proof, Open Graph / official
+logo hotlink brand claims, ClickFix fake-CAPTCHA malware pages, and per-session caching of ``popular()``.
 
 **Phase 2 (shadow):** every verdict on a threat candidate, and every positive one, is stored in
 ``detector_verdicts`` and later compared with what a person decided (``measure``). Nothing is flagged.
@@ -52,6 +56,7 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from functools import lru_cache
+from urllib.parse import urlsplit
 
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
@@ -70,12 +75,22 @@ from database.models import (
 )
 
 log = logging.getLogger("category.threats.detector")
-RULE = "page_proven_v4"
+RULE = "page_proven_v5"
 SOURCE = "cat-egory-detector"  # = classification.engine.DETECTOR_SOURCE
 FRESH_CERT_DAYS = 30
 POPULAR_SOURCES = ("majestic-million-top", "crux-top-tr")  # registrable domains these rank are established sites
-PHISHING, INVESTMENT_SCAM = "phishing", "investment_scam"
-THREATS = {PHISHING: "phishing", INVESTMENT_SCAM: "scam"}  # what a positive verdict of each kind flags
+PHISHING, INVESTMENT_SCAM, FEE_SCAM, CLICKFIX_MALWARE = (
+    "phishing",
+    "investment_scam",
+    "fee_scam",
+    "clickfix_malware",
+)
+THREATS = {
+    PHISHING: "phishing",
+    INVESTMENT_SCAM: "scam",
+    FEE_SCAM: "scam",
+    CLICKFIX_MALWARE: "malware",
+}  # what a positive verdict of each kind flags
 
 # Letters only Turkish (and its close kin) writes, and words a Turkish login or payment page uses. Folded words:
 # ı→i, ş→s, ğ→g, ü→u, ö→o, ç→c.
@@ -90,17 +105,85 @@ _INVEST = ("yatirim", "alim satim", "yapay zeka", "borsa", "kripto", "resmi web 
            "getiri", "analist", "hisse", "pasif gelir", "fon", "trading", "trade", "invest", "official website",
            "official site", "profit", "crypto", "forex", "passive income", "bitcoin")
 _INVEST_EXACT = frozenset({"fon", "trade"})
+# Cargo / HGS / tax / fine fee-payment scam terms (folded, lower case).
+_FEE_SECTORS = frozenset({"cargo", "government"})
+_FEE_TERMS = (
+    "gumruk", "teslimat ucret", "kargo ucret", "adres guncelle", "adresinizi guncelle", "dagitim ucret",
+    "gecis ihlal", "hgs borc", "otoyol borc", "ceza odeme", "vergi iade", "borc sorgula", "odeme yapin",
+    "customs fee", "delivery fee", "redelivery", "reschedule delivery", "update your address", "unpaid toll",
+    "shipping fee", "parcel on hold", "package on hold",
+)
 
 _ATTR = r"""\b(?:name|id|placeholder|aria-label)\s*=\s*['"]?[^'">]*"""
 _SECRETS = {
     "password": re.compile(r"""<input\b[^>]*\btype\s*=\s*['"]?password""", re.I),
-    "card": re.compile(r"""<input\b[^>]*(?:autocomplete\s*=\s*['"]?cc-(?:number|csc|exp)|"""
-                       + _ATTR + r"""(?:card[-_ ]?(?:no|num|number)|kart[-_ ]?(?:no|num|numara)|cvv|cvc|ccnum|cardnumber))""",
-                       re.I),
-    "sms_code": re.compile(r"""<input\b[^>]*""" + _ATTR + r"""(?:\botp\b|sms[-_ ]?(?:kod|code)|onay[-_ ]?kod|"""
-                           r"""dogrulama[-_ ]?kod|doğrulama[-_ ]?kod)""", re.I),
-    "tr_id": re.compile(r"""<input\b[^>]*""" + _ATTR + r"""(?:tckn|tc[-_ ]?kimlik|kimlik[-_ ]?no)""", re.I),
+    "card": re.compile(
+        r"""<input\b[^>]*(?:autocomplete\s*=\s*['"]?cc-(?:number|csc|exp)|"""
+        + _ATTR
+        + r"""(?:card[-_ ]?(?:no|num|number)|kart[-_ ]?(?:no|num|numara|sifre|şifre)|cvv|cvc|ccnum|cardnumber|"""
+        r"""son[-_ ]?kullanma|guvenlik[-_ ]?kod|güvenlik[-_ ]?kod))""",
+        re.I,
+    ),
+    "sms_code": re.compile(
+        r"""<input\b[^>]*"""
+        + _ATTR
+        + r"""(?:\botp\b|sms[-_ ]?(?:kod|code)|onay[-_ ]?kod|dogrulama[-_ ]?kod|doğrulama[-_ ]?kod)""",
+        re.I,
+    ),
+    "tr_id": re.compile(
+        r"""<input\b[^>]*"""
+        + _ATTR
+        + r"""(?:tckn|tc[-_ ]?kimlik|kimlik[-_ ]?no|musteri[-_ ]?no|müşteri[-_ ]?no|anne[-_ ]?kizlik|anne[-_ ]?kızlık)""",
+        re.I,
+    ),
+    "crypto_seed": re.compile(
+        r"""<(?:input|textarea)\b[^>]*"""
+        + _ATTR
+        + r"""(?:seed[-_ ]?phrase|recovery[-_ ]?phrase|secret[-_ ]?recovery|mnemonic|private[-_ ]?key|"""
+        r"""kurtarma[-_ ]?(?:ifade|kelime)|tohum[-_ ]?kelime)""",
+        re.I,
+    ),
 }
+_HAS_FIELD = re.compile(r"""<(?:input|textarea)\b""", re.I)
+_LABEL_TEXT = re.compile(r"""<label\b[^>]*>(.*?)</label>""", re.I | re.S)
+_TAG_STRIP = re.compile(r"""<[^>]+>""")
+_LABEL_SECRETS = {
+    "password": re.compile(r"""\b(?:parola\w*|şifre\w*|sifre\w*|password|passcode)\b""", re.I),
+    "card": re.compile(
+        r"""\b(?:kart\s*numara\w*|card\s*number|cvv|cvc|son\s*kullanma|güvenlik\s*kodu|guvenlik\s*kodu)\b""",
+        re.I,
+    ),
+    "sms_code": re.compile(r"""\b(?:sms\s*kod\w*|onay\s*kod\w*|doğrulama\s*kod\w*|dogrulama\s*kod\w*|otp\s*code)\b""", re.I),
+    "tr_id": re.compile(r"""\b(?:t\.?c\.?\s*kimlik|tckn|müşteri\s*numara\w*|musteri\s*numara\w*|anne\s*kızlık)\b""", re.I),
+    "crypto_seed": re.compile(
+        r"""\b(?:seed\s*phrase|recovery\s*phrase|secret\s*recovery|mnemonic|private\s*key|"""
+        r"""12[- ]word|24[- ]word|kurtarma\s*ifade\w*)\b""",
+        re.I,
+    ),
+}
+_SEED_TEXT = re.compile(
+    r"""\b(?:seed\s*phrase|recovery\s*phrase|secret\s*recovery\s*phrase|mnemonic\s*phrase|"""
+    r"""12[- ]word\s+(?:seed|recovery|phrase)|24[- ]word\s+(?:seed|recovery|phrase))\b""",
+    re.I,
+)
+_EXFIL = {
+    "telegram_bot": re.compile(r"""https?://api\.telegram\.org/bot\d+:[A-Za-z0-9_-]{16,}""", re.I),
+    "discord_webhook": re.compile(r"""https?://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/""", re.I),
+}
+# ClickFix fake-CAPTCHA malware: instructs the visitor to open Run (Win+R) and paste (Ctrl+V) a shell command.
+_CLICKFIX_RUN = re.compile(
+    r"""(?:\bwin(?:dows)?\s*\+\s*r\b|windows\s+(?:key|tuş\w*)\s*\+\s*r|\bpress\s+win\b.*\br\b)""",
+    re.I | re.S,
+)
+_CLICKFIX_PASTE = re.compile(r"""(?:\bctrl\s*\+\s*v\b|\bcommand\s*\+\s*v\b|\byapıştır\w*\b|\bpaste\b)""", re.I)
+_CLICKFIX_PAYLOAD = re.compile(
+    r"""(?:\bpowershell(?:\.exe)?\b|\bmshta(?:\.exe)?\b|\bcmd(?:\.exe)?\s*/c\b|\bcertutil\b|\bwscript\b|\bcurl\b[^<\n]{0,120}\|\s*(?:ba)?sh\b|navigator\.clipboard\.writeText\s*\(|execCommand\s*\(\s*['"]copy['"])""",
+    re.I,
+)
+_LOGO_URL = re.compile(
+    r"""<(?:link\b[^>]*\brel\s*=\s*['"][^'"]*icon[^'"]*['"][^>]*\bhref|img\b[^>]*logo[^>]*\bsrc)\s*=\s*['"](https?://[^'"\s>]+)['"]""",
+    re.I,
+)
 _PHONE = re.compile(r"""<input\b[^>]*(?:\btype\s*=\s*['"]?tel\b|autocomplete\s*=\s*['"]?tel\b|"""
                     + _ATTR + r"""(?:phone|telefon|tel[-_ ]?no|gsm|\bcep|mobile|msisdn))""", re.I)
 
@@ -115,18 +198,48 @@ class Page:
     cert_valid_from: float | None  # seconds since the epoch
     scanned_at: datetime
     language: str | None = None  # the page's declared language (html lang), if any
+    final_host: str | None = None  # hostname of scan.final_url after redirects, if different
+    open_graph: dict[str, str] | None = None
 
 
 @dataclass(frozen=True)
 class Claim:
     brand: str
     official: tuple[str, ...]
-    via: str  # "page" (title / description / the only brand in the text) or "host" (its address names the brand)
+    via: str  # "page" (title / description / og / the only brand in text), "host" or "logo"
     subdomain: bool = False  # via the host, and the brand is only in a subdomain, not in the registrable name
+    sector: str = ""
 
 
 def secrets(html: str | None) -> list[str]:
-    return [name for name, pattern in _SECRETS.items() if html and pattern.search(html)]
+    if not html:
+        return []
+    found = [name for name, pattern in _SECRETS.items() if pattern.search(html)]
+    if _HAS_FIELD.search(html):
+        # Fallback for obfuscated input attributes (name="f1") whose meaning sits in <label> text
+        labels = " ".join(_TAG_STRIP.sub(" ", m.group(1)) for m in _LABEL_TEXT.finditer(html))
+        if labels:
+            for name, pattern in _LABEL_SECRETS.items():
+                if name not in found and pattern.search(labels):
+                    found.append(name)
+        # 12+ text inputs on a page talking about a recovery/seed phrase (common MetaMask/TrustWallet kit)
+        if "crypto_seed" not in found and _SEED_TEXT.search(html) and len(_HAS_FIELD.findall(html)) >= 12:
+            found.append("crypto_seed")
+    return found
+
+
+def exfiltration(html: str | None) -> list[str]:
+    """Direct credential/form exfiltration endpoints embedded in HTML/JS (Telegram Bot API, Discord webhooks)."""
+    return [name for name, pattern in _EXFIL.items() if html and pattern.search(html)]
+
+
+def clickfix(page: Page) -> bool:
+    """Fake CAPTCHA / verification page instructing the visitor to run a pasted shell command (Win+R + Ctrl+V)."""
+    visible = " ".join(x for x in (page.title, page.description, (page.text or "")[:3000]) if x)
+    if not (_CLICKFIX_RUN.search(visible) and _CLICKFIX_PASTE.search(visible)):
+        return False
+    source = (page.html or "") + "\n" + visible
+    return bool(_CLICKFIX_PAYLOAD.search(source))
 
 
 def phone_form(html: str | None) -> bool:
@@ -206,10 +319,15 @@ def _in_words(words: str, needle: str) -> bool:
 
 # Another company's name on a page that is not about it: "Sign in with Google", "Continue with Apple", "Facebook ile
 # giriş yap" (a login button), "Map data ©2026 Google" (an embedded map, trippd.com 2026-11-18), "protected by
-# reCAPTCHA and the Google Privacy Policy" (a form widget), "Powered by ...". Taken out before looking for a claim.
+# reCAPTCHA and the Google Privacy Policy" (a form widget), "Cloudflare Ray ID" / "Performance & security by Cloudflare",
+# "Powered by ...". Taken out before looking for a claim.
 # A copied "© 2026 PayPal" footer stays: that is the page presenting itself as the brand.
-_WIDGETS = re.compile(r"""map data\s*(?:©|\(c\))?[^\n|]{0,40}|google\s+maps|keyboard\s+shortcuts|"""
-                      r"""protected\s+by\s+recaptcha[^\n.]*|recaptcha|powered\s+by\s+[\w.]+""", re.I)
+_WIDGETS = re.compile(
+    r"""map data\s*(?:©|\(c\))?[^\n|]{0,40}|google\s+maps|keyboard\s+shortcuts|"""
+    r"""protected\s+by\s+recaptcha[^\n.]*|recaptcha|powered\s+by\s+[\w.]+|"""
+    r"""(?:performance\s*(?:&|and)\s*security|protected)\s+by\s+cloudflare|cloudflare\s+ray\s+id""",
+    re.I,
+)
 _SOCIAL_LOGIN = re.compile(
     r"""(?:\b(?:sign|log)[\s-]*(?:in|on|up)\s+(?:with|using|via)\s+[\w.]+(?:\s+account)?|\bcontinue\s+with\s+[\w.]+"""
     r"""|\b[\w.]+\s+(?:hesab\w*\s+)?ile\s+(?:giri\w*|devam\w*|oturum\w*|ba\w*lan\w*|kaydol\w*|kay\w*t\s+ol\w*|"""
@@ -220,30 +338,60 @@ def _no_social_login(text: str | None) -> str | None:
     return _WIDGETS.sub(" ", _SOCIAL_LOGIN.sub(" ", text)) if text else text
 
 
+def _logo_hotlink_brand(page: Page, fits) -> Claim | None:
+    """Brand whose official logo/favicon is hotlinked by a non-official page (catches image-only phishing kits)."""
+    if not page.html:
+        return None
+    hosts = set()
+    for m in _LOGO_URL.finditer(page.html):
+        host = (urlsplit(m.group(1)).hostname or "").lower().rstrip(".")
+        if host and host != page.host and host != page.final_host:
+            hosts.add(host)
+    if not hosts:
+        return None
+    matched = []
+    for watchlist in _watchlists():
+        for brand in watchlist.brands:
+            if brand.sector == "social" or not fits(brand):
+                continue
+            if any(h == o or h.endswith("." + o) for h in hosts for o in brand.official):
+                matched.append(brand)
+    if len(matched) == 1:
+        return _claim(matched[0], "logo")
+    return None
+
+
 def claimed_brand(page: Page) -> Claim | None:
     """The watched brand a page presents itself as, or None (see the module docstring for the order)."""
     title, description = _no_social_login(page.title), _no_social_login(page.description)
+    og = page.open_graph or {}
+    og_site = _no_social_login(og.get("og:site_name"))
+    og_title = _no_social_login(og.get("og:title"))
     fits = lambda b: not _group_abroad(page, b)  # noqa: E731 - Vodafone CZ is not Vodafone TR
-    in_title = brands_named(title)
-    # a social platform counts from the title (or the host), not from a description that mentions it ("RuralZap:
-    # chats on WhatsApp"): there it is an integration
-    top = [b for b in brands_named(" ".join(x for x in (title, description) if x))
+    in_title = brands_named(" ".join(x for x in (title, og_site, og_title) if x))
+    # a social platform counts from the title/og:site_name (or the host), not from a description that mentions it
+    # ("RuralZap: chats on WhatsApp"): there it is an integration
+    top = [b for b in brands_named(" ".join(x for x in (title, og_site, og_title, description) if x))
            if fits(b) and (b.sector != "social" or b in in_title)]
     if top:
         return _claim(top[0], "page")
-    for watchlist in _watchlists():
-        hit = watchlist.match(page.host)
-        if hit is not None and hit.matched in hit.brand.substrings and fits(hit.brand) \
-                and _glued_in_host(page, hit.matched) and not _own_name(page, hit.matched):
-            # short tokens (ptt, hgs, ups) are too ambiguous in a host name
-            return Claim(hit.brand.name, hit.brand.official, "host", _only_in_subdomain(hit))
+    hosts_to_check = [page.host] + ([page.final_host] if page.final_host and page.final_host != page.host else [])
+    for host in hosts_to_check:
+        for watchlist in _watchlists():
+            hit = watchlist.match(host)
+            if hit is not None and hit.matched in hit.brand.substrings and fits(hit.brand) \
+                    and _glued_in_host(page, hit.matched, host=host) and not _own_name(page, hit.matched, host=host):
+                # short tokens (ptt, hgs, ups) are too ambiguous in a host name
+                return Claim(hit.brand.name, hit.brand.official, "host", _only_in_subdomain(hit), hit.brand.sector)
     body = brands_named(_no_social_login((page.text or "")[:1500]))
     if len(body) == 1 and fits(body[0]) and body[0].sector != "social":
         return _claim(body[0], "page")
+    if logo := _logo_hotlink_brand(page, fits):
+        return logo
     return None  # none, or several named only in the text: a list (payment methods, partners), not a claim
 
 
-def _glued_in_host(page: Page, matched: str) -> bool:
+def _glued_in_host(page: Page, matched: str, *, host: str | None = None) -> bool:
     """Whether the brand string stands in a host word as the brand: at the word's start ("ziraatbankgiris"), after
     phishing affixes ("myenpara") or after letters of no meaning ("acikdenizbankasyvvyi"), but not after letters the
     page's own name explains: chickENPARAdise is "Chicken Paradise", primISBANK is "Primis". A string spread over
@@ -251,7 +399,7 @@ def _glued_in_host(page: Page, matched: str) -> bool:
     from integrations.brand_watch import skeleton
 
     needle = skeleton(matched).replace("-", "")
-    words = [w for w in re.split(r"[^a-z0-9]+", skeleton(page.host)) if needle in w]
+    words = [w for w in re.split(r"[^a-z0-9]+", skeleton(host or page.host)) if needle in w]
     if not words:
         return True
     names = _words(" ".join(x for x in (page.title, page.description) if x)).split()
@@ -285,17 +433,17 @@ def _group_abroad(page: Page, brand) -> bool:
 
 
 def _claim(brand, via: str) -> Claim:
-    return Claim(brand.name, brand.official, via)
+    return Claim(brand.name, brand.official, via, sector=getattr(brand, "sector", ""))
 
 
-def _own_name(page: Page, matched: str) -> bool:
+def _own_name(page: Page, matched: str, *, host: str | None = None) -> bool:
     """Whether the host word holding the brand string is the page's own, different name: "fraisbank" in
     fraisbank.fr, and the page calls itself Fraisbank. A word that starts with the brand string (ziraatbank,
     garantibbvamobil) is never a different name."""
     from integrations.brand_watch import skeleton
 
     needle = skeleton(matched).replace("-", "")
-    words = [w for w in re.split(r"[^a-z0-9]+", skeleton(page.host)) if needle in w and not w.startswith(needle)]
+    words = [w for w in re.split(r"[^a-z0-9]+", skeleton(host or page.host)) if needle in w and not w.startswith(needle)]
     if not words:
         return False
     text = _words(" ".join(x for x in (page.title, page.description, (page.text or "")[:1500]) if x))
@@ -321,6 +469,12 @@ def invest_terms(page: Page) -> list[str]:
     return [t for t in _INVEST if (f" {t} " if t in _INVEST_EXACT else f" {t}") in words]
 
 
+def fee_terms(page: Page) -> list[str]:
+    """Cargo / HGS / tax / fine payment-lure phrases in the title, description or first lines."""
+    words = _fold(" ".join(x for x in (page.title, page.description, (page.text or "")[:3000]) if x))
+    return [t for t in _FEE_TERMS if f" {t}" in words]
+
+
 def turkish(page: Page) -> bool:
     """Whether the page speaks to Turks: its declared language, a .tr host, or Turkish letters / words in its text."""
     if (page.language or "").lower().startswith("tr") or page.host.endswith(".tr"):
@@ -341,12 +495,17 @@ def popular(session: Session, host: str) -> str | None:
         registrable = normalize_domain(host).registrable
     except DomainError:
         return None
+    cache = session.info.setdefault(("popular_cache", POPULAR_SOURCES), {})
+    if registrable in cache:
+        return cache[registrable]
     ranked = session.scalar(
         select(Domain.id).join(DomainSourceRecord, DomainSourceRecord.domain_id == Domain.id)
         .join(DataSource, DataSource.id == DomainSourceRecord.source_id)
         .where(Domain.normalized_domain == registrable, DataSource.slug.in_(POPULAR_SOURCES),
                DomainSourceRecord.is_listed).limit(1))
-    return registrable if ranked is not None else None
+    result = registrable if ranked is not None else None
+    cache[registrable] = result
+    return result
 
 
 def fresh_cert(page: Page) -> bool:
@@ -357,8 +516,12 @@ def fresh_cert(page: Page) -> bool:
 
 
 def asks(page: Page) -> bool:
-    """Whether the page asks for anything the rules look at (a secret or a phone number)."""
-    return bool(secrets(page.html)) or phone_form(page.html)
+    """Whether the page asks for anything the rules look at (a secret, a phone number, or a ClickFix command)."""
+    return bool(secrets(page.html)) or phone_form(page.html) or clickfix(page)
+
+
+def _is_official_host(host: str | None, official_domains: tuple[str, ...]) -> bool:
+    return bool(host) and any(host == o or host.endswith("." + o) for o in official_domains)
 
 
 def judge(page: Page, *, suspicious_name: str | None, protected: str | None,
@@ -368,33 +531,71 @@ def judge(page: Page, *, suspicious_name: str | None, protected: str | None,
     host's registrable domain when a popularity list ranks it. ``signals["kind"]``: which rule fired."""
     found = secrets(page.html)
     phone = phone_form(page.html)
+    exfil = exfiltration(page.html)
+    is_clickfix = clickfix(page)
     terms = invest_terms(page) if phone else []
     claim = claimed_brand(page)
-    official = bool(claim) and any(page.host == o or page.host.endswith("." + o) for o in claim.official)
+    fees = fee_terms(page) if (claim and claim.sector in _FEE_SECTORS and (phone or found)) else []
+    official = bool(claim) and (
+        _is_official_host(page.host, claim.official) or _is_official_host(page.final_host, claim.official)
+    )
     fresh = fresh_cert(page)
     listed = bool(suspicious_name and suspicious_name.startswith("feed_listed:"))
+    suspect_host = suspicious_name is not None or fresh or bool(exfil)
     rest = claim is not None and not official and protected is None and popular is None \
-        and (suspicious_name is not None or fresh) \
-        and not (claim.subdomain and not (listed or fresh))  # a customer's space at a service, by its name alone
+        and suspect_host \
+        and not (claim.subdomain and not (listed or fresh or exfil))  # a customer's space at a service, by its name alone
     kind = None
-    if rest and found:
+    if is_clickfix and protected is None and popular is None and not official:
+        kind = CLICKFIX_MALWARE
+    elif rest and found:
         kind = PHISHING
     elif rest and phone and len(terms) >= 2:
         kind = INVESTMENT_SCAM
-    signals = {"kind": kind, "secrets": found, "phone": phone, "invest_terms": terms,
-               "brand": claim.brand if claim else None, "brand_via": claim.via if claim else None,
-               "listed_brands": listed_brands(page) if claim is None else [], "turkish": turkish(page),
-               "official": official, "protected": protected, "popular": popular, "suspicious_name": suspicious_name,
-               "fresh_cert": fresh}
+    elif rest and phone and len(fees) >= 2:
+        kind = FEE_SCAM
+    elif exfil and found and not official and protected is None and popular is None:
+        # Direct Telegram Bot API / Discord webhook credential theft on a non-official host, even for an unwatched brand
+        kind = PHISHING
+    signals = {
+        "kind": kind,
+        "secrets": found,
+        "phone": phone,
+        "invest_terms": terms,
+        "fee_terms": fees,
+        "exfiltration": exfil,
+        "clickfix": is_clickfix,
+        "brand": claim.brand if claim else None,
+        "brand_via": claim.via if claim else None,
+        "listed_brands": listed_brands(page) if claim is None else [],
+        "turkish": turkish(page),
+        "official": official,
+        "protected": protected,
+        "popular": popular,
+        "suspicious_name": suspicious_name,
+        "fresh_cert": fresh,
+        "final_host": page.final_host if page.final_host and page.final_host != page.host else None,
+    }
     return kind is not None, signals
 
 
 def page_of(session: Session, domain: Domain, scan: ScanResult, data) -> Page:
     tls = scan.tls or {}
     valid_from = tls.get("valid_from")
-    return Page(host=domain.normalized_domain, title=data.title, description=data.meta_description, text=data.text,
-                html=data.html, cert_valid_from=float(valid_from) if isinstance(valid_from, int | float) else None,
-                scanned_at=scan.created_at or datetime.now(UTC), language=data.language_hint)
+    final_host = (urlsplit(scan.final_url).hostname or "").lower().rstrip(".") if scan.final_url else None
+    og = dict(getattr(data, "open_graph", None) or scan.open_graph or {})
+    return Page(
+        host=domain.normalized_domain,
+        title=data.title,
+        description=data.meta_description,
+        text=data.text,
+        html=data.html,
+        cert_valid_from=float(valid_from) if isinstance(valid_from, int | float) else None,
+        scanned_at=scan.created_at or datetime.now(UTC),
+        language=data.language_hint,
+        final_host=final_host or None,
+        open_graph=og or None,
+    )
 
 
 def verdict_for(session: Session, domain: Domain, scan: ScanResult, data) -> tuple[str | None, bool, dict] | None:
@@ -407,11 +608,15 @@ def verdict_for(session: Session, domain: Domain, scan: ScanResult, data) -> tup
 
     suspicious = lookalike_reason(session, domain)
     page = page_of(session, domain, scan, data)
-    if suspicious is None and not asks(page):
+    if suspicious is None and not asks(page) and not exfiltration(page.html):
         return None
     name = domain.normalized_domain
-    positive, signals = judge(page, suspicious_name=suspicious, protected=protected_owner(session, name),
-                              popular=popular(session, name))
+    prot = protected_owner(session, name)
+    pop = popular(session, name)
+    if page.final_host and page.final_host != name:
+        prot = prot or protected_owner(session, page.final_host)
+        pop = pop or popular(session, page.final_host)
+    positive, signals = judge(page, suspicious_name=suspicious, protected=prot, popular=pop)
     if not positive and suspicious is None:
         return None
     return suspicious, positive, signals
@@ -619,8 +824,10 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _why(s: dict) -> dict:
-    why = {k: s.get(k) for k in ("secrets", "brand", "brand_via", "listed_brands", "popular", "protected", "official",
-                                 "suspicious_name", "fresh_cert") if s.get(k) not in (None, [], False)}
+    why = {k: s.get(k) for k in ("kind", "secrets", "exfiltration", "clickfix", "fee_terms", "brand", "brand_via",
+                                 "listed_brands", "popular", "protected", "official", "suspicious_name", "fresh_cert",
+                                 "final_host")
+           if s.get(k) not in (None, [], False)}
     if s:
         why["turkish"] = s.get("turkish")
     return why
