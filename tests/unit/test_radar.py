@@ -43,8 +43,11 @@ def test_radar_query_string_days_and_head_routes():
     errors.install(app)
     app.include_router(radar_api.router)
 
-    # Verify HEAD is allowed on RSS and MISP routes
-    methods_by_path = {r.path: r.methods for r in radar_api.router.routes if hasattr(r, "methods")}
+    # Verify HEAD is allowed on RSS and MISP routes (without duplicate OpenAPI operation IDs)
+    methods_by_path: dict[str, set[str]] = {}
+    for r in radar_api.router.routes:
+        if hasattr(r, "methods"):
+            methods_by_path.setdefault(r.path, set()).update(r.methods)
     assert "HEAD" in methods_by_path["/api/v1/feeds/threats.rss"]
     assert "HEAD" in methods_by_path["/api/v1/feeds/misp/manifest.json"]
     assert "HEAD" in methods_by_path["/api/v1/feeds/misp/{event_uuid}.json"]

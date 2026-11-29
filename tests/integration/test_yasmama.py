@@ -124,7 +124,7 @@ def examples(engine):
 def test_the_snapshot_takes_confident_and_human_labels_only(engine, clean):
     labelled(engine, "ai.example", "news")
     labelled(engine, "ordinary.example", "news", confidence=0.85)  # >= 0.80 ordinary auto-approve
-    labelled(engine, "sensitive-low.example", "illegal-gambling", confidence=0.85)  # < 0.90 sensitive threshold
+    labelled(engine, "sensitive-low.example", "illegal-gambling", confidence=0.85, text="online casino bahis")  # < 0.90
     labelled(engine, "unsure.example", "news", confidence=0.75)
     labelled(engine, "person.example", "government", origin=AssignmentOrigin.HUMAN, confidence=None)
     labelled(engine, "rule.example", "government", origin=AssignmentOrigin.RULE)

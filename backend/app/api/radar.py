@@ -339,13 +339,13 @@ def radar(
 # ----------------------------------------------------------------------------- RSS 2.0 threat feed
 
 
-@router.api_route(
+@router.get(
     "/feeds/threats.rss",
-    methods=["GET", "HEAD"],
     tags=["feeds"],
     summary="RSS 2.0 feed of confirmed domain threats (CC0 1.0, filterable by type or brand)",
     responses={200: {"content": {"application/rss+xml": {}}}},
 )
+@router.head("/feeds/threats.rss", include_in_schema=False)
 def threats_rss(
     request: Request,
     type: str | None = Query(None, description="filter by threat type, e.g. phishing, scam, malware"),
@@ -460,12 +460,12 @@ def _misp_event_meta(day_str: str, rows: list) -> dict:
     }
 
 
-@router.api_route(
+@router.get(
     "/feeds/misp/manifest.json",
-    methods=["GET", "HEAD"],
     tags=["feeds"],
     summary="MISP feed manifest (last 30 days of confirmed threats, CC0 1.0)",
 )
+@router.head("/feeds/misp/manifest.json", include_in_schema=False)
 def misp_manifest(request: Request, session: Session = Depends(get_session)) -> Response:
     by_day = _misp_days(session, datetime.now(UTC))
     manifest = {
@@ -480,12 +480,12 @@ def misp_manifest(request: Request, session: Session = Depends(get_session)) -> 
     return Response(b"" if request.method == "HEAD" else body, media_type="application/json", headers=headers)
 
 
-@router.api_route(
+@router.get(
     "/feeds/misp/{event_uuid}.json",
-    methods=["GET", "HEAD"],
     tags=["feeds"],
     summary="One MISP feed event (one day of confirmed threats, CC0 1.0)",
 )
+@router.head("/feeds/misp/{event_uuid}.json", include_in_schema=False)
 def misp_event(event_uuid: str, request: Request, session: Session = Depends(get_session)) -> Response:
     try:
         normalized_uuid = str(uuid.UUID(event_uuid))
