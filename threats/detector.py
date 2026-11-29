@@ -338,15 +338,31 @@ def _no_social_login(text: str | None) -> str | None:
     return _WIDGETS.sub(" ", _SOCIAL_LOGIN.sub(" ", text)) if text else text
 
 
+_CLOUD_ASSET_HOSTS = (
+    "amazonaws.com",
+    "googleusercontent.com",
+    "azure.com",
+    "windows.net",
+    "dropboxusercontent.com",
+    "cloudflare.net",
+    "github.com",
+)
+
+
 def _logo_hotlink_brand(page: Page, fits) -> Claim | None:
-    """Brand whose official logo/favicon is hotlinked by a non-official page (catches image-only phishing kits)."""
+    """Brand whose official logo/favicon is hotlinked by a non-official page (catches image-only phishing kits).
+    Cloud/CDN hosting domains (amazonaws.com, googleusercontent.com, ...) are skipped because ordinary sites host
+    their own logos there."""
     if not page.html:
         return None
     hosts = set()
     for m in _LOGO_URL.finditer(page.html):
         host = (urlsplit(m.group(1)).hostname or "").lower().rstrip(".")
-        if host and host != page.host and host != page.final_host:
-            hosts.add(host)
+        if not host or host == page.host or host == page.final_host:
+            continue
+        if any(host == c or host.endswith("." + c) for c in _CLOUD_ASSET_HOSTS):
+            continue
+        hosts.add(host)
     if not hosts:
         return None
     matched = []
@@ -359,6 +375,20 @@ def _logo_hotlink_brand(page: Page, fits) -> Claim | None:
     if len(matched) == 1:
         return _claim(matched[0], "logo")
     return None
+
+
+def _only_in_public_suffix(hit) -> bool:
+    """True when the brand substring only appears inside the public suffix (e.g. 'github' in 'x.github.io')."""
+    from common.domains import DomainError, normalize_domain
+    from integrations.brand_watch import skeleton
+
+    try:
+        suffix = normalize_domain(hit.name).public_suffix
+    except DomainError:
+        return False
+    without_suffix = hit.name[: -len(suffix) - 1] if suffix and hit.name.endswith("." + suffix) else hit.name
+    needle = skeleton(hit.matched).replace("-", "")
+    return needle not in skeleton(without_suffix).replace("-", "")
 
 
 def claimed_brand(page: Page) -> Claim | None:
@@ -380,6 +410,7 @@ def claimed_brand(page: Page) -> Claim | None:
         for watchlist in _watchlists():
             hit = watchlist.match(host)
             if hit is not None and hit.matched in hit.brand.substrings and fits(hit.brand) \
+                    and not _only_in_public_suffix(hit) \
                     and _glued_in_host(page, hit.matched, host=host) and not _own_name(page, hit.matched, host=host):
                 # short tokens (ptt, hgs, ups) are too ambiguous in a host name
                 return Claim(hit.brand.name, hit.brand.official, "host", _only_in_subdomain(hit), hit.brand.sector)

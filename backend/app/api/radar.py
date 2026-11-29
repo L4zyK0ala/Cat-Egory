@@ -170,10 +170,12 @@ def _misp_attr_uuid(day_str: str, domain: str, threat_type: str) -> str:
 @router.get("/radar", response_model=RadarOut, summary="Public live Threat Radar summary (7 / 30 / 90 days)")
 def radar(
     response: Response,
-    days: Literal[7, 30, 90] = Query(30, description="Lookback window in days (7, 30 or 90)"),
+    days: int = Query(30, description="Lookback window in days (7, 30 or 90)"),
     client: redis.Redis = Depends(get_redis),
     session: Session = Depends(get_session),
 ) -> RadarOut:
+    if days not in (7, 30, 90):
+        raise ApiError(422, "invalid_window", "days must be 7, 30 or 90")
     settings = get_settings()
     response.headers["Cache-Control"] = "public, max-age=300"
     cache_key = f"category:cache:radar:{days}"
@@ -337,8 +339,9 @@ def radar(
 # ----------------------------------------------------------------------------- RSS 2.0 threat feed
 
 
-@router.get(
+@router.api_route(
     "/feeds/threats.rss",
+    methods=["GET", "HEAD"],
     tags=["feeds"],
     summary="RSS 2.0 feed of confirmed domain threats (CC0 1.0, filterable by type or brand)",
     responses={200: {"content": {"application/rss+xml": {}}}},
@@ -421,7 +424,8 @@ def threats_rss(
     headers = {"ETag": etag, "Cache-Control": "public, max-age=300"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    return Response(xml_bytes, media_type="application/rss+xml; charset=utf-8", headers=headers)
+    body = b"" if request.method == "HEAD" else xml_bytes
+    return Response(body, media_type="application/rss+xml; charset=utf-8", headers=headers)
 
 
 # ----------------------------------------------------------------------------- MISP feed
@@ -456,8 +460,9 @@ def _misp_event_meta(day_str: str, rows: list) -> dict:
     }
 
 
-@router.get(
+@router.api_route(
     "/feeds/misp/manifest.json",
+    methods=["GET", "HEAD"],
     tags=["feeds"],
     summary="MISP feed manifest (last 30 days of confirmed threats, CC0 1.0)",
 )
@@ -472,11 +477,12 @@ def misp_manifest(request: Request, session: Session = Depends(get_session)) -> 
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    return Response(body, media_type="application/json", headers=headers)
+    return Response(b"" if request.method == "HEAD" else body, media_type="application/json", headers=headers)
 
 
-@router.get(
+@router.api_route(
     "/feeds/misp/{event_uuid}.json",
+    methods=["GET", "HEAD"],
     tags=["feeds"],
     summary="One MISP feed event (one day of confirmed threats, CC0 1.0)",
 )
@@ -552,4 +558,4 @@ def misp_event(event_uuid: str, request: Request, session: Session = Depends(get
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    return Response(body, media_type="application/json", headers=headers)
+    return Response(b"" if request.method == "HEAD" else body, media_type="application/json", headers=headers)

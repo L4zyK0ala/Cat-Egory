@@ -25,7 +25,7 @@ brands:
   - {name: Kraken, sector: crypto, substrings: [kraken], official: [kraken.com]}
   - {name: MetaMask, sector: crypto, substrings: [metamask], official: [metamask.io]}
   - {name: Trust Wallet, sector: crypto, substrings: [trustwallet], official: [trustwallet.com]}
-  - {name: Phantom, sector: crypto, substrings: [phantomwallet], official: [phantom.app, phantom.com]}
+  - {name: Phantom Wallet, sector: crypto, substrings: [phantomwallet], official: [phantom.app, phantom.com]}
   - {name: Ledger, sector: crypto, tokens: [ledger], substrings: [ledgerlive], official: [ledger.com]}
   # --- accounts, mail and cloud
   - {name: Microsoft, sector: technology, substrings: [microsoft, office365, onedrive, sharepoint], tokens: [outlook, msft],

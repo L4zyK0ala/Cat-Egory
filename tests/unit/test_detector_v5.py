@@ -153,3 +153,29 @@ def test_expanded_watchlists_and_shared_hosting_not_official():
     assert gl.official_domain("phish-kit.pages.dev") is None
     assert gl.official_domain("phish-kit.workers.dev") is None
     assert gl.official_domain("phish-kit.github.io") is None
+
+
+def test_replay_regressions_github_io_s3_logo_and_turkish_common_words():
+    # *.github.io must NOT match GitHub via its public suffix; it must fall through to the real brand in body text
+    gh_phish = _page(
+        host="nexzi123.github.io",
+        title="Sign in",
+        text="Sign in to your PayPal account to verify your details.",
+        cert_days=2,
+    )
+    yes, sig = detector.judge(gh_phish, suspicious_name=None, protected=None)
+    assert yes and sig["brand"] == "PayPal" and sig["brand_via"] == "page"
+
+    # A site hosting its own logo on AWS S3 (amazonaws.com) must NOT be treated as an Amazon logo hotlink
+    s3_logo = _page(
+        host="garmio.com",
+        final_host="www.domainster.com",
+        title="Domainster",
+        text="Buy this domain",
+        html="<img class='logo' src='https://mybucket.s3.amazonaws.com/logo.png'><input type='password'>",
+        cert_days=2,
+    )
+    assert detector.claimed_brand(s3_logo) is None
+
+    # Everyday Turkish words ("getir", "param") and Italian/Portuguese "passo" must not collide with brands
+    assert detector.brands_named("Şifreni geri getir, param güvende, passo a passo") == []

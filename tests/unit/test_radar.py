@@ -32,6 +32,35 @@ def test_radar_helpers():
     assert [(x.key, x.count) for x in top] == [("c", 5), ("a", 2)]
 
 
+def test_radar_query_string_days_and_head_routes():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from backend.app import errors
+    from backend.app.api import radar as radar_api
+
+    app = FastAPI()
+    errors.install(app)
+    app.include_router(radar_api.router)
+
+    # Verify HEAD is allowed on RSS and MISP routes
+    methods_by_path = {r.path: r.methods for r in radar_api.router.routes if hasattr(r, "methods")}
+    assert "HEAD" in methods_by_path["/api/v1/feeds/threats.rss"]
+    assert "HEAD" in methods_by_path["/api/v1/feeds/misp/manifest.json"]
+    assert "HEAD" in methods_by_path["/api/v1/feeds/misp/{event_uuid}.json"]
+
+    # Verify ?days=14 returns 422 invalid_window, and ?days=30 passes FastAPI query parsing (no literal_error!)
+    app.dependency_overrides[radar_api.get_redis] = lambda: None
+    app.dependency_overrides[radar_api.get_session] = lambda: None
+    for dep in radar_api.router.dependencies:
+        app.dependency_overrides[dep.dependency] = lambda: None
+    client = TestClient(app, raise_server_exceptions=False)
+    r_bad = client.get("/api/v1/radar?days=14")
+    assert r_bad.status_code == 422 and r_bad.json()["error"]["code"] == "invalid_window"
+    # ?days=30 passes query validation and reaches the DB session (500 on None session, NOT 422 literal_error)
+    assert client.get("/api/v1/radar?days=30").status_code == 500
+
+
 def test_github_workflows_include_dns_image():
     ci = yaml.safe_load((ROOT / ".github/workflows/ci.yml").read_text())
     matrix = ci["jobs"]["images"]["strategy"]["matrix"]["include"]

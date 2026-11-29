@@ -30,7 +30,7 @@ brands:
   - {name: Papara, sector: payment, substrings: [papara], official: [papara.com]}
   - {name: Paycell, sector: payment, substrings: [paycell], official: [paycell.com.tr]}
   - {name: Tosla, sector: payment, substrings: [toslakart], tokens: [tosla], official: [tosla.com]}
-  - {name: Param, sector: payment, substrings: [paramkart, parampay], official: [param.com.tr]}
+  - {name: ParamKart, sector: payment, substrings: [paramkart, parampay], official: [param.com.tr]}
   # --- public services and utilities
   - {name: e-Devlet, sector: government, substrings: [edevlet, turkiyegov], official: [turkiye.gov.tr]}
   - {name: PTT, sector: government, tokens: [ptt], substrings: [pttkargo, pttavm], official: [ptt.gov.tr, pttavm.com]}
@@ -57,7 +57,7 @@ brands:
   - {name: Çiçeksepeti, sector: e-commerce, substrings: [ciceksepeti], official: [ciceksepeti.com]}
   - {name: Migros, sector: e-commerce, substrings: [migrossanalmarket, migroskart], tokens: [migros], official: [migros.com.tr], group: true}
   - {name: A101, sector: e-commerce, substrings: [a101kapida, a101ekstra], tokens: [a101], official: [a101.com.tr]}
-  - {name: Getir, sector: e-commerce, substrings: [getiryemek, getircarsi], tokens: [getir], official: [getir.com]}
+  - {name: GetirYemek, sector: e-commerce, substrings: [getiryemek, getircarsi], official: [getir.com]}
   - {name: Turkcell, sector: telecom, substrings: [turkcell, superonline], official: [turkcell.com.tr, superonline.net]}
   - {name: Vodafone TR, sector: telecom, substrings: [vodafone], official: [vodafone.com.tr, vodafone.com], group: true}
   - {name: Türk Telekom, sector: telecom, substrings: [turktelekom], official: [turktelekom.com.tr]}
@@ -67,4 +67,4 @@ brands:
   - {name: Pegasus, sector: travel, substrings: [flypgs], official: [flypgs.com]}
   - {name: Obilet, sector: travel, substrings: [obilet], official: [obilet.com]}
   - {name: Biletix, sector: entertainment, substrings: [biletix], official: [biletix.com]}
-  - {name: Passo, sector: entertainment, substrings: [passolig], official: [passo.com.tr, passolig.com.tr]}
+  - {name: Passolig, sector: entertainment, substrings: [passolig], official: [passo.com.tr, passolig.com.tr]}
