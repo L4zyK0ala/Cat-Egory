@@ -178,6 +178,10 @@ class Settings(BaseSettings):
                                                               "against homographs and typos; 0 = off")
     # One reviewer can look at a handful of threat candidates an hour; more only grows the queue.
     ct_watch_max_per_hour: int = Field(default=5, ge=1, description="look-alike domains queued per hour at most")
+    mirror_watch_enabled: bool = Field(
+        default=True, description="watch CT logs for numbered mirrors of known illegal-gambling / piracy domains")
+    ct_mirror_max_per_hour: int = Field(
+        default=15, ge=0, description="numbered mirror domains queued per hour at routine priority (0 = off)")
     lookalike_recheck_days: int = Field(default=7, ge=1, description="re-check interval for parked look-alikes")
     # cross-check with the national malicious-address list (threats/sgb.py); internal use only
     sgb_check_enabled: bool = True
@@ -238,6 +242,11 @@ class Settings(BaseSettings):
                                                                   "on our side (sandbox, storage, ...)")
     schedule_batch_size: int = 500          # scans queued per scheduler run
     artifact_retention_days: int = 180
+    feed_retention_days: int = Field(
+        default=90, ge=7, description="old feed versions removed from storage after this many days "
+                                      "(the newest version of each feed is always kept)")
+    stats_cache_seconds: int = Field(
+        default=0, ge=0, description="cache /api/v1/stats in Redis for this many seconds (0 = off)")
     stale_scan_minutes: int = 15
 
     # keyed hash for client fingerprints (IP addresses are never stored in clear). Unset = no fingerprints.
