@@ -5,6 +5,16 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.4.1] – 2026-11-29
+
+### Fixes
+- `/api/v1/radar`: accept `?days=7|30|90` query strings cleanly (Pydantic v2 `Literal[7, 30, 90]` rejected string query
+  values with HTTP 422), and accept `HEAD` requests on `/api/v1/feeds/threats.rss` and `/api/v1/feeds/misp/*`.
+- Lazer Pointer `page_proven_v5`: ignore brand matches sitting only inside a public suffix (`*.github.io`), exclude
+  cloud/CDN asset hosts (`amazonaws.com`, `googleusercontent.com`, ...) from logo-hotlink brand claims, and rename
+  ambiguous watchlist entries (`Getir` -> `GetirYemek`, `Param` -> `ParamKart`, `Passo` -> `Passolig`, `Phantom` ->
+  `Phantom Wallet`) so common words do not interfere with body-text brand detection.
+
 ## [0.4.0] – 2026-11-29
 
 ### Threat Radar & SOC feeds
@@ -187,7 +197,8 @@ confidence policy, second opinion and human review, REST API, web UI and block l
 DNS RPZ), community reports and moderation, Docker Compose deployment with Prometheus, Grafana and backups, and
 the shadow-mode local classifier Yaş Mama.
 
-[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.1.0...v0.2.0
