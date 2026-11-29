@@ -123,6 +123,8 @@ def examples(engine):
 
 def test_the_snapshot_takes_confident_and_human_labels_only(engine, clean):
     labelled(engine, "ai.example", "news")
+    labelled(engine, "ordinary.example", "news", confidence=0.85)  # >= 0.80 ordinary auto-approve
+    labelled(engine, "sensitive-low.example", "illegal-gambling", confidence=0.85)  # < 0.90 sensitive threshold
     labelled(engine, "unsure.example", "news", confidence=0.75)
     labelled(engine, "person.example", "government", origin=AssignmentOrigin.HUMAN, confidence=None)
     labelled(engine, "rule.example", "government", origin=AssignmentOrigin.RULE)
@@ -131,12 +133,16 @@ def test_the_snapshot_takes_confident_and_human_labels_only(engine, clean):
         record_threats(s, s.get(Domain, flagged), ["phishing"])  # a copy of a shop is not a shop
     with Session(engine) as s, s.begin():
         stats = snapshot(s, S)
-    assert examples(engine) == {"ai.example": ("news", "ai"), "person.example": ("government", "human")}
-    assert stats["saved"] == 2
+    assert examples(engine) == {
+        "ai.example": ("news", "ai"),
+        "ordinary.example": ("news", "ai"),
+        "person.example": ("government", "human"),
+    }
+    assert stats["saved"] == 3
 
     with Session(engine) as s, s.begin():
         stats = snapshot(s, S.model_copy(update={"local_train_on_ai_labels": False}))
-    assert examples(engine) == {"person.example": ("government", "human")} and stats["removed"] == 1
+    assert examples(engine) == {"person.example": ("government", "human")} and stats["removed"] == 2
 
 
 def test_a_label_keeps_its_text_after_the_page_was_purged(engine, clean):

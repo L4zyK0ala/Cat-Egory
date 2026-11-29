@@ -35,6 +35,8 @@ class Category(BaseModel):
     pages: int    # held-out pages with this label
     guessed: int  # held-out pages the model put here
     correct: int
+    alone_guessed: int | None = None
+    alone_correct: int | None = None
 
 
 class Model(BaseModel):
@@ -48,6 +50,9 @@ class Model(BaseModel):
     peak_memory_mb: int | None
     class_balance: float | None  # local_class_balance at training (None: before it existed, i.e. 0)
     macro_recall: float | None   # held-out recall averaged over categories, each counting the same
+    temperature: float | None = None
+    ece: float | None = None
+    format_version: int | None = None
     human: Group | None  # held-out pages a person labelled
     ai: Group | None     # held-out pages with a confident AI label
 
@@ -98,6 +103,7 @@ def _model(row: LocalModel) -> Model:
                  train_examples=row.train_examples, test_examples=row.test_examples, ai_labels=m.get("ai_labels"),
                  seconds=m.get("seconds"), peak_memory_mb=m.get("peak_memory_mb"),
                  class_balance=m.get("class_balance"), macro_recall=m.get("macro_recall", _macro(m)),
+                 temperature=m.get("temperature"), ece=m.get("ece"), format_version=m.get("format_version"),
                  human=_group(groups.get("human")), ai=_group(groups.get("ai")))
 
 

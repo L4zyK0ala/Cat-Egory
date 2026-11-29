@@ -1,9 +1,11 @@
 """Yaş Mama: Cat-egory's own category classifier, which learns from the labels Cat-egory already has.
 
 The AI provider may stop being free. This model is trained on the domains' current main categories: people's
-decisions (weighted higher) and, unless ``local_train_on_ai_labels`` is off, confident AI answers. Small categories
-weigh more than their page count (``local_class_balance``), or news and government would drown out tobacco and
-VPNs. It runs on the CPU in the worker and costs nothing per page.
+decisions (weighted higher) and, unless ``local_train_on_ai_labels`` is off, confident AI answers (matching the
+live publication thresholds: ``confidence_auto_approve`` for sensitive categories and
+``confidence_auto_approve_ordinary`` for ordinary ones). Small categories weigh more than their page count
+(``local_class_balance``), and stratified/human-first sampling keeps rare categories and human decisions inside
+``local_max_train``. It runs on the CPU in the worker and costs nothing per page.
 
 For now it only runs in **shadow mode** (``CATEGORY_LOCAL_SHADOW=true``): after every AI answer its guess is stored
 in ``local_predictions`` and compared, by ``report``, with the AI and with people. It never publishes a category,
@@ -13,10 +15,13 @@ from those numbers, per category and confidence threshold.
     python -m classification.yasmama train     # snapshot the labels, train, store the model (runs in the worker)
     python -m classification.yasmama report    # held-out scores and live shadow agreement (Markdown)
 
-Model: hashed word 1-2-grams of the title, description and visible text plus hashed character 3-5-grams of the
-host, title and description (Turkish and English mixed, no vocabulary to store), sublinear TF-IDF, multinomial
-logistic regression (saga: small memory). Weights are a NumPy archive in the object store, loaded without pickle.
-A fixed fifth of the domains (by a hash of their id) is never trained on; their scores are the honest ones.
+Model (v2): field-prefixed hashed word 1-2-grams (title, description/OG site name, body text), structural tokens
+(host labels, public suffix/TLD, URL path segments, og:type, language, word/link count bins), plus hashed character
+3-5-grams of host/title/description and the opening of the body text (Turkish + English mixed, signed hashing to
+cancel collisions, no vocabulary to store), signed sublinear TF-IDF, multinomial logistic regression (saga: small
+memory), and scalar temperature scaling calibrated on an internal validation split. Weights are a NumPy archive in
+the object store, loaded without pickle (v1 archives remain readable). A fixed fifth of the domains (by a hash of
+their id) is never trained on; their scores are the honest ones.
 """
 from __future__ import annotations
 
@@ -25,6 +30,7 @@ import hashlib
 import io
 import json
 import logging
+import re
 import resource
 import sys
 import time
@@ -36,9 +42,11 @@ from urllib.parse import urlsplit
 
 import numpy as np
 from scipy import sparse
-from sqlalchemy import delete, exists, func, select, true, update
+from scipy.optimize import minimize_scalar
+from sqlalchemy import case, delete, exists, func, select, true, update
 from sqlalchemy.orm import Session
 
+from classification.confidence import SENSITIVE
 from common.config import Settings
 from common.timeutil import local_midnight
 from database.models import (
@@ -57,7 +65,11 @@ from database.models import (
 
 log = logging.getLogger("category.yasmama")
 
-HASH_FEATURES = 2 ** 17          # words and characters together
+FORMAT_VERSION = 2
+HASH_FEATURES = 2 ** 17          # words, structural tokens and characters together (fits 1.5 GB worker RAM)
+BODY_CHAR_LIMIT = 600            # opening body text given to char 3-5-grams (Turkish agglutinative suffixes)
+DEFAULT_C = 3.0
+MAX_ITER = 120
 THRESHOLDS = (0.5, 0.7, 0.8, 0.9, 0.95)
 TRUSTED = ("human", "community")  # people's decisions
 WEIGHT = {"human": 3.0, "community": 3.0, "ai": 1.0}
@@ -65,6 +77,7 @@ TOP = 3
 CHUNK = 1000
 BATCH = 2000  # pages hashed at a time
 MIN_PER_CATEGORY_REPORT = 5
+_PATH_PART = re.compile(r"[a-z0-9]{2,32}")
 
 
 # --------------------------------------------------------------------------- features
@@ -75,30 +88,84 @@ def _clean(text: str | None) -> str:
     return (text or "").replace("İ", "i").casefold()
 
 
+def _bin_words(n: int | None) -> str | None:
+    if n is None:
+        return None
+    if n <= 10:
+        return "empty"
+    if n <= 50:
+        return "tiny"
+    if n <= 200:
+        return "short"
+    if n <= 800:
+        return "medium"
+    return "long"
+
+
+def _bin_links(n: int | None) -> str | None:
+    if n is None:
+        return None
+    if n == 0:
+        return "none"
+    if n <= 5:
+        return "few"
+    if n <= 30:
+        return "some"
+    return "many"
+
+
+def _host_tokens(host: str) -> list[str]:
+    clean = _clean(host).strip(".")
+    if not clean:
+        return []
+    parts = [p for p in clean.split(".") if p and p != "www"]
+    out = [f"\x04h:{p}" for p in parts[:-1]]
+    if len(parts) >= 2:
+        out.append(f"\x05tld:{parts[-1]}")
+        if len(parts) >= 3 and len(parts[-1]) == 2 and len(parts[-2]) <= 4:
+            out.append(f"\x05tld:{parts[-2]}.{parts[-1]}")
+    return out
+
+
+def _path_tokens(path: str | None) -> list[str]:
+    if not path or path == "/":
+        return []
+    out = []
+    for seg in _PATH_PART.findall(_clean(path))[:6]:
+        if not seg.isdigit():
+            out.append(f"\x05p:{seg}")
+    return out
+
+
 @dataclass(frozen=True)
 class Page:
     host: str
     title: str | None = None
     description: str | None = None
     text: str | None = None
+    path: str | None = None
+    og_type: str | None = None
+    og_site_name: str | None = None
+    language: str | None = None
+    word_count: int | None = None
+    link_count: int | None = None
 
     def words(self, chars: int) -> str:
         return " ".join(p for p in (self.title, self.description, (self.text or "")[:chars]) if p)
 
     def letters(self) -> str:
-        return " ".join(p for p in (self.host, self.title, self.description) if p)
+        return " ".join(p for p in (self.host, self.title, self.description, self.og_site_name) if p)
 
     @property
     def empty(self) -> bool:
-        return not (self.title or self.description or self.text)
+        return not (self.title or self.description or self.text or self.og_site_name)
 
 
-def _analyzer(chars: int):
-    """Word 1-2-grams of the title, description and text plus character 3-5-grams of the host, title and description,
-    as one token stream: one hashed matrix, no stacking (which would copy it)."""
+def _analyzer_v1(chars: int):
+    """Legacy v1 token stream kept so existing stored v1 models keep working until the next training run."""
     from sklearn.feature_extraction.text import HashingVectorizer
 
-    word = HashingVectorizer(analyzer="word", ngram_range=(1, 2), token_pattern=r"(?u)\b\w\w+\b",  # noqa: S106 - a regex
+    word = HashingVectorizer(analyzer="word", ngram_range=(1, 2), token_pattern=r"(?u)\b\w\w+\b",  # noqa: S106
                              lowercase=False).build_analyzer()
     char = HashingVectorizer(analyzer="char_wb", ngram_range=(3, 5), lowercase=False).build_analyzer()
 
@@ -108,23 +175,77 @@ def _analyzer(chars: int):
     return tokens
 
 
-def counts(pages: list[Page], chars: int) -> sparse.csr_matrix:
+def _analyzer_v2(chars: int):
+    """Field-prefixed word 1-2-grams, structural tokens (host/TLD/path/OG/lang/counts), and character 3-5-grams
+    of host+head and opening body text, as one token stream."""
     from sklearn.feature_extraction.text import HashingVectorizer
 
-    vectorizer = HashingVectorizer(analyzer=_analyzer(chars), n_features=HASH_FEATURES, alternate_sign=False,
-                                   norm=None, dtype=np.float32)
+    word = HashingVectorizer(analyzer="word", ngram_range=(1, 2), token_pattern=r"(?u)\b\w\w+\b",  # noqa: S106
+                             lowercase=False).build_analyzer()
+    char = HashingVectorizer(analyzer="char_wb", ngram_range=(3, 5), lowercase=False).build_analyzer()
+    body_char_chars = min(chars, BODY_CHAR_LIMIT)
+
+    def tokens(page: Page) -> list[str]:
+        out: list[str] = []
+        if page.title:
+            tw = word(_clean(page.title))
+            out.extend("\x02" + t for t in tw)
+            out.extend("\x02" + t for t in tw)  # double weight for title tokens vs body text
+        desc = " ".join(p for p in (page.description, page.og_site_name) if p)
+        if desc:
+            out.extend("\x03" + t for t in word(_clean(desc)))
+        if page.text:
+            body = _clean(page.text[:chars])
+            out.extend(word(body))
+            out.extend("\x06" + g for g in char(body[:body_char_chars]))
+        out.extend("\x01" + g for g in char(_clean(page.letters())))
+        out.extend(_host_tokens(page.host))
+        out.extend(_path_tokens(page.path))
+        if page.og_type:
+            out.append(f"\x05ogt:{_clean(page.og_type)[:40]}")
+        if page.language:
+            lang = _clean(page.language).split("-")[0][:8]
+            if lang:
+                out.append(f"\x05lang:{lang}")
+        if wb := _bin_words(page.word_count):
+            out.append(f"\x05wc:{wb}")
+        if lb := _bin_links(page.link_count):
+            out.append(f"\x05lc:{lb}")
+        return out
+
+    return tokens
+
+
+def counts(pages: list[Page], chars: int, *, format_version: int = FORMAT_VERSION) -> sparse.csr_matrix:
+    from sklearn.feature_extraction.text import HashingVectorizer
+
+    analyzer = _analyzer_v2(chars) if format_version >= 2 else _analyzer_v1(chars)
+    vectorizer = HashingVectorizer(
+        analyzer=analyzer,
+        n_features=HASH_FEATURES,
+        alternate_sign=format_version >= 2,
+        norm=None,
+        dtype=np.float32,
+    )
     if len(pages) <= BATCH:
-        return vectorizer.transform(pages)
+        mat = vectorizer.transform(pages)
+        mat.eliminate_zeros()
+        return mat
     # Large sets are hashed twice in batches: once to size the matrix, once to fill it. Hashing everything at once,
     # or stacking batches, holds two to three copies of the matrix at the peak (worker memory).
     batches = range(0, len(pages), BATCH)
-    nnz = [vectorizer.transform(pages[i:i + BATCH]).nnz for i in batches]
+    nnz = []
+    for i in batches:
+        part = vectorizer.transform(pages[i:i + BATCH])
+        part.eliminate_zeros()
+        nnz.append(part.nnz)
     data = np.empty(sum(nnz), dtype=np.float32)
     indices = np.empty(sum(nnz), dtype=np.int32)
     indptr = np.zeros(len(pages) + 1, dtype=np.int64)
     at = 0
     for i, n in zip(batches, nnz, strict=True):
         part = vectorizer.transform(pages[i:i + BATCH])
+        part.eliminate_zeros()
         data[at:at + n], indices[at:at + n] = part.data, part.indices
         indptr[i + 1:i + 1 + part.shape[0]] = part.indptr[1:] + at
         at += n
@@ -136,8 +257,11 @@ def weigh(x: sparse.csr_matrix, idf: np.ndarray, *, copy: bool = True) -> sparse
 
     if copy:
         x = x.copy()
-    x.data = 1.0 + np.log(x.data)  # sublinear term frequency
-    x.data *= idf[x.indices]       # in place: no second matrix
+    x.eliminate_zeros()
+    if x.nnz:
+        # Signed sublinear TF: preserves sign when HashingVectorizer(alternate_sign=True) is active
+        x.data = np.sign(x.data) * (1.0 + np.log(np.abs(x.data)))
+        x.data *= idf[x.indices]  # in place: no second matrix
     return normalize(x, copy=False)
 
 
@@ -149,10 +273,16 @@ class Weights:
     coef: np.ndarray       # (classes, features)
     intercept: np.ndarray  # (classes,)
     text_chars: int
+    temperature: float = 1.0
+    format_version: int = FORMAT_VERSION
+
+    def _logits(self, pages: list[Page]) -> np.ndarray:
+        x = weigh(counts(pages, self.text_chars, format_version=self.format_version), self.idf, copy=False)
+        scores = x @ self.coef.T + self.intercept
+        return np.asarray(scores, dtype=np.float64)
 
     def predict(self, pages: list[Page]) -> list[list[tuple[str, float]]]:
-        scores = weigh(counts(pages, self.text_chars), self.idf) @ self.coef.T + self.intercept
-        scores = np.asarray(scores, dtype=np.float64)
+        scores = self._logits(pages) / max(self.temperature, 1e-3)
         scores -= scores.max(axis=1, keepdims=True)
         p = np.exp(scores)
         p /= p.sum(axis=1, keepdims=True)
@@ -161,37 +291,115 @@ class Weights:
 
     def to_bytes(self) -> bytes:
         buf = io.BytesIO()
-        np.savez_compressed(buf, classes=np.array(self.classes), idf=self.idf.astype(np.float32),
-                            coef=self.coef.astype(np.float16), intercept=self.intercept.astype(np.float32),
-                            meta=np.array(json.dumps({"version": self.version, "text_chars": self.text_chars,
-                                                      "features": int(self.idf.shape[0])})))
+        np.savez_compressed(
+            buf,
+            classes=np.array(self.classes),
+            idf=self.idf.astype(np.float32),
+            coef=self.coef.astype(np.float16),
+            intercept=self.intercept.astype(np.float32),
+            meta=np.array(json.dumps({
+                "version": self.version,
+                "text_chars": self.text_chars,
+                "features": int(self.idf.shape[0]),
+                "temperature": round(float(self.temperature), 4),
+                "format_version": int(self.format_version),
+            })),
+        )
         return buf.getvalue()
 
     @classmethod
     def from_bytes(cls, data: bytes) -> Weights:
         with np.load(io.BytesIO(data), allow_pickle=False) as z:  # never unpickle what comes from storage
             meta = json.loads(str(z["meta"]))
-            return cls(version=meta["version"], classes=[str(c) for c in z["classes"]], idf=z["idf"],
-                       coef=z["coef"].astype(np.float32), intercept=z["intercept"], text_chars=meta["text_chars"])
+            return cls(
+                version=meta["version"],
+                classes=[str(c) for c in z["classes"]],
+                idf=z["idf"],
+                coef=z["coef"].astype(np.float32),
+                intercept=z["intercept"],
+                text_chars=meta["text_chars"],
+                temperature=float(meta.get("temperature", 1.0)),
+                format_version=int(meta.get("format_version", 1)),
+            )
 
 
-def fit(pages: list[Page], labels: list[str], weights: list[float], *, version: str, text_chars: int) -> Weights:
+def _calibrate_temperature(logits: np.ndarray, y_idx: np.ndarray, weights: np.ndarray) -> float:
+    """Find scalar T in [0.3, 4.0] minimizing weighted negative log-likelihood on a calibration split."""
+    if len(y_idx) == 0:
+        return 1.0
+    w = weights / max(float(weights.sum()), 1e-9)
+
+    def nll(t: float) -> float:
+        scaled = logits / t
+        scaled -= scaled.max(axis=1, keepdims=True)
+        log_z = np.log(np.exp(scaled).sum(axis=1))
+        chosen = scaled[np.arange(len(y_idx)), y_idx]
+        return float(np.sum(w * (log_z - chosen)))
+
+    res = minimize_scalar(nll, bounds=(0.3, 4.0), method="bounded")
+    return round(float(res.x), 4) if res.success and np.isfinite(res.x) else 1.0
+
+
+def _fit_logreg(x: sparse.csr_matrix, labels: list[str], weights: np.ndarray, *, c: float):
     from sklearn.exceptions import ConvergenceWarning
     from sklearn.linear_model import LogisticRegression
 
-    x = counts(pages, text_chars)
-    df = np.bincount(x.indices, minlength=x.shape[1])
-    idf = (np.log((1 + x.shape[0]) / (1 + df)) + 1).astype(np.float32)
-    x = weigh(x, idf, copy=False)  # the raw counts are not needed any more
-    model = LogisticRegression(solver="saga", C=10.0, max_iter=60, tol=1e-3)
+    model = LogisticRegression(solver="saga", C=c, max_iter=MAX_ITER, tol=1e-3, random_state=42)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        model.fit(x, labels, sample_weight=np.asarray(weights))
+        model.fit(x, labels, sample_weight=weights)
     coef, intercept = model.coef_, model.intercept_
     if len(model.classes_) == 2:  # binary: one row for the second class; as softmax rows [0, w]
         coef, intercept = np.vstack([np.zeros_like(coef), coef]), np.concatenate([[0.0], intercept])
-    return Weights(version=version, classes=[str(c) for c in model.classes_], idf=idf,
-                   coef=coef.astype(np.float32), intercept=intercept.astype(np.float32), text_chars=text_chars)
+    return [str(cls) for cls in model.classes_], coef.astype(np.float32), intercept.astype(np.float32)
+
+
+def _calibration_split(labels: list[str]) -> tuple[list[int], list[int]]:
+    """Deterministic ~15% stratified split for temperature calibration; empty val if corpus is too small."""
+    by_class: dict[str, list[int]] = {}
+    for i, lbl in enumerate(labels):
+        by_class.setdefault(lbl, []).append(i)
+    if len(labels) < 60 or any(len(idxs) < 3 for idxs in by_class.values()):
+        return list(range(len(labels))), []
+    tr, va = [], []
+    for idxs in by_class.values():
+        n_val = max(1, round(len(idxs) * 0.15))
+        va.extend(idxs[:n_val])
+        tr.extend(idxs[n_val:])
+    return tr, va
+
+
+def fit(pages: list[Page], labels: list[str], weights: list[float], *, version: str, text_chars: int,
+        c: float = DEFAULT_C) -> Weights:
+    x = counts(pages, text_chars, format_version=FORMAT_VERSION)
+    df = np.bincount(x.indices, minlength=x.shape[1])
+    idf = (np.log((1 + x.shape[0]) / (1 + df)) + 1).astype(np.float32)
+    x = weigh(x, idf, copy=False)  # the raw counts are not needed any more
+    w = np.asarray(weights, dtype=np.float64)
+
+    # Calibrate softmax temperature on an internal stratified split (no leakage into held-out test domains)
+    temperature = 1.0
+    tr_idx, va_idx = _calibration_split(labels)
+    if va_idx:
+        cal_classes, cal_coef, cal_int = _fit_logreg(
+            x[tr_idx], [labels[i] for i in tr_idx], w[tr_idx], c=c
+        )
+        cls_pos = {cls: j for j, cls in enumerate(cal_classes)}
+        val_logits = np.asarray(x[va_idx] @ cal_coef.T + cal_int, dtype=np.float64)
+        val_y = np.array([cls_pos[labels[i]] for i in va_idx], dtype=np.int32)
+        temperature = _calibrate_temperature(val_logits, val_y, w[va_idx])
+
+    classes, coef, intercept = _fit_logreg(x, labels, w, c=c)
+    return Weights(
+        version=version,
+        classes=classes,
+        idf=idf,
+        coef=coef,
+        intercept=intercept,
+        text_chars=text_chars,
+        temperature=temperature,
+        format_version=FORMAT_VERSION,
+    )
 
 
 def class_weights(sizes: Counter[str], balance: float) -> dict[str, float]:
@@ -204,6 +412,34 @@ def class_weights(sizes: Counter[str], balance: float) -> dict[str, float]:
     return {c: (mean / n) ** balance for c, n in sizes.items()}
 
 
+def select_examples(examples: list[TrainingExample], limit: int) -> list[TrainingExample]:
+    """Keep up to ``limit`` examples without letting recent bulk scans evict human labels or rare categories:
+    all human/community labels first, then water-fill AI labels from the smallest categories up (newest first)."""
+    if len(examples) <= limit:
+        return examples
+    ordered = sorted(examples, key=lambda e: (e.updated_at or datetime.min.replace(tzinfo=UTC), e.id or 0), reverse=True)
+    people = [e for e in ordered if e.origin in TRUSTED]
+    selected = people[:limit]
+    remaining = limit - len(selected)
+    if remaining <= 0:
+        return selected
+
+    by_cat: dict[str, list[TrainingExample]] = {}
+    for e in ordered:
+        if e.origin not in TRUSTED:
+            by_cat.setdefault(e.label, []).append(e)
+    groups = sorted(by_cat.values(), key=len)
+    for i, group in enumerate(groups):
+        cats_left = len(groups) - i
+        quota = max(1, remaining // cats_left)
+        take = group if len(group) <= quota else group[:quota]
+        selected.extend(take)
+        remaining -= len(take)
+        if remaining <= 0:
+            break
+    return selected
+
+
 def held_out(domain_id: int) -> bool:
     """A fixed fifth of all domains is never trained on (stable across retraining)."""
     return int(hashlib.sha256(f"local-test:{domain_id}".encode()).hexdigest()[:8], 16) % 5 == 0
@@ -211,6 +447,19 @@ def held_out(domain_id: int) -> bool:
 
 def _host(url: str | None) -> str | None:
     return urlsplit(url).hostname if url else None
+
+
+def _path(url: str | None) -> str | None:
+    if not url:
+        return None
+    p = urlsplit(url).path or ""
+    return p[:300] if p and p != "/" else None
+
+
+def _min_ai_confidence(category_id: str, settings: Settings) -> float:
+    if category_id in SENSITIVE or settings.confidence_auto_approve_ordinary is None:
+        return settings.confidence_auto_approve
+    return settings.confidence_auto_approve_ordinary
 
 
 # --------------------------------------------------------------------------- training snapshot
@@ -228,9 +477,12 @@ def snapshot(session: Session, settings: Settings) -> dict[str, int]:
         .join(Domain, Domain.id == DomainCategory.domain_id)
         .where(DomainCategory.is_primary, DomainCategory.valid_to.is_(None), Domain.is_active,
                DomainCategory.origin.in_(origins), ~threat)).all()
-    labelled = {r.domain_id: r for r in rows
-                if str(r.origin) in TRUSTED
-                or (r.confidence is not None and float(r.confidence) >= settings.confidence_auto_approve)}
+    labelled = {
+        r.domain_id: r
+        for r in rows
+        if str(r.origin) in TRUSTED
+        or (r.confidence is not None and float(r.confidence) >= _min_ai_confidence(r.category_id, settings))
+    }
     stats = Counter(labelled=len(labelled))
     ids = list(labelled)
     for start in range(0, len(ids), CHUNK):
@@ -241,8 +493,18 @@ def snapshot(session: Session, settings: Settings) -> dict[str, int]:
                          ScanResult.url_id.is_(None))  # a one-page threat scan is not the site
                   .group_by(ScanResult.domain_id))
         pages = {r.domain_id: r for r in session.execute(
-            select(ScanResult.domain_id, ScanResult.id, ScanResult.final_url, ScanResult.page_title,
-                   ScanResult.meta_description, ExtractedContent.text_excerpt)
+            select(
+                ScanResult.domain_id,
+                ScanResult.id,
+                ScanResult.final_url,
+                ScanResult.page_title,
+                ScanResult.meta_description,
+                ScanResult.open_graph,
+                ScanResult.language_hint,
+                ExtractedContent.text_excerpt,
+                ExtractedContent.word_count,
+                ExtractedContent.link_count,
+            )
             .join(ExtractedContent, ExtractedContent.scan_result_id == ScanResult.id)
             .where(ScanResult.id.in_(newest)))}
         saved = {e.domain_id: e for e in session.scalars(select(TrainingExample)
@@ -256,8 +518,15 @@ def snapshot(session: Session, settings: Settings) -> dict[str, int]:
                 example = TrainingExample(domain_id=domain_id, host=label.normalized_domain)
                 session.add(example)
             if page is not None:
-                example.scan_result_id, example.host = page.id, _host(page.final_url) or label.normalized_domain
+                og = page.open_graph or {}
+                example.scan_result_id = page.id
+                example.host = _host(page.final_url) or label.normalized_domain
+                example.path = _path(page.final_url)
                 example.title, example.description = page.page_title, page.meta_description
+                example.og_type = (og.get("og:type") or "")[:64] or None
+                example.og_site_name = (og.get("og:site_name") or "")[:200] or None
+                example.language = (page.language_hint or "")[:16] or None
+                example.word_count, example.link_count = page.word_count, page.link_count
                 example.text = (page.text_excerpt or "")[:settings.local_text_chars]
                 stats["saved"] += 1
             else:
@@ -271,10 +540,38 @@ def snapshot(session: Session, settings: Settings) -> dict[str, int]:
 
 
 def page_of(example: TrainingExample) -> Page:
-    return Page(host=example.host, title=example.title, description=example.description, text=example.text)
+    return Page(
+        host=example.host,
+        title=example.title,
+        description=example.description,
+        text=example.text,
+        path=example.path,
+        og_type=example.og_type,
+        og_site_name=example.og_site_name,
+        language=example.language,
+        word_count=example.word_count,
+        link_count=example.link_count,
+    )
 
 
 # --------------------------------------------------------------------------- scores
+
+
+def _ece(pairs: list[tuple[bool, float]], bins: int = 10) -> float | None:
+    """Expected Calibration Error across ``bins`` equal-width confidence bins."""
+    if not pairs:
+        return None
+    total = len(pairs)
+    err = 0.0
+    for b in range(bins):
+        lo, hi = b / bins, (b + 1) / bins
+        bucket = [(ok, p) for ok, p in pairs if (lo <= p <= hi if b == bins - 1 else lo <= p < hi)]
+        if not bucket:
+            continue
+        acc = sum(ok for ok, _ in bucket) / len(bucket)
+        conf = sum(p for _, p in bucket) / len(bucket)
+        err += (len(bucket) / total) * abs(acc - conf)
+    return round(err, 4)
 
 
 def evaluate(model: Weights, examples: list[TrainingExample]) -> dict:
@@ -296,12 +593,21 @@ def evaluate(model: Weights, examples: list[TrainingExample]) -> dict:
     actual = Counter(e.label for e in examples)
     predicted = Counter(g[0][0] for g in guesses)
     hits = Counter(e.label for e, g in zip(examples, guesses, strict=True) if e.label == g[0][0])
+    alone_pred = Counter(g[0][0] for g in guesses if g[0][1] >= ALONE)
+    alone_hits = Counter(e.label for e, g in zip(examples, guesses, strict=True) if g[0][1] >= ALONE and e.label == g[0][0])
     for category, n in sorted(actual.items()):
         if n >= MIN_PER_CATEGORY_REPORT:
-            out["categories"][category] = {"pages": n, "guessed": predicted[category], "correct": hits[category]}
+            out["categories"][category] = {
+                "pages": n,
+                "guessed": predicted[category],
+                "correct": hits[category],
+                "alone_guessed": alone_pred[category],
+                "alone_correct": alone_hits[category],
+            }
     # Every category counts the same here, so a model that only gets the big ones right scores low.
     recalls = [c["correct"] / c["pages"] for c in out["categories"].values()]
     out["macro_recall"] = round(sum(recalls) / len(recalls), 4) if recalls else None
+    out["ece"] = _ece([(e.label == g[0][0], g[0][1]) for e, g in zip(examples, guesses, strict=True)])
     return out
 
 
@@ -309,9 +615,8 @@ def train(session: Session, store, settings: Settings, now: datetime | None = No
     """Snapshot, train, score and store a model. Returns the new current model, or why nothing was trained."""
     started, now = time.monotonic(), now or datetime.now(UTC)
     stats = snapshot(session, settings)
-    examples = list(session.scalars(select(TrainingExample).order_by(TrainingExample.updated_at.desc(),
-                                                                     TrainingExample.id.desc())
-                                    .limit(settings.local_max_train)))
+    all_examples = list(session.scalars(select(TrainingExample)))
+    examples = select_examples(all_examples, settings.local_max_train)
     learn = [e for e in examples if not held_out(e.domain_id)]
     test = [e for e in examples if held_out(e.domain_id)]
     per_category = Counter(e.label for e in learn)
@@ -326,11 +631,16 @@ def train(session: Session, store, settings: Settings, now: datetime | None = No
                 [WEIGHT.get(e.origin, 1.0) * balance[e.label] for e in learn],
                 version=version, text_chars=settings.local_text_chars)
     metrics = evaluate(model, test) | {
+        "format_version": model.format_version,
+        "temperature": model.temperature,
         "class_balance": settings.local_class_balance,
-        "snapshot": stats, "train_by_category": dict(sorted(per_category.items())),
+        "snapshot": stats,
+        "train_by_category": dict(sorted(per_category.items())),
         "too_small": sorted(c for c in per_category if c not in classes),
-        "ai_labels": settings.local_train_on_ai_labels, "seconds": round(time.monotonic() - started, 1),
-        "peak_memory_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
+        "ai_labels": settings.local_train_on_ai_labels,
+        "seconds": round(time.monotonic() - started, 1),
+        "peak_memory_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
+    }
     key = f"models/yasmama/{version}.npz"
     store.put(key, model.to_bytes(), "application/octet-stream")
     session.execute(update(LocalModel).where(LocalModel.is_current).values(is_current=False))
@@ -343,7 +653,7 @@ def train(session: Session, store, settings: Settings, now: datetime | None = No
         store.delete(old.object_key)
         old.object_key = None
     log.info("Yaş Mama trained", extra={"version": version, "train": len(learn), "test": len(test),
-                                           "seconds": metrics["seconds"]})
+                                        "temperature": model.temperature, "seconds": metrics["seconds"]})
     return row
 
 
@@ -367,10 +677,21 @@ def shadow(session: Session, scan: ScanResult, ai_prediction_id: int | None, sto
     model = current(session, store)
     if model is None:
         return None
-    text = session.scalar(select(ExtractedContent.text_excerpt).where(ExtractedContent.scan_result_id == scan.id))
+    content = session.scalar(select(ExtractedContent).where(ExtractedContent.scan_result_id == scan.id))
     domain = session.get(Domain, scan.domain_id)
-    page = Page(host=_host(scan.final_url) or domain.normalized_domain, title=scan.page_title,
-                description=scan.meta_description, text=text)
+    og = scan.open_graph or {}
+    page = Page(
+        host=_host(scan.final_url) or domain.normalized_domain,
+        title=scan.page_title,
+        description=scan.meta_description,
+        text=content.text_excerpt if content else None,
+        path=_path(scan.final_url),
+        og_type=(og.get("og:type") or "")[:64] or None,
+        og_site_name=(og.get("og:site_name") or "")[:200] or None,
+        language=scan.language_hint,
+        word_count=content.word_count if content else None,
+        link_count=content.link_count if content else None,
+    )
     if page.empty:
         return None
     top = model.predict([page])[0]
@@ -395,9 +716,18 @@ def report(session: Session, settings: Settings, now: datetime | None = None, da
     if model is None:
         return "\n".join(out + ["No model trained yet: `python -m classification.yasmama train` in the worker.", ""])
     m = model.metrics
-    out += [f"Model `{model.version}`, trained {model.trained_at:%Y-%m-%d %H:%M} UTC on {model.train_examples} pages "
-            f"({'people and confident AI answers' if m.get('ai_labels') else 'people only'}); "
-            f"{model.test_examples} held-out pages; {m.get('seconds')} s, peak memory {m.get('peak_memory_mb')} MB.", ""]
+    cal_note = ""
+    if m.get("temperature") is not None:
+        cal_note = f"; v{m.get('format_version', 1)}, T={m['temperature']}"
+        if m.get("ece") is not None:
+            cal_note += f", ECE={m['ece']}"
+    out += [
+        f"Model `{model.version}`, trained {model.trained_at:%Y-%m-%d %H:%M} UTC on {model.train_examples} pages "
+        f"({'people and confident AI answers' if m.get('ai_labels') else 'people only'}); "
+        f"{model.test_examples} held-out pages{cal_note}; {m.get('seconds')} s, "
+        f"peak memory {m.get('peak_memory_mb')} MB.",
+        "",
+    ]
     names = {"human": "people's labels", "ai": "confident AI labels"}
     # JSONB does not keep key order (it sorts keys by length), so the order is set here
     groups = m.get("groups", {})
@@ -411,9 +741,11 @@ def report(session: Session, settings: Settings, now: datetime | None = None, da
         out.append("")
     if m.get("categories"):
         out += [f"## Per category (held-out, ≥ {MIN_PER_CATEGORY_REPORT} pages)", "",
-                "| category | pages | recall | precision |", "|---|---|---|---|"]
+                f"| category | pages | recall | precision | ≥ {ALONE} precision |", "|---|---|---|---|---|"]
         for c, v in sorted(m["categories"].items()):
-            out.append(f"| {c} | {v['pages']} | {_pct(v['correct'], v['pages'])} | {_pct(v['correct'], v['guessed'])} |")
+            alone_p = _pct(v.get("alone_correct", 0), v.get("alone_guessed", 0))
+            out.append(f"| {c} | {v['pages']} | {_pct(v['correct'], v['pages'])} | "
+                       f"{_pct(v['correct'], v['guessed'])} | {alone_p} ({v.get('alone_guessed', 0)}) |")
         out.append("")
     if m.get("too_small"):
         out += [f"Too few pages to learn (< {settings.local_min_examples}): " + ", ".join(m["too_small"]), ""]
@@ -445,16 +777,20 @@ ALONE = 0.8  # the confidence the daily view follows: above it the model could o
 def live(session: Session, settings: Settings, *, now: datetime | None = None, days: int = 30) -> dict:
     """Shadow guesses of the last ``days`` days (Türkiye days, today included) against the AI and against people.
 
-    ``compared`` counts guesses next to a valid AI answer at or above the auto-approve confidence (the answers that
-    are published without a person); only those count as agreement. ``daily`` lists every day with a guess."""
+    ``compared`` counts guesses next to a valid AI answer at or above the publication confidence (``confidence_auto_approve``
+    for sensitive categories, ``confidence_auto_approve_ordinary`` otherwise); only those count as agreement."""
     now = now or datetime.now(UTC)
     zone = timezone(timedelta(hours=settings.app_utc_offset_hours))
     since = local_midnight(now, settings.app_utc_offset_hours) - timedelta(days=days - 1)
+    ordinary = settings.confidence_auto_approve_ordinary or settings.confidence_auto_approve
+    min_conf = case(
+        (AIPrediction.primary_category_id.in_(SENSITIVE), settings.confidence_auto_approve),
+        else_=ordinary,
+    )
     rows = session.execute(
         select(LocalPrediction.created_at, LocalPrediction.model_version, LocalPrediction.primary_category_id,
                LocalPrediction.confidence, AIPrediction.primary_category_id.label("ai"),
-               (AIPrediction.validation_status == ValidationStatus.VALID)
-               & (AIPrediction.confidence >= settings.confidence_auto_approve))
+               (AIPrediction.validation_status == ValidationStatus.VALID) & (AIPrediction.confidence >= min_conf))
         .outerjoin(AIPrediction, AIPrediction.id == LocalPrediction.ai_prediction_id)
         .where(LocalPrediction.created_at >= since).order_by(LocalPrediction.created_at)).all()
     days_out: dict[str, dict] = {}

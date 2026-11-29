@@ -431,6 +431,7 @@ class ScanJob(Base):
         Index("uq_scan_jobs_one_open_per_domain", "domain_id", unique=True,
               postgresql_where=text("status IN ('queued', 'running')")),
         Index("ix_scan_jobs_queued_at_id", "queued_at", "id"),
+        Index("ix_scan_jobs_finished_at", "finished_at", postgresql_where=text("finished_at IS NOT NULL")),
     )
 
 
@@ -543,6 +544,7 @@ class AIPrediction(Base):
     __table_args__ = (
         _confidence_check("confidence"),
         Index("ix_ai_predictions_domain_created", "domain_id", "created_at"),
+        Index("ix_ai_predictions_created_at", "created_at"),
     )
 
 
@@ -638,8 +640,14 @@ class TrainingExample(Base):
     confidence: Mapped[Decimal | None] = mapped_column(CONFIDENCE)
     scan_result_id: Mapped[int | None] = mapped_column(ForeignKey("scan_results.id", ondelete="SET NULL"))
     host: Mapped[str] = mapped_column(String(253), nullable=False)
+    path: Mapped[str | None] = mapped_column(String(300))
     title: Mapped[str | None] = mapped_column(Text)
     description: Mapped[str | None] = mapped_column(Text)
+    og_type: Mapped[str | None] = mapped_column(String(64))
+    og_site_name: Mapped[str | None] = mapped_column(String(200))
+    language: Mapped[str | None] = mapped_column(String(16))
+    word_count: Mapped[int | None] = mapped_column(Integer)
+    link_count: Mapped[int | None] = mapped_column(Integer)
     text: Mapped[str | None] = mapped_column(Text)
     updated_at: Mapped[datetime] = _now()
 
@@ -1006,6 +1014,7 @@ class FeedRelease(Base):
     taxonomy_version: Mapped[str] = mapped_column(String(32), nullable=False)
     record_count: Mapped[int] = mapped_column(Integer, nullable=False)
     sha256: Mapped[str] = mapped_column(String(64), nullable=False)
+    content_sha256: Mapped[str | None] = mapped_column(String(64))
     object_key: Mapped[str] = mapped_column(Text, nullable=False)
     generated_at: Mapped[datetime] = _now()
 
