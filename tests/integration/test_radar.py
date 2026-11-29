@@ -14,13 +14,12 @@ from database.models import (
     Domain,
     DomainSourceRecord,
     ThreatIntelligence,
-    ThreatType,
 )
+from threats.records import record_url_threats
 
 
 def _seed_radar_data(engine, client, admin):
     now = datetime.now(UTC)
-    two_days_ago = now - timedelta(days=2)
     five_days_ago = now - timedelta(days=5)
     client.post(
         "/api/v1/admin/domains",
@@ -66,19 +65,7 @@ def _seed_radar_data(engine, client, admin):
         record_threats(s, ptt, ["scam"], source_slug=DETECTOR_SOURCE)
 
         # URL-scoped threat on haber.com.tr must never leak into domain-scoped radar/RSS/MISP
-        haber = s.scalar(select(Domain).where(Domain.normalized_domain == "haber.com.tr"))
-        review_src = s.scalar(select(DataSource).where(DataSource.slug == REVIEW_SOURCE))
-        s.add(
-            ThreatIntelligence(
-                domain_id=haber.id,
-                source_id=review_src.id,
-                threat_type=ThreatType.PHISHING,
-                url_path="/login/fake",
-                is_active=True,
-                first_seen=two_days_ago,
-                last_seen=two_days_ago,
-            )
-        )
+        record_url_threats(s, "https://haber.com.tr/login/fake", ["phishing"], source_slug=REVIEW_SOURCE)
 
         # Expired own threat (4-day lifetime)
         expired = s.scalar(select(Domain).where(Domain.normalized_domain == "expired-scam.net"))

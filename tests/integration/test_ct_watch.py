@@ -77,5 +77,5 @@ def test_numbered_mirror_watch_queues_at_routine_priority_and_uses_normal_ai(eng
 
     # Unlike ct-brand-watch, ct-mirror-watch lets confident (>=0.90) AI publish illegal-gambling without blocking review
     out = run(engine, make_scan(engine, "betnano742.com"), Scripted(primary_category="illegal-gambling", confidence=0.95))
-    assert out.action == "publish"
+    assert out.action == "applied"
 
