@@ -33,6 +33,14 @@ rpz:
       <h1>{t("Router and DNS Setup", "Router ve DNS Kurulumu")}</h1>
       <p className="lead">{t("Block threats or whole categories on your network with one address. The lists are rebuilt every hour; most devices fetch them once a day.",
                              "Tehditleri ya da kategorilerin tamamını ağınızda tek bir adresle engelleyin. Listeler saatte bir yenilenir; çoğu cihaz günde bir kez indirir.")}</p>
+      <nav className="jump-nav" aria-label={t("Jump to device", "Cihaza atla")}>
+        <a href="#adguard">AdGuard Home</a>
+        <a href="#pihole">Pi-hole</a>
+        <a href="#opnsense">OPNsense</a>
+        <a href="#pfsense">pfSense</a>
+        <a href="#openwrt">OpenWrt</a>
+        <a href="#unbound">Unbound</a>
+      </nav>
 
       <h2>{t("Pick a List", "Liste Seçin")}</h2>
       <div className="panel">
@@ -62,7 +70,7 @@ rpz:
         </table>
       </div>
 
-      <h2>AdGuard Home</h2>
+      <h2 id="adguard">AdGuard Home</h2>
       <div className="panel stack">
         <ol>
           <li>{t("Filters → DNS blocklists → Add blocklist → Add a custom list.", "Filtreler → DNS engelleme listeleri → Engelleme listesi ekle → Özel liste ekle.")}</li>
@@ -70,7 +78,7 @@ rpz:
         </ol>
       </div>
 
-      <h2>Pi-hole</h2>
+      <h2 id="pihole">Pi-hole</h2>
       <div className="panel stack">
         <ol>
           <li>{t("Lists (Adlists) → add the address:", "Lists (Adlists) → adresi ekleyin:")} <CopyText value={feed("profile-security.txt")} /></li>
@@ -80,7 +88,7 @@ rpz:
                                 "Pi-hole .txt listesindeki adları birebir eşler; alt alan adlarını engellemez.")}</p>
       </div>
 
-      <h2>OPNsense</h2>
+      <h2 id="opnsense">OPNsense</h2>
       <div className="panel stack">
         <ol>
           <li>{t("Services → Unbound DNS → Blocklist: enable it.", "Services → Unbound DNS → Blocklist: etkinleştirin.")}</li>
@@ -88,7 +96,7 @@ rpz:
         </ol>
       </div>
 
-      <h2>pfSense (pfBlockerNG)</h2>
+      <h2 id="pfsense">pfSense (pfBlockerNG)</h2>
       <div className="panel stack">
         <ol>
           <li>{t("Firewall → pfBlockerNG → DNSBL → DNSBL Groups → Add.", "Firewall → pfBlockerNG → DNSBL → DNSBL Groups → Add.")}</li>
@@ -99,7 +107,7 @@ rpz:
                                 "Alt alan adlarını da engellemek için DNSBL ayarlarında wildcard engellemeyi açın.")}</p>
       </div>
 
-      <h2>OpenWrt</h2>
+      <h2 id="openwrt">OpenWrt</h2>
       <div className="panel stack">
         <p>{t("With the adblock package (luci-app-adblock), add the address as a custom blocklist source:",
               "adblock paketiyle (luci-app-adblock) adresi özel engelleme listesi kaynağı olarak ekleyin:")}{" "}
@@ -107,7 +115,7 @@ rpz:
         <p className="muted">{t("Menu names differ between package versions.", "Menü adları paket sürümüne göre değişebilir.")}</p>
       </div>
 
-      <h2>Unbound (RPZ)</h2>
+      <h2 id="unbound">Unbound (RPZ)</h2>
       <div className="panel stack">
         <p>{t("Unbound downloads the zone itself and blocks subdomains too. In unbound.conf:",
               "Unbound bölgeyi kendisi indirir ve alt alan adlarını da engeller. unbound.conf içine:")}</p>

@@ -50,8 +50,9 @@ header.top .brand { display: inline-flex; align-items: center; gap: 10px; color:
 header.top .brand b { color: var(--red); }
 header.top .brand:hover { text-decoration: none; }
 header.top nav { display: flex; gap: 6px 18px; flex-wrap: wrap; margin-left: auto; font-size: .95rem; padding: 8px 0; }
-header.top nav a { color: var(--muted); font-weight: 600; }
+header.top nav a { color: var(--muted); font-weight: 600; padding-bottom: 2px; border-bottom: 2px solid transparent; }
 header.top nav a:hover { color: var(--red); text-decoration: none; }
+header.top nav a[aria-current="page"] { color: var(--red); border-bottom-color: var(--red); }
 header.top nav a.admin { color: var(--red-deep); }
 /* phones: one menu button (components/MobileMenu.tsx); the language switch moves into the menu */
 .mobile-menu { display: none; margin-left: auto; }
@@ -417,6 +418,17 @@ details summary { cursor: pointer; font-size: 14px; }
 .copy-text button { padding: 4px 12px; font-size: 13px; }
 .about pre { background: var(--beige); padding: 12px 14px; border-radius: 10px; overflow-x: auto; font-size: 13px; }
 .about ol { margin: 0; padding-left: 20px; } .about ol li + li { margin-top: 8px; }
+.about h2[id] { scroll-margin-top: 84px; }
+.jump-nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 6px; }
+.jump-nav a { display: inline-block; padding: 5px 12px; border-radius: 999px; background: var(--beige);
+  border: 1px solid var(--line); color: var(--text); font-size: 13px; font-weight: 600; }
+.jump-nav a:hover { background: var(--red-soft); border-color: var(--red); color: var(--red-deep); text-decoration: none; }
+.more-stats { margin-top: 14px; }
+.more-stats summary { color: var(--muted); font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: 6px; }
+.more-stats summary::-webkit-details-marker { display: none; }
+.more-stats summary::before { content: "›"; color: var(--red); font-weight: 700; transition: transform .15s ease; }
+.more-stats[open] summary::before { transform: rotate(90deg); }
+.more-stats .tiles { margin-top: 12px; }
 
 /* grid children may shrink below their content (long URLs, code), instead of widening the page */
 .grid2 > * { min-width: 0; }

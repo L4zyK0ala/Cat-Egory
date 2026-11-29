@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import LanguageSwitch from "@/components/LanguageSwitch";
+import MainNav from "@/components/MainNav";
 import MobileMenu from "@/components/MobileMenu";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { getT } from "@/lib/locale";
@@ -44,7 +45,8 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     { href: "/about", label: t("About", "Hakkında") },
   ];
   const footer = [
-    { href: "/developers", label: "API" }, { href: "/business", label: t("For Companies", "Kurumsal") },
+    { href: "/radar", label: t("Radar", "Radar") }, { href: "/developers", label: "API" },
+    { href: "/business", label: t("For Companies", "Kurumsal") },
     { href: "/changes", label: t("Changes", "Değişiklikler") }, { href: "/privacy", label: t("Privacy", "Gizlilik") },
     { href: "/contact", label: t("Contact", "İletişim") },
   ];
@@ -55,11 +57,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
         <header className="top">
           <div className="inner">
             <Link href={adminUi ? "/admin" : "/"} className="brand" aria-label={t("Cat-Egory home", "Cat-Egory ana sayfa")}><Brand />{adminUi && <span className="badge pending">admin</span>}</Link>
-            {!adminUi && (
-              <nav className="main-nav" aria-label={t("Main", "Ana menü")}>
-                {links.map((l) => <Link key={l.href} href={l.href}>{l.label}</Link>)}
-              </nav>
-            )}
+            {!adminUi && <MainNav links={links} label={t("Main", "Ana menü")} />}
             <span className="desktop-lang"><LanguageSwitch /></span>
             {!adminUi && <MobileMenu links={links} footer={footer} />}
           </div>
@@ -72,7 +70,13 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                      "Kod Apache-2.0 · Sınıflandırma verisi CC BY 4.0 (Cat-Egory katkıcıları)")}</span>
             <span>{t("AI classifications are machine estimates; verified entries were confirmed by a person.",
                      "Yapay zekâ sınıflandırmaları makine tahminidir; doğrulanmış kayıtları bir kişi onaylamıştır.")}</span>
-            {!adminUi && <span>{footer.map((l, i) => <span key={l.href}>{i > 0 && " · "}<Link href={l.href}>{l.label}</Link></span>)}</span>}
+            {!adminUi && (
+              <span>
+                {footer.map((l, i) => <span key={l.href}>{i > 0 && " · "}<Link href={l.href}>{l.label}</Link></span>)}
+                {" · "}
+                <a href="https://github.com/L4zyK0ala/Cat-Egory" target="_blank" rel="noopener noreferrer">GitHub</a>
+              </span>
+            )}
           </div>
         </footer>
         </LocaleProvider>

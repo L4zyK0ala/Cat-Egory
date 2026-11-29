@@ -30,10 +30,13 @@ export default function MobileMenu({ links, footer }: { links: { href: string; l
       {open && (
         <div id="mobile-menu-panel" className="menu-panel">
           <nav aria-label={tr ? "Ana menü" : "Main"}>
-            {links.map((l) => (
-              <Link key={l.href} href={l.href} aria-current={l.href === path ? "page" : undefined}
-                    onClick={() => setOpen(false)}>{l.label}</Link>
-            ))}
+            {links.map((l) => {
+              const active = l.href === "/" ? path === "/" : path === l.href || path.startsWith(`${l.href}/`);
+              return (
+                <Link key={l.href} href={l.href} aria-current={active ? "page" : undefined}
+                      onClick={() => setOpen(false)}>{l.label}</Link>
+              );
+            })}
           </nav>
           <div className="menu-lang"><span>{tr ? "Dil" : "Language"}</span><LanguageSwitch long /></div>
           <div className="menu-foot">

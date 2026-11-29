@@ -56,9 +56,9 @@ export default async function Dashboard() {
       <section className="why" aria-labelledby="why-title">
         <h2 id="why-title">{t("Why Cat-Egory?", "Neden Cat-Egory?")}</h2>
         <div className="why-cards">
-          <div className="panel"><h3>{t("Open Data", "Açık Veri")}</h3>
-            <p className="muted">{t("Categories you can download, check and build on, under CC BY 4.0.",
-                                    "CC BY 4.0 lisansıyla indirebileceğiniz, denetleyebileceğiniz ve üzerine inşa edebileceğiniz kategoriler.")}</p></div>
+          <div className="panel"><h3>{t("Open Source & Open Data", "Açık Kaynak ve Açık Veri")}</h3>
+            <p className="muted">{t("Apache-2.0 source code, CC BY 4.0 categories and CC0 threat lists you can download, audit and build on.",
+                                    "Apache-2.0 açık kaynak kodu, CC BY 4.0 kategorileri ve CC0 tehdit listelerini indirebilir, denetleyebilir ve üzerine inşa edebilirsiniz.")}</p></div>
           <div className="panel"><h3>{t("Checked by People", "İnsanlar Denetler")}</h3>
             <p className="muted">{t("The AI reads first; unsure answers, look-alikes and threats are decided by a person.",
                                     "Önce yapay zekâ okur; emin olmadığı cevaplara, taklit sitelere ve tehditlere bir kişi karar verir.")}</p></div>
@@ -66,7 +66,11 @@ export default async function Dashboard() {
             <p className="muted">{t("See whether a category came from the AI, a reviewer, the community or a rule.",
                                     "Bir kategorinin yapay zekâdan mı, bir inceleyiciden mi, topluluktan mı yoksa bir kuraldan mı geldiğini görün.")}</p></div>
         </div>
-        <p><Link href="/about">{t("About Us →", "Hakkımızda →")}</Link></p>
+        <p className="row">
+          <Link href="/radar">{t("Threat Radar →", "Tehdit Radarı →")}</Link>
+          <Link href="/feeds">{t("Free DNS Blocklists →", "Ücretsiz DNS Listeleri →")}</Link>
+          <Link href="/about">{t("About Us →", "Hakkımızda →")}</Link>
+        </p>
       </section>
       {!stats ? (
         <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
@@ -83,25 +87,30 @@ export default async function Dashboard() {
             <Tile locale={locale} label={t("Verified", "Doğrulanmış")} value={stats.verified_domains}
                   hint={t("Categorized domains whose category a person confirmed: a reviewer, or an accepted community report.",
                           "Kategorisini bir kişinin onayladığı alan adları: bir inceleyici ya da kabul edilmiş bir topluluk bildirimi.")} />
-            <Tile locale={locale} label={t("Pending reviews", "Bekleyen incelemeler")} value={stats.pending_reviews}
-                  hint={t("Category questions waiting for a reviewer: the AI was unsure or two models disagreed. Until then nothing new is published for these domains.",
-                          "İnceleyici bekleyen kategori soruları: yapay zekâ emin değildi ya da iki model farklı düşündü. O zamana kadar bu alan adları için yeni bir şey yayımlanmaz.")} />
             <Tile locale={locale} label={t("Threat candidates", "Tehdit adayları")} value={stats.pending_threat_candidates ?? 0}
                   hint={t("Possible look-alikes of brands and popular sites, or pages the AI thinks are dangerous, waiting for a reviewer. Nothing is flagged until a person confirms it.",
                           "Markaları ve popüler siteleri taklit ediyor olabilecek ya da yapay zekânın tehlikeli bulduğu, inceleyici bekleyen sayfalar. Bir kişi onaylamadan hiçbiri işaretlenmez.")} />
             <Tile locale={locale} label={t("Scanned today", "Bugün taranan")} value={stats.domains_scanned_today}
                   hint={t("Domains whose page was loaded and stored successfully today (Türkiye time; resets at midnight). Failed and refused scans are not counted.",
                           "Sayfası bugün başarıyla yüklenip kaydedilen alan adları (Türkiye saati; gece yarısı sıfırlanır). Başarısız ve reddedilen taramalar sayılmaz.")} />
-            <Tile locale={locale} label={t("Screenshots", "Ekran görüntüleri")} value={stats.total_screenshots}
-                  hint={t("Page screenshots kept so reviewers can see what the AI saw. Private: never published.",
-                          "İnceleyicilerin yapay zekânın gördüğünü görebilmesi için saklanan ekran görüntüleri. Gizlidir, hiç yayımlanmaz.")} />
-            <Tile locale={locale} label={t("AI valid answers (30d)", "Geçerli YZ cevabı (30 gün)")} value={rate == null ? "–" : locale === "tr" ? `%${(rate * 100).toFixed(1).replace(".", ",")}` : `${(rate * 100).toFixed(1)}%`}
-                  hint={t("Share of AI answers in the last 30 days that were complete and used real category names. This is not accuracy: whether a category is right is checked by reviewers.",
-                          "Son 30 günde eksiksiz olan ve gerçek kategori adlarını kullanan yapay zekâ cevaplarının oranı. Bu doğruluk değildir: kategorinin doğru olup olmadığını inceleyiciler denetler.")} />
-            <Tile locale={locale} label={t("AI predictions (30d)", "YZ tahmini (30 gün)")} value={stats.ai_predictions_30d}
-                  hint={t("AI answers in the last 30 days, second opinions included. One domain can have several (rescans, second model).",
-                          "Son 30 gündeki yapay zekâ cevapları, ikinci görüşler dahil. Bir alan adının birden fazla cevabı olabilir (yeniden tarama, ikinci model).")} />
           </div>
+          <details className="more-stats">
+            <summary>{t("Pipeline & AI details", "İşlem hattı ve yapay zekâ ayrıntıları")}</summary>
+            <div className="tiles">
+              <Tile locale={locale} label={t("Pending reviews", "Bekleyen incelemeler")} value={stats.pending_reviews}
+                    hint={t("Category questions waiting for a reviewer: the AI was unsure or two models disagreed. Until then nothing new is published for these domains.",
+                            "İnceleyici bekleyen kategori soruları: yapay zekâ emin değildi ya da iki model farklı düşündü. O zamana kadar bu alan adları için yeni bir şey yayımlanmaz.")} />
+              <Tile locale={locale} label={t("Screenshots", "Ekran görüntüleri")} value={stats.total_screenshots}
+                    hint={t("Page screenshots kept so reviewers can see what the AI saw. Private: never published.",
+                            "İnceleyicilerin yapay zekânın gördüğünü görebilmesi için saklanan ekran görüntüleri. Gizlidir, hiç yayımlanmaz.")} />
+              <Tile locale={locale} label={t("AI valid answers (30d)", "Geçerli YZ cevabı (30 gün)")} value={rate == null ? "–" : locale === "tr" ? `%${(rate * 100).toFixed(1).replace(".", ",")}` : `${(rate * 100).toFixed(1)}%`}
+                    hint={t("Share of AI answers in the last 30 days that were complete and used real category names. This is not accuracy: whether a category is right is checked by reviewers.",
+                            "Son 30 günde eksiksiz olan ve gerçek kategori adlarını kullanan yapay zekâ cevaplarının oranı. Bu doğruluk değildir: kategorinin doğru olup olmadığını inceleyiciler denetler.")} />
+              <Tile locale={locale} label={t("AI predictions (30d)", "YZ tahmini (30 gün)")} value={stats.ai_predictions_30d}
+                    hint={t("AI answers in the last 30 days, second opinions included. One domain can have several (rescans, second model).",
+                            "Son 30 gündeki yapay zekâ cevapları, ikinci görüşler dahil. Bir alan adının birden fazla cevabı olabilir (yeniden tarama, ikinci model).")} />
+            </div>
+          </details>
           <div className="grid2 equal-panels">
             <section>
               <h2>{t("Category Distribution", "Kategori Dağılımı")} <Hint text={t("The 15 most common main categories among published domains. A domain counts once, under its main category. Domains flagged as a threat are listed under Security Threats instead.",

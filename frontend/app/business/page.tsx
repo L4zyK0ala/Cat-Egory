@@ -16,8 +16,8 @@ const UPDATER = "https://raw.githubusercontent.com/L4zyK0ala/Cat-Egory/main/dns/
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return { title: t("For Companies", "Kurumsal"),
-           description: t("Use Cat-Egory block lists in your company's own DNS servers: BIND, Unbound, PowerDNS and Windows Server. No query leaves your network.",
-                          "Cat-Egory engelleme listelerini şirketinizin kendi DNS sunucularında kullanın: BIND, Unbound, PowerDNS ve Windows Server. Hiçbir sorgu ağınızdan çıkmaz.") };
+           description: t("Use Cat-Egory block lists in your company's DNS servers and firewalls: BIND, Unbound, PowerDNS, Windows Server, FortiGate, Palo Alto, Sophos, MikroTik, Squid and MISP. No query leaves your network.",
+                          "Cat-Egory engelleme listelerini şirketinizin DNS sunucuları ve güvenlik duvarlarında kullanın: BIND, Unbound, PowerDNS, Windows Server, FortiGate, Palo Alto, Sophos, MikroTik, Squid ve MISP. Hiçbir sorgu ağınızdan çıkmaz.") };
 }
 
 export default async function Business() {
@@ -92,8 +92,20 @@ http_access deny cat_block`;
   return (
     <div className="about">
       <h1>{t("For Companies", "Kurumsal")}</h1>
-      <p className="lead">{t("Use Cat-egory lists in your company's own DNS servers. Your server downloads the list and decides locally: no query from your network ever reaches us.",
-                             "Cat-egory listelerini şirketinizin kendi DNS sunucularında kullanın. Sunucunuz listeyi indirir ve kararı yerelde verir: ağınızdaki hiçbir sorgu bize ulaşmaz.")}</p>
+      <p className="lead">{t("Use Cat-Egory lists in your company's own DNS servers and firewalls. Your server downloads the list and decides locally: no query from your network ever reaches us.",
+                             "Cat-Egory listelerini şirketinizin kendi DNS sunucuları ve güvenlik duvarlarında kullanın. Sunucunuz listeyi indirir ve kararı yerelde verir: ağınızdaki hiçbir sorgu bize ulaşmaz.")}</p>
+      <nav className="jump-nav" aria-label={t("Jump to integration", "Entegrasyona atla")}>
+        <a href="#bind">BIND 9</a>
+        <a href="#unbound">Unbound</a>
+        <a href="#powerdns">PowerDNS</a>
+        <a href="#windows">Windows DNS / Docker</a>
+        <a href="#fortigate">FortiGate</a>
+        <a href="#paloalto">Palo Alto</a>
+        <a href="#sophos">Sophos</a>
+        <a href="#mikrotik">MikroTik</a>
+        <a href="#squid">Squid</a>
+        <a href="#soc">MISP &amp; RSS</a>
+      </nav>
 
       <h2>{t("How It Works", "Nasıl Çalışır")}</h2>
       <div className="panel stack">
@@ -142,7 +154,7 @@ http_access deny cat_block`;
         <pre className="mono">{allowZone}</pre>
       </div>
 
-      <h2>BIND 9</h2>
+      <h2 id="bind">BIND 9</h2>
       <div className="panel stack">
         <p>{t("In named.conf:", "named.conf içine:")}</p>
         <pre className="mono">{bindConf}</pre>
@@ -152,7 +164,7 @@ http_access deny cat_block`;
                                 "BIND yeniden yüklenen politika bölgesini en geç bir dakika içinde uygular (min-update-interval). Debian ve Ubuntu'da AppArmor named'in /var/lib/bind'i okumasına izin verir; yol bu yüzden orada.")}</p>
       </div>
 
-      <h2>Unbound</h2>
+      <h2 id="unbound">Unbound</h2>
       <div className="panel stack">
         <p>{t("In unbound.conf:", "unbound.conf içine:")}</p>
         <pre className="mono">{unboundConf}</pre>
@@ -163,7 +175,7 @@ http_access deny cat_block`;
           {t(". The updater adds the checks above.", ". Güncelleyici yukarıdaki denetimleri ekler.")}</p>
       </div>
 
-      <h2>PowerDNS Recursor 5</h2>
+      <h2 id="powerdns">PowerDNS Recursor 5</h2>
       <div className="panel stack">
         <pre className="mono">{pdnsConf}</pre>
         <p>{t("Every hour, as root:", "Saatte bir, root olarak:")}</p>
@@ -172,7 +184,7 @@ http_access deny cat_block`;
                                 "Recursor 5.4 yalnızca recursor.yml okur. wipe-cache yeni listeden önce önbelleğe alınmış yanıtları siler; böylece listeye yeni giren alan adı hemen engellenir.")}</p>
       </div>
 
-      <h2>{t("Windows Server DNS (Active Directory)", "Windows Server DNS (Active Directory)")}</h2>
+      <h2 id="windows">{t("Windows Server DNS (Active Directory)", "Windows Server DNS (Active Directory)")}</h2>
       <div className="panel stack">
         <p>{t("Windows DNS cannot load a policy zone. Keep it for your Active Directory zones and let it forward everything else to Cat-egory DNS: a ready-made multi-architecture image (amd64 and arm64, incl. Raspberry Pi) running Unbound with DNSSEC validation and the updater.",
               "Windows DNS politika bölgesi yükleyemez. Active Directory bölgeleriniz için onu kullanmaya devam edin, geri kalan her şeyi Cat-egory DNS'e yönlendirsin: DNSSEC doğrulamalı Unbound ve güncelleyici içeren hazır çoklu mimari imaj (amd64 ve arm64, Raspberry Pi dahil).")}</p>
@@ -192,7 +204,7 @@ http_access deny cat_block`;
                                 "10.0.0.53 sunucunun kendi adresinin yerine geçer: Ubuntu'da 127.0.0.53'teki 53. portu systemd-resolved tutar. İki ayrı sunucuda iki kopya çalıştırın ve ikisini de yönlendirici olarak ekleyin. İmaj laboratuvarımızda bozuk ve ulaşılamayan listelere karşı test edildi; Windows Server testi sırada.")}</p>
       </div>
 
-      <h2>FortiGate (External Connector)</h2>
+      <h2 id="fortigate">FortiGate (External Connector)</h2>
       <div className="panel stack">
         <p>{t("Add Cat-egory as a Domain Name Threat Feed (Security Fabric → External Connectors → Threat Feeds → Domain Name), or via CLI:",
               "Cat-egory'yi Alan Adı Tehdit Akışı olarak ekleyin (Security Fabric → External Connectors → Threat Feeds → Domain Name) ya da CLI ile:")}</p>
@@ -201,7 +213,7 @@ http_access deny cat_block`;
                                 "FortiGate # ile başlayan yorum satırlarını yok sayar, alt alan adlarını kapsar ve 60 dakikada bir yeniler. Yalnızca onaylı tehditler için profile-security.txt kullanın.")}</p>
       </div>
 
-      <h2>Palo Alto Networks (PAN-OS EDL)</h2>
+      <h2 id="paloalto">Palo Alto Networks (PAN-OS EDL)</h2>
       <div className="panel stack">
         <ol>
           <li>{t("Objects → External Dynamic Lists → Add → Type: Domain List.", "Objects → External Dynamic Lists → Add → Type: Domain List.")}</li>
@@ -211,7 +223,7 @@ http_access deny cat_block`;
         </ol>
       </div>
 
-      <h2>Sophos Firewall</h2>
+      <h2 id="sophos">Sophos Firewall</h2>
       <div className="panel stack">
         <ol>
           <li>{t("Active Threat Response → Third-party threat feeds → Add.", "Active Threat Response → Third-party threat feeds → Add.")}</li>
@@ -220,7 +232,7 @@ http_access deny cat_block`;
         </ol>
       </div>
 
-      <h2>MikroTik RouterOS (DNS Adlist)</h2>
+      <h2 id="mikrotik">MikroTik RouterOS (DNS Adlist)</h2>
       <div className="panel stack">
         <p>{t("RouterOS 7.15 and newer can load hosts-format lists directly:", "RouterOS 7.15 ve sonrası hosts biçimindeki listeleri doğrudan yükleyebilir:")}</p>
         <pre className="mono">{mikrotik}</pre>
@@ -228,14 +240,14 @@ http_access deny cat_block`;
                                 "RouterOS listedeki adları birebir eşler; büyük kategori listelerini yüklemeden önce cihazın boş RAM miktarını kontrol edin.")}</p>
       </div>
 
-      <h2>Squid Proxy</h2>
+      <h2 id="squid">Squid Proxy</h2>
       <div className="panel stack">
         <pre className="mono">{squidConf}</pre>
         <p>{t("Refresh hourly with the updater:", "Güncelleyici ile saatte bir yenileyin:")}</p>
         <pre className="mono">{squidCron}</pre>
       </div>
 
-      <h2>{t("SOC / Threat Intelligence Feeds (MISP & RSS)", "SOC / Tehdit İstihbaratı Akışları (MISP ve RSS)")}</h2>
+      <h2 id="soc">{t("SOC / Threat Intelligence Feeds (MISP & RSS)", "SOC / Tehdit İstihbaratı Akışları (MISP ve RSS)")}</h2>
       <div className="panel stack">
         <p>{t("Confirmed domain threats (CC0 public domain) are also available for SIEM/SOAR tools and alert channels:",
               "Onaylanmış alan adı tehditleri (CC0 kamu malı) SIEM/SOAR araçları ve uyarı kanalları için de hazırdır:")}</p>
