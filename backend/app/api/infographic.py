@@ -29,9 +29,12 @@ from database.models import (
     ReviewStatus,
     ReviewTask,
     ScanJob,
+    SourceLicense,
     ThreatIntelligence,
 )
+from database.publication import publishable
 from database.session import get_session
+from threats.records import domain_scoped, listed
 from threats.usom import brand_of
 
 from ..demand import local_day
@@ -180,8 +183,8 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
     start = datetime(first.year, first.month, 1, tzinfo=UTC) - offset
     end = datetime(following.year, following.month, 1, tzinfo=UTC) - offset
 
-    published = (Domain.classification_status.in_(PUBLISHED), Domain.is_active, Domain.first_seen < end,
-                 Domain.primary_category_id.is_not(None))
+    published = (Domain.classification_status.in_(PUBLISHED), Domain.is_active, publishable(),
+                 Domain.first_seen < end, Domain.primary_category_id.is_not(None))
     tr = (Domain.public_suffix == "tr") | Domain.public_suffix.like("%.tr")
     count = func.count(Domain.id)
     first_category = (select(DomainCategory.domain_id, func.min(DomainCategory.valid_from).label("first"))
@@ -196,14 +199,23 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
         tr_published=session.scalar(select(count).where(*published, tr)) or 0,
         categories_used=session.scalar(select(func.count(func.distinct(Domain.primary_category_id)))
                                        .where(*published)) or 0)
-    by_category = select(Domain.primary_category_id, count).where(*published).group_by(Domain.primary_category_id)
+    # Content-category charts follow the same rule as /api/v1/stats and feeds: confirmed threats leave content lists.
+    by_category = (select(Domain.primary_category_id, count)
+                   .where(listed(), Domain.first_seen < end, Domain.primary_category_id.is_not(None))
+                   .group_by(Domain.primary_category_id))
     categories = _top(session.execute(by_category).all())
     tr_categories = _top(session.execute(by_category.where(tr)).all())
 
     rows = session.execute(
         select(ThreatIntelligence.domain_id, ThreatIntelligence.threat_type, DataSource.slug)
+        .join(Domain, Domain.id == ThreatIntelligence.domain_id)
         .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
-        .where(ThreatIntelligence.first_seen >= start, ThreatIntelligence.first_seen < end)).all()
+        .join(SourceLicense, SourceLicense.id == DataSource.license_id)
+        .where(
+            ThreatIntelligence.first_seen >= start, ThreatIntelligence.first_seen < end,
+            SourceLicense.redistribution_allowed, domain_scoped(), Domain.is_active, publishable(),
+            ThreatIntelligence.is_active | ThreatIntelligence.raw.has_key("expired_at"),
+        )).all()
     by_type: dict[str, set[int]] = {}
     for r in rows:
         by_type.setdefault(str(r.threat_type), set()).add(r.domain_id)
@@ -236,7 +248,7 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
         by_category=_top(session.execute(
             select(Domain.primary_category_id, func.sum(DemandDaily.callers))
             .join(Domain, Domain.normalized_domain == DemandDaily.domain)
-            .where(*in_month, Domain.primary_category_id.is_not(None))
+            .where(*in_month, listed(), Domain.primary_category_id.is_not(None))
             .group_by(Domain.primary_category_id)).all(), limit=6),
         daily=[Count(key=d.isoformat(), count=int(n)) for d, n in session.execute(
             select(DemandDaily.day, func.sum(DemandDaily.lookups)).where(*in_month)

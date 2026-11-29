@@ -134,7 +134,7 @@ def second_opinion_for_task(session: Session, task_id: int, settings: Settings, 
     if is_lookalike_reason(task.reason):  # a parked look-alike the first model was 0.70-0.89 sure about
         return settle_parked_lookalike(session, task, scan, result, policy=policy_from(settings),
                                        recheck_days=settings.lookalike_recheck_days)
-    return settle_with_second_opinion(session, task, scan, result, taxonomy=taxonomy)
+    return settle_with_second_opinion(session, task, scan, result, taxonomy=taxonomy, policy=policy_from(settings))
 
 
 @celery_app.task(name="category.classify.second_opinion", bind=True, ignore_result=True, max_retries=3,

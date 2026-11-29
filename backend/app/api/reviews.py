@@ -45,6 +45,7 @@ from threats.records import withdraw
 from .. import audit
 from ..deps import Principal, rate_limit, require
 from ..errors import ApiError
+from .feeds import read_object
 from .sgb_view import SgbOut, sgb_listings, sgb_out
 from .vt_view import VtOut, vt_listings, vt_out
 
@@ -357,7 +358,8 @@ def screenshot(domain: str, _: Principal = Depends(require("reviews:write")),
     if row is None:
         raise ApiError(404, "not_found", "no screenshot for this domain")
     # Served with a restrictive CSP and as an attachment-safe image; the bytes come from our own capture.
-    return Response(store.get(row.object_key), media_type="image/png",
+    body = read_object(store, row.object_key, missing_message="screenshot not found in storage")
+    return Response(body, media_type="image/png",
                     headers={"Cache-Control": "private, max-age=300", "Content-Security-Policy": "default-src 'none'",
                              "X-Content-Type-Options": "nosniff"})
 

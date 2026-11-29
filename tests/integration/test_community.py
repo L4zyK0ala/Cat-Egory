@@ -168,3 +168,11 @@ def test_threat_reports(engine, client, site, make_key, admin, monkeypatch):
         withdrawn = s.scalar(select(AuditLog.after).where(AuditLog.action == "community.moderate",
                                                           AuditLog.after["threat_withdrawn"].astext == "phishing"))
         assert withdrawn["withdrawn"] == 1 and withdrawn["third_party_remaining"] == 0
+
+
+def test_deactivated_domain_can_be_suggested_again(engine, client, site):
+    with Session(engine) as s, s.begin():
+        d = s.scalar(select(Domain).where(Domain.normalized_domain == "club.example.com"))
+        d.is_active = False
+    r = client.post("/api/v1/community/submit", json={"domain": "club.example.com"})
+    assert r.status_code == 202

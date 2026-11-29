@@ -15,7 +15,7 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from database.models import DataSource, Domain, DomainCategory, FeedRelease, SourceLicense, ThreatIntelligence
@@ -26,7 +26,7 @@ from threats.records import domain_scoped
 
 from ..deps import rate_limit
 from ..errors import ApiError
-from .feeds import get_feed_store
+from .feeds import ALIASES, get_feed_store, read_object
 
 router = APIRouter(prefix="/api/v1", tags=["changes"], dependencies=[Depends(rate_limit("read"))])
 MAX_DAYS = 30
@@ -51,17 +51,29 @@ class ChangesOut(BaseModel):
 def changes(session: Session, since: datetime, limit: int, *, newest: bool = False) -> tuple[list[ChangeOut], bool]:
     """Events after ``since``, oldest first and cut so the next call can continue (``newest``: the latest
     ``limit`` events, newest first, for showing; not a cursor)."""
-    previous = func.lag(DomainCategory.category_id).over(partition_by=DomainCategory.domain_id,
-                                                         order_by=DomainCategory.valid_from)
-    primaries = (select(DomainCategory.domain_id, DomainCategory.category_id, DomainCategory.valid_from,
-                        previous.label("old"))
-                 .where(DomainCategory.is_primary).subquery())
+    # Filter to rows after ``since`` first (ix_domain_categories_valid_from), then look up only each candidate's
+    # immediately preceding primary row (ix_domain_categories_history) instead of sorting the entire table.
+    prev_dc = DomainCategory.__table__.alias("prev_dc")
+    previous = (
+        select(prev_dc.c.category_id)
+        .where(
+            prev_dc.c.domain_id == DomainCategory.domain_id,
+            prev_dc.c.is_primary,
+            (prev_dc.c.valid_from < DomainCategory.valid_from)
+            | ((prev_dc.c.valid_from == DomainCategory.valid_from) & (prev_dc.c.id < DomainCategory.id)),
+        )
+        .order_by(prev_dc.c.valid_from.desc(), prev_dc.c.id.desc())
+        .limit(1)
+        .correlate(DomainCategory)
+        .scalar_subquery()
+    )
     category_rows = session.execute(
-        select(primaries.c.valid_from, Domain.normalized_domain, primaries.c.old, primaries.c.category_id)
-        .join(Domain, Domain.id == primaries.c.domain_id)
-        .where(primaries.c.valid_from > since, published(),
-               primaries.c.old.is_distinct_from(primaries.c.category_id))
-        .order_by(primaries.c.valid_from.desc() if newest else primaries.c.valid_from).limit(limit + 1)).all()
+        select(DomainCategory.valid_from, Domain.normalized_domain, previous.label("old"), DomainCategory.category_id)
+        .join(Domain, Domain.id == DomainCategory.domain_id)
+        .where(DomainCategory.is_primary, DomainCategory.valid_from > since, published(),
+               previous.is_distinct_from(DomainCategory.category_id))
+        .order_by(DomainCategory.valid_from.desc() if newest else DomainCategory.valid_from)
+        .limit(limit + 1)).all()
     licensed = (select(ThreatIntelligence.first_seen, ThreatIntelligence.deactivated_at, ThreatIntelligence.threat_type,
                        ThreatIntelligence.raw, Domain.normalized_domain)
                 .join(Domain, Domain.id == ThreatIntelligence.domain_id)
@@ -131,13 +143,15 @@ def _domains(name: str, body: bytes) -> set[str]:
             responses={200: {"content": {"text/plain": {}}}})
 def feed_diff(name: str, from_: str = Query(alias="from", min_length=1, max_length=32),
               session: Session = Depends(get_session), store=Depends(get_feed_store)) -> Response:
+    name = ALIASES.get(name, name)
     if not FEED_NAME_RE.match(name) or name.rsplit(".", 1)[-1] not in ("txt", "hosts", "rpz", "adblock"):
         raise ApiError(404, "not_found", "diffs exist for list feeds (.txt .hosts .rpz .adblock)")
     old = session.scalar(select(FeedRelease).where(FeedRelease.feed == name, FeedRelease.version == from_))
     new = session.scalar(select(FeedRelease).where(FeedRelease.feed == name).order_by(FeedRelease.id.desc()).limit(1))
     if old is None or new is None:
         raise ApiError(404, "not_found", "unknown feed or version")
-    before, after = _domains(name, store.get(old.object_key)), _domains(name, store.get(new.object_key))
+    before = _domains(name, read_object(store, old.object_key, missing_message="previous feed version not in storage"))
+    after = _domains(name, read_object(store, new.object_key, missing_message="latest feed version not in storage"))
     lines = [f"# Cat-egory {name}: {old.version} -> {new.version}", f"# Added: {len(after - before)}",
              f"# Removed: {len(before - after)}"]
     lines += [f"+{d}" for d in sorted(after - before)] + [f"-{d}" for d in sorted(before - after)]

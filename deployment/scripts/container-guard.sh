@@ -8,7 +8,7 @@
 #   container-guard.sh print [mode]   # show the iptables commands without running them
 #
 # Why: every Docker network has an address on the host (its gateway), internal ones included. A container that is
-# taken over can therefore open any port the host listens on for all addresses (nginx -> Kulvar, dev servers, SSH,
+# taken over can therefore open any port the host listens on for all addresses (reverse proxies, dev servers, SSH,
 # the DNS admin page ...), and a container on an ordinary bridge can also reach the home network, the VPN peers and
 # other projects' published ports. The guard leaves containers what they need and nothing else:
 #   * to the host: DNS (53) and, from the hostmetrics network only, node-exporter (10.250.62.1:9101);
@@ -20,14 +20,14 @@
 # Settings (optional) in /etc/cat-egory/container-guard.env:
 #   GUARD_MODE=audit              audit or enforce, for the systemd unit
 #   ALLOW_PUBLISHED="8090"        published host ports containers may still use (e.g. Octryx for Cat-egory's worker)
-#   LAN_DNS="192.168.19.1"        the router's DNS, one of Docker's upstream resolvers here
+#   LAN_DNS="192.168.1.1"         your router's DNS, if Docker hands it to containers as an upstream resolver
 # Installed by `make container-guard` as a systemd unit that runs after Docker and again whenever Docker restarts.
 set -euo pipefail
 
 CONF="${CONTAINER_GUARD_CONF:-/etc/cat-egory/container-guard.env}"
 GUARD_MODE="audit"
 ALLOW_PUBLISHED=""
-LAN_DNS="192.168.19.1"
+LAN_DNS=""
 # shellcheck source=/dev/null
 if [ -r "$CONF" ]; then . "$CONF"; fi
 

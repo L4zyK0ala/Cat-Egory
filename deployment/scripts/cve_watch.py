@@ -168,7 +168,7 @@ def message(new: list[Finding], total: int, *, first: bool) -> str:
     if len(groups) > MAX_LINES:
         lines.append(f"… ve {len(groups) - MAX_LINES} tane daha.")
     lines += ["", f"Toplam bilinen: {total}. Liste: sudo cat {STATE}/last.txt",
-              "Ne yapılacak: düzeltmesi olan imajı/paketi güncelle, make up. "
+              "Ne yapılacak: düzeltmesi olan imajı/paketi güncelle, make rebuild. "
               f"Kabul edilenler: {IGNORE}"]
     return "\n".join(lines)
 

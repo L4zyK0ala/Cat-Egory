@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from datetime import UTC, datetime, timedelta
 from typing import Literal
 
@@ -436,10 +437,23 @@ def accuracy(response: Response, session: Session = Depends(get_session)) -> dic
     return report(session)
 
 
+STATS_CACHE_KEY = "category:cache:stats"
+
+
 @router.get("/stats", summary="Database statistics for dashboards")
-def stats(response: Response, session: Session = Depends(get_session)) -> dict:
+def stats(response: Response, client: redis.Redis = Depends(get_redis),
+          session: Session = Depends(get_session)) -> dict:
+    settings = get_settings()
+    response.headers["Cache-Control"] = "public, max-age=60"
+    if settings.stats_cache_seconds > 0:
+        try:
+            cached = client.get(STATS_CACHE_KEY)
+            if cached:
+                return json.loads(cached)
+        except (redis.RedisError, ValueError):
+            pass
     now = datetime.now(UTC)
-    offset = get_settings().app_utc_offset_hours
+    offset = settings.app_utc_offset_hours
     today = local_midnight(now, offset)
     count = lambda stmt: session.scalar(stmt) or 0  # noqa: E731
     by_status = dict(session.execute(select(Domain.classification_status, func.count())
@@ -468,8 +482,7 @@ def stats(response: Response, session: Session = Depends(get_session)) -> dict:
             .group_by(ThreatIntelligence.threat_type)).all()}
     threats = threat_counts(domain_scoped(), ThreatIntelligence.domain_id)
     threat_urls = threat_counts(url_scoped(), ThreatIntelligence.url_id)
-    response.headers["Cache-Control"] = "public, max-age=60"
-    return {
+    payload = {
         "generated_at": now.isoformat(),
         "total_domains": sum(by_status.values()),
         "categorized_domains": (by_status.get(ClassificationStatus.CLASSIFIED, 0)
@@ -491,3 +504,9 @@ def stats(response: Response, session: Session = Depends(get_session)) -> dict:
         "threat_urls": threat_urls,
         "daily_scans": daily_out,
     }
+    if settings.stats_cache_seconds > 0:
+        try:
+            client.setex(STATS_CACHE_KEY, settings.stats_cache_seconds, json.dumps(payload))
+        except redis.RedisError:
+            pass
+    return payload

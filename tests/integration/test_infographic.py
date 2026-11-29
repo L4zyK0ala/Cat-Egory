@@ -66,7 +66,7 @@ def test_a_month_of_numbers(engine, clean, client, admin):
     assert j["month"] == "2026-10" and j["complete"] is True
     assert j["start"].startswith("2026-09-30T21:00")  # Türkiye midnight
     assert j["totals"] == {"published": 4, "new_published": 3, "verified": 1, "tr_published": 2, "categories_used": 3}
-    assert j["categories"][0] == {"key": "news", "count": 2}
+    assert j["categories"] == [{"key": "news", "count": 2}, {"key": "gaming", "count": 1}]  # flagged domain excluded
     assert {c["key"] for c in j["tr_categories"]} == {"news", "gaming"}
     t = j["threats"]
     assert (t["new_domains"], t["own_domains"]) == (1, 1)
@@ -161,3 +161,37 @@ def test_the_first_month_says_so(engine, clean, client, admin):
         s.execute(update(Domain).values(first_seen=OCTOBER))
     f = client.get("/api/v1/admin/infographic", headers=admin, params={"month": "2026-10"}).json()["funnel"]
     assert (f["known"], f["new_known"], f["first_month"], f["tracking_since"]) == (1, 1, True, "2026-10-15")
+
+
+def test_private_withdrawn_and_url_threats_are_excluded(engine, clean, client, admin):
+    """Private imports, withdrawn false positives, URL-scoped and non-redistributable threats never enter totals."""
+    from database.models import DataSource, SourceLicense, ThreatType
+    from threats.records import record_url_threats, withdraw
+
+    client.post("/api/v1/admin/domains", headers=admin, json={"domains": ["public.example.com"], "scan": "none"})
+    client.post("/api/v1/admin/domains/import", headers=admin, data={"scan": "none"},
+                files={"file": ("private.txt", b"secret.example.net\n", "text/plain")})
+    with Session(engine) as s, s.begin():
+        pub = s.scalar(select(Domain).where(Domain.normalized_domain == "public.example.com"))
+        priv = s.scalar(select(Domain).where(Domain.normalized_domain == "secret.example.net"))
+        for d in (pub, priv):
+            apply_categories(s, d, primary="news", secondary=[], confidence=0.95, origin=AssignmentOrigin.AI,
+                             taxonomy=default_taxonomy(), status=ClassificationStatus.CLASSIFIED)
+            d.first_seen = OCTOBER
+        # withdrawn false positive, URL-scoped threat, and internal-only feed threat on public.example.com
+        record_threats(s, pub, ["phishing"], source_slug=DETECTOR_SOURCE)
+        s.flush()
+        withdraw(s, domain=pub)
+        record_url_threats(s, "https://public.example.com/hacked", ["malware"])
+        internal_lic = s.scalar(select(SourceLicense).where(SourceLicense.redistribution_allowed.is_(False)).limit(1))
+        internal_src = DataSource(slug="test-internal-feed", name="Internal", kind="threat_feed",
+                                  license_id=internal_lic.id, enabled=True)
+        s.add(internal_src)
+        s.flush()
+        s.add(ThreatIntelligence(domain_id=pub.id, threat_type=ThreatType.SCAM, source_id=internal_src.id))
+        s.flush()
+        s.execute(update(ThreatIntelligence).values(first_seen=OCTOBER))
+
+    j = client.get("/api/v1/admin/infographic", headers=admin, params={"month": "2026-10"}).json()
+    assert j["totals"]["published"] == 1  # secret.example.net excluded
+    assert j["threats"]["new_domains"] == 0 and j["threats"]["own_domains"] == 0

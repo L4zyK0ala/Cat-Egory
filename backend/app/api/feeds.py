@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from common.config import get_settings
+from crawler.storage import StorageError
 from database.models import FeedRelease
 from database.session import get_session
 from feeds.builder import FEED_NAME_RE, MEDIA_TYPES
@@ -20,6 +21,19 @@ from ..errors import ApiError
 
 router = APIRouter(prefix="/api/v1/feeds", tags=["feeds"], dependencies=[Depends(rate_limit("read"))])
 ALIASES = {"rpz": "security.rpz", "all-domains.csv": "all.csv", "all-domains.json": "all.json"}
+_MISSING_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
+
+
+def read_object(store, key: str, *, missing_message: str = "stored object not found") -> bytes:
+    """Read an object from storage, turning missing/unavailable objects into clean API errors."""
+    try:
+        return store.get(key)
+    except KeyError as exc:
+        raise ApiError(404, "not_found", missing_message) from exc
+    except StorageError as exc:
+        if exc.code in _MISSING_CODES:
+            raise ApiError(404, "not_found", missing_message) from exc
+        raise ApiError(503, "storage_unavailable", "object storage is temporarily unavailable") from exc
 
 
 def get_feed_store():
@@ -70,7 +84,8 @@ def download(name: str, request: Request, session: Session = Depends(get_session
                "Content-Disposition": f'inline; filename="cat-egory-{name}"'}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
-    return Response(store.get(release.object_key), media_type=MEDIA_TYPES[name.rsplit(".", 1)[-1]], headers=headers)
+    body = read_object(store, release.object_key, missing_message="feed file not found in storage")
+    return Response(body, media_type=MEDIA_TYPES[name.rsplit(".", 1)[-1]], headers=headers)
 
 
 @router.head("/{name}", include_in_schema=False)

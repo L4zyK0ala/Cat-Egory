@@ -99,3 +99,9 @@ def test_feed_diff(engine, client, admin, store, feed_client):  # noqa: F811
     for name, version in (("all.csv", "2026.11.07.1"), ("gambling.txt", "1999.01.01.1"), ("nope.txt", "2026.11.07.1"),
                           ("../x.txt", "2026.11.07.1")):
         assert feed_client.get(f"/api/v1/feeds/{name}/diff", params={"from": version}).status_code == 404
+
+    # Alias `rpz` -> `security.rpz` works for diffs too, and a missing S3 object returns 404 (not 500).
+    assert feed_client.get("/api/v1/feeds/rpz/diff", params={"from": "2026.11.07.1"}).status_code == 200
+    store.objects.clear()
+    assert feed_client.get("/api/v1/feeds/gambling.txt/diff", params={"from": "2026.11.07.1"}).status_code == 404
+    assert feed_client.get("/api/v1/feeds/gambling.txt").status_code == 404

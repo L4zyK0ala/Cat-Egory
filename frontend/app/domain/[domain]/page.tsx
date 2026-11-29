@@ -65,7 +65,7 @@ function ThreatWarning({ t, locale, risks, link, sources }: {
 }) {
   const labels = risks.map(([, label]) => label).join(", ");
   const files = risks.some(([k]) => DOWNLOADS.has(k));
-  const kinds = new Set(risks.map(([k]) => k));
+  const kinds = new Set(risks.map(([k]) => RISK_IDS[k] ?? k));
   const backing = sources.filter((s) => kinds.has(s.type)).sort((a, b) => a.first_seen.localeCompare(b.first_seen));
   const who = [...new Set(backing.map((s) => sourceLabel(t, s.source)))].join(" · ");
   return (
@@ -163,7 +163,8 @@ export async function generateMetadata({ params }: { params: Promise<{ domain: s
         + "No security warning. Open, free website category data and DNS block lists.",
         `${shown} sitesinin kategorisi: ${category}${others.length ? ` (ayrıca ${others.join(", ")})` : ""}. `
         + "Güvenlik uyarısı yok. Açık ve ücretsiz site kategorisi verisi, DNS engelleme listeleri.");
-  const indexable = !viaParent && (info.classification_status === "classified" || info.classification_status === "verified");
+  const indexable = !viaParent && (info.classification_status === "classified"
+    || info.classification_status === "verified" || risks.length > 0);
   return {
     title: { absolute: `${title} · Cat-Egory` },
     description,

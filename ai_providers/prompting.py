@@ -107,26 +107,37 @@ _OUTPUT_SKELETON = {
 }
 
 
+def _normalize_text(value: str) -> str:
+    """NFKC-normalise and strip control/bidi/zero-width characters without truncating."""
+    text = unicodedata.normalize("NFKC", value)
+    text = _CONTROL_RE.sub("", text).replace("\r\n", "\n").replace("\r", "\n")
+    return _BLANKS_RE.sub("\n\n", _WS_RE.sub(" ", text)).strip()
+
+
 def clean(value: str | None, limit: int) -> str:
     """Normalise untrusted text: NFKC, strip control/bidi/zero-width characters, collapse spaces, truncate."""
     if not value:
         return ""
-    text = unicodedata.normalize("NFKC", value)
-    text = _CONTROL_RE.sub("", text).replace("\r\n", "\n").replace("\r", "\n")
-    text = _BLANKS_RE.sub("\n\n", _WS_RE.sub(" ", text)).strip()
+    text = _normalize_text(value)
     if len(text) > limit:
         text = text[:limit].rstrip() + " …[truncated]"
     return text
 
 
 def detect_injection(*values: str | None) -> list[str]:
-    """Return the distinct injection-looking snippets found in the given untrusted values."""
+    """Return the distinct injection-looking snippets found in the given untrusted values.
+
+    Values are normalised the same way ``clean`` normalises them for the model, so zero-width spaces,
+    bidi overrides or fullwidth Unicode look-alikes cannot hide an instruction from the detector while
+    still reaching the model intact.
+    """
     hits: list[str] = []
     for value in values:
         if not value:
             continue
+        normalized = _normalize_text(value)
         for pattern in _INJECTION_PATTERNS:
-            if m := pattern.search(value):
+            if m := pattern.search(normalized):
                 snippet = m.group(0)[:80]
                 if snippet not in hits:
                     hits.append(snippet)

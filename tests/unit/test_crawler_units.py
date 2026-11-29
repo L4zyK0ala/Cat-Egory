@@ -121,9 +121,10 @@ def test_storage_failure_is_reported_and_retryable():
 
 def test_s3_store_against_moto():
     import boto3
+    import pytest
     from moto import mock_aws
 
-    from crawler.storage import S3Store, save
+    from crawler.storage import S3Store, StorageError, save
 
     with mock_aws():
         settings = Settings(_env_file=None, s3_access_key="k", s3_secret_key="s", s3_bucket="artifacts")
@@ -131,6 +132,9 @@ def test_s3_store_against_moto():
         art = save(store, "scans/x/text.txt.gz", b"hello", "text/plain", compress=True)
         import gzip
         assert gzip.decompress(store.get(art.key)) == b"hello" and art.size == 5
+        with pytest.raises(StorageError) as exc:
+            store.get("scans/missing/file")
+        assert exc.value.operation == "get_object" and exc.value.code == "NoSuchKey"
 
 
 

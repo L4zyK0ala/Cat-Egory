@@ -42,7 +42,7 @@ from database.models import (
 from database.models import Screenshot as ScreenshotRow
 from database.models import ValidationStatus as DBValidationStatus
 
-from .confidence import ConfidencePolicy, Decision
+from .confidence import DEFAULT_POLICY, ConfidencePolicy, Decision
 from .taxonomy import Taxonomy
 
 log = logging.getLogger("category.classify")
@@ -405,7 +405,7 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
         outcome.action, outcome.reason = "reanalyze", "low_confidence"
         return outcome
 
-    if human_primary is not None:
+    if human_primary is not None and not out.risk_categories and not result.injection_signals:
         if human_primary == out.primary_category:
             outcome.action, outcome.reason = "applied", "agrees_with_human"  # nothing to change
             return outcome
@@ -418,15 +418,24 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
         second = second_provider.classify(data)
         second_pred = record_prediction(session, domain, scan, second)
         outcome.prediction_ids.append(second_pred.id)
-        if second.ok and second.output.primary_category == out.primary_category:
-            confidence = min(out.confidence, second.output.confidence)
+        second_out = second.output
+        if (second.ok and second_out is not None
+                and second_out.primary_category == out.primary_category
+                and second_out.confidence >= policy.extra_validation
+                and not second_out.risk_categories
+                and not second.injection_signals
+                and not second_out.requires_human_review):
+            confidence = min(out.confidence, second_out.confidence)
             apply_categories(session, domain, primary=out.primary_category, secondary=out.secondary_categories,
                              confidence=confidence, origin=AssignmentOrigin.AI, taxonomy=taxonomy,
                              status=ClassificationStatus.CLASSIFIED, prediction_id=first.id)
             supersede_reviews(session, domain, f"superseded by prediction {first.id} (two models agree)")
             outcome.action, outcome.reason = "applied", "two_models_agree"
             return outcome
-        task = open_review(session, domain, first, "model_disagreement")
+        reason = ("prompt_injection" if second.injection_signals
+                  else "risk_claim" if (second.ok and second_out is not None and second_out.risk_categories)
+                  else "model_disagreement")
+        task = open_review(session, domain, first, reason)
         domain.classification_status = _review_status(domain)
         outcome.action, outcome.reason, outcome.review_task_id = "review", task.reason, task.id
         return outcome
@@ -446,7 +455,8 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
 
 
 def settle_with_second_opinion(session: Session, task: ReviewTask, scan: ScanResult | None,
-                               result: ProviderResult, *, taxonomy: Taxonomy) -> str:
+                               result: ProviderResult, *, taxonomy: Taxonomy,
+                               policy: ConfidencePolicy | None = None) -> str:
     """Answer an open ``needs_extra_validation`` review (first model 0.70-0.89 sure) with a second model's
     answer, the same rule ``decide`` applies to new classifications: same primary category -> published as an AI
     classification (confidence = the lower of the two), task closed; otherwise the task stays for a person as
@@ -463,8 +473,12 @@ def settle_with_second_opinion(session: Session, task: ReviewTask, scan: ScanRes
     if not result.ok:
         return "error"
     out = result.output
-    if out.primary_category == first.primary_category_id and not out.risk_categories \
-            and not result.injection_signals and not out.requires_human_review:
+    min_confidence = (policy or DEFAULT_POLICY).extra_validation
+    if (out.primary_category == first.primary_category_id
+            and out.confidence >= min_confidence
+            and not out.risk_categories
+            and not result.injection_signals
+            and not out.requires_human_review):
         confidence = min(float(first.confidence or 0), out.confidence)
         apply_categories(session, domain, primary=first.primary_category_id, secondary=first.secondary_category_ids,
                          confidence=confidence, origin=AssignmentOrigin.AI, taxonomy=taxonomy,

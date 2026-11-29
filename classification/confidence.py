@@ -46,8 +46,10 @@ class ConfidencePolicy:
 
     def decide(self, confidence: float, *, requires_human_review: bool = False, has_risk: bool = False,
                injection_suspected: bool = False, categories: Iterable[str | None] = ()) -> Decision:
-        # Signals that always need a person, regardless of how sure the model claims to be.
-        if requires_human_review or injection_suspected or has_risk:
+        # Prompt-injection or threat signals always go to a person, even when the model is unsure.
+        if injection_suspected or has_risk:
+            return Decision.HUMAN_REVIEW
+        if requires_human_review:
             return Decision.HUMAN_REVIEW if confidence >= self.human_review else Decision.REANALYZE
         if confidence >= self.threshold(categories):
             return Decision.AUTO_APPROVE_CANDIDATE

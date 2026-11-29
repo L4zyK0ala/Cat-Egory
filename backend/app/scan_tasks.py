@@ -398,12 +398,15 @@ def purge_artifacts(session: Session, store, *, now: datetime | None = None, lim
 @celery_app.task(name="category.maintenance.purge_artifacts", ignore_result=True, soft_time_limit=600, time_limit=660)
 def purge_expired() -> int:
     from crawler.storage import S3Store
+    from feeds.builder import purge_old_feeds
 
     settings = get_settings()
+    store = S3Store(settings)
     with session_factory()() as session, session.begin():
-        purged = purge_artifacts(session, S3Store(settings))
-    log.info("artifacts purged", extra={"rows": purged})
-    return purged
+        purged = purge_artifacts(session, store)
+        feeds_purged = purge_old_feeds(session, store, older_than_days=settings.feed_retention_days)
+    log.info("artifacts purged", extra={"rows": purged, "feed_releases": feeds_purged})
+    return purged + feeds_purged
 
 
 @celery_app.task(name="category.scan.schedule", ignore_result=True)

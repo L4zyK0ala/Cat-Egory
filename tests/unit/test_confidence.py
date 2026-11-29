@@ -13,10 +13,15 @@ def test_bands(c, d):
     assert DEFAULT_POLICY.decide(c) is d
 
 
-@pytest.mark.parametrize("flag", ["requires_human_review", "has_risk", "injection_suspected"])
-def test_flags_force_human(flag):
+@pytest.mark.parametrize("flag", ["has_risk", "injection_suspected"])
+def test_risk_and_injection_always_force_human(flag):
     assert DEFAULT_POLICY.decide(0.99, **{flag: True}) is Decision.HUMAN_REVIEW
-    assert DEFAULT_POLICY.decide(0.2, **{flag: True}) is Decision.REANALYZE
+    assert DEFAULT_POLICY.decide(0.2, **{flag: True}) is Decision.HUMAN_REVIEW
+
+
+def test_requires_human_review_band():
+    assert DEFAULT_POLICY.decide(0.99, requires_human_review=True) is Decision.HUMAN_REVIEW
+    assert DEFAULT_POLICY.decide(0.2, requires_human_review=True) is Decision.REANALYZE
 
 
 def test_invalid_thresholds():

@@ -263,7 +263,7 @@ def suggest(body: SuggestIn, request: Request, principal: Principal = Depends(ge
         raise ApiError(403, "insufficient_scope", "this API key lacks the 'community:write' scope")
     name = _normalize(body.domain)
     _check_categories(body.proposed_categories)
-    if session.scalar(select(Domain.id).where(Domain.normalized_domain == name, publishable())):
+    if session.scalar(select(Domain.id).where(Domain.normalized_domain == name, Domain.is_active, publishable())):
         raise ApiError(409, "already_known", "this domain is already in the database",
                        details={"url": f"/api/v1/domain/{name}"})
     if session.scalar(select(CommunitySubmission.id).where(

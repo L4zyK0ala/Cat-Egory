@@ -51,6 +51,7 @@ def test_message_is_capped_and_says_where_the_rest_is():
     text = cve.message(many, 25, first=False)
     assert text.startswith("🛡️ Cat-egory · 20 yeni güvenlik açığı (0 CRITICAL)")
     assert text.count("\n• ") == cve.MAX_LINES and "8 tane daha" in text and "last.txt" in text
+    assert "make rebuild" in text
     assert "ilk CVE taraması" in cve.message(many[:1], 1, first=True)
 
 

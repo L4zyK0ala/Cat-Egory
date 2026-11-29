@@ -69,7 +69,18 @@ class S3Store:
             raise StorageError("put_object", type(exc).__name__) from exc
 
     def get(self, key: str) -> bytes:
-        return self.client.get_object(Bucket=self.bucket, Key=key)["Body"].read()
+        from contextlib import closing
+
+        from botocore.exceptions import BotoCoreError, ClientError
+
+        try:
+            resp = self.client.get_object(Bucket=self.bucket, Key=key)
+            with closing(resp["Body"]) as body:
+                return body.read()
+        except ClientError as exc:
+            raise StorageError("get_object", exc.response.get("Error", {}).get("Code", "ClientError")) from exc
+        except BotoCoreError as exc:
+            raise StorageError("get_object", type(exc).__name__) from exc
 
     def delete(self, key: str) -> None:
         from botocore.exceptions import BotoCoreError, ClientError

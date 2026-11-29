@@ -30,13 +30,14 @@ import json
 import logging
 import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import Integer, cast, func, select
 from sqlalchemy.orm import Session
 
 from classification.engine import OWN_THREAT_SOURCES, REVIEW_SOURCE
 from classification.taxonomy import Taxonomy
+from crawler.storage import StorageError
 from database.models import DataSource, Domain, DomainCategory, FeedRelease, ThreatIntelligence
 from database.publication import OWN_DATA_LICENSE, publishable
 from threats.records import domain_scoped, listed
@@ -235,8 +236,8 @@ def json_threats(meta: Meta, rows: list[dict]) -> bytes:
                     "last_modified": meta.generated_at.isoformat(timespec="seconds"), "license": THREAT_LICENSE,
                     "license_url": LICENSE_URLS[THREAT_LICENSE], "entries": len(rows),
                     "notes": "Domain-scoped threats confirmed by a Cat-egory reviewer (confirmed_by=person) or proven on "
-                             "the page by Octryx (page-analysis). status=expired: the site was gone or taken down for "
-                             "14 days. Withdrawn false positives are not included."},
+                             "the page by Octryx or our page-proof detector (page-analysis). status=expired: the site was "
+                             "gone or taken down for 14 days. Withdrawn false positives are not included."},
            "threats": rows}
     return json.dumps(doc, ensure_ascii=False, separators=(",", ":")).encode()
 
@@ -294,20 +295,51 @@ def build(session: Session, store, taxonomy: Taxonomy, *, now: datetime | None =
         select(FeedRelease).where(FeedRelease.id.in_(select(func.max(FeedRelease.id)).group_by(FeedRelease.feed))))}
     previous_hashes: dict[str, str] = {}
     for name, release in latest.items():
+        if release.content_sha256:
+            previous_hashes[name] = release.content_sha256
+            continue
         try:
             previous_hashes[name] = _content_hash(store.get(release.object_key))
         except Exception:  # noqa: BLE001 - missing object -> rebuild that feed
             log.warning("previous feed object unreadable", extra={"feed": name, "key": release.object_key})
     created = []
     for f in render(session, taxonomy, meta):
-        if previous_hashes.get(f.name) == _content_hash(f.body):
+        digest = _content_hash(f.body)
+        if previous_hashes.get(f.name) == digest:
             continue
         key = f"feeds/{meta.version}/{f.name}"
         store.put(key, f.body, MEDIA_TYPES[f.name.rsplit(".", 1)[-1]])
         release = FeedRelease(feed=f.name, version=meta.version, license=f.license,
                               taxonomy_version=taxonomy.version, record_count=f.records, sha256=f.sha256,
-                              object_key=key, generated_at=now)
+                              content_sha256=digest, object_key=key, generated_at=now)
         session.add(release)
         created.append(release)
     session.flush()
     return created
+
+
+def purge_old_feeds(session: Session, store, *, older_than_days: int = 90, now: datetime | None = None,
+                    limit: int = 500) -> int:
+    """Delete feed releases older than ``older_than_days`` (objects first, then rows), always keeping the latest
+    release of every feed. Returns how many rows were removed."""
+    now = now or datetime.now(UTC)
+    cutoff = now - timedelta(days=older_than_days)
+    latest_ids = select(func.max(FeedRelease.id)).group_by(FeedRelease.feed)
+    old = session.scalars(
+        select(FeedRelease)
+        .where(FeedRelease.generated_at < cutoff, FeedRelease.id.not_in(latest_ids))
+        .order_by(FeedRelease.generated_at)
+        .limit(limit)
+    ).all()
+    purged = 0
+    for release in old:
+        try:
+            store.delete(release.object_key)
+        except KeyError:
+            pass
+        except StorageError as exc:
+            if exc.code not in ("NoSuchKey", "404", "NotFound"):
+                raise
+        session.delete(release)
+        purged += 1
+    return purged

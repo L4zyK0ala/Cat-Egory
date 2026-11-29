@@ -95,7 +95,13 @@ def test_build_formats(engine, client, admin, store):
 def test_unchanged_content_creates_no_release(engine, client, admin, store):
     setup_data(engine, client, admin)
     first = run_build(engine, store)
-    assert run_build(engine, store) == []  # same domains -> nothing new, even though timestamps differ
+    # Content hashes are stored in the DB, so an unchanged build needs no object reads from storage.
+    class WriteOnlyStore:
+        def get(self, key):
+            raise AssertionError(f"unexpected S3 read for {key}")
+        put = store.put
+
+    assert run_build(engine, WriteOnlyStore()) == []  # same domains -> nothing new, even though timestamps differ
     with Session(engine) as s, s.begin():
         d = s.scalar(select(Domain).where(Domain.normalized_domain == "news.example.com"))
         apply_categories(s, d, primary="gambling", secondary=[], confidence=0.9, origin=AssignmentOrigin.AI,
@@ -105,6 +111,28 @@ def test_unchanged_content_creates_no_release(engine, client, admin, store):
     assert len(first) > len(changed)
     with Session(engine) as s:
         assert s.scalar(select(func.count(func.distinct(FeedRelease.version)))) == 2
+
+
+def test_purge_old_feeds_keeps_latest_release(engine, client, admin, store):
+    from datetime import timedelta
+
+    from feeds.builder import purge_old_feeds
+
+    setup_data(engine, client, admin)
+    old_time = datetime(2026, 1, 1, 12, tzinfo=UTC)
+    run_build(engine, store, old_time)
+    with Session(engine) as s, s.begin():
+        d = s.scalar(select(Domain).where(Domain.normalized_domain == "news.example.com"))
+        apply_categories(s, d, primary="gambling", secondary=[], confidence=0.9, origin=AssignmentOrigin.AI,
+                         taxonomy=TAX, status=ClassificationStatus.CLASSIFIED)
+    changed_count = len(run_build(engine, store, old_time + timedelta(days=1)))
+    with Session(engine) as s, s.begin():
+        removed = purge_old_feeds(s, store, older_than_days=90, now=old_time + timedelta(days=200))
+    # Only superseded releases are removed; every feed keeps its newest release even if it is older than 90 days.
+    assert removed == changed_count
+    with Session(engine) as s:
+        assert s.scalar(select(func.count(func.distinct(FeedRelease.feed)))) == s.scalar(
+            select(func.count()).select_from(FeedRelease))
 
 
 def test_feed_api(engine, client, admin, store, feed_client):
