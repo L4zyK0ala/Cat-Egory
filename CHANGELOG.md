@@ -5,19 +5,67 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
-### Classification
+## [0.4.0] – 2026-11-29
+
+### Threat Radar & SOC feeds
+- Public **Threat Radar** page (`/radar` and `GET /api/v1/radar?days=7|30|90`): live public view of Cat-Egory's own
+  confirmed domain threats (CC0 1.0), daily trend chart, most impersonated brands, abused suffixes, `.tr` content
+  categories and defanged recent threats (private imports, non-redistributable feeds, URL threats and withdrawn
+  flags are excluded).
+- **RSS 2.0** confirmed-threat feed (`GET /api/v1/feeds/threats.rss`, filterable by `?type=` and `?brand=`, defanged
+  titles, internal `/domain/...` links, `ETag`/304).
+- **MISP** threat feed (`GET /api/v1/feeds/misp/manifest.json` and `/api/v1/feeds/misp/{event_uuid}.json`, daily
+  events over the last 30 days, deterministic UUIDv5 IDs, `tlp:clear`, `CC0-1.0`, `to_ids`, `ETag`/304).
+
+### Company DNS & enterprise firewall guides
+- Multi-arch `cat-egory-dns` container image (`linux/amd64`, `linux/arm64`) built in CI and published to
+  `ghcr.io/l4zyk0ala/cat-egory-dns` on version tags with build provenance attestation; `dns/README.md` and `/business`
+  updated to pull the pre-built image.
+- Enterprise integration guides on `/business` for FortiGate External Connectors, Palo Alto Networks PAN-OS EDL,
+  Sophos Firewall, MikroTik RouterOS DNS Adlist, Squid Proxy, and MISP/RSS SOC feeds.
+
+### Lazer Pointer & Certificate Transparency
+- **Numbered mirror watcher (`ct-mirror-watch`):** watches CT logs for newly-issued numbered mirrors of known
+  `illegal-gambling` and `piracy` domains (`brand741.com` -> `brand742.com`) using an anti-false-positive stem index,
+  a separate Redis hourly cap (`CATEGORY_CT_MIRROR_MAX_PER_HOUR`, `CATEGORY_MIRROR_WATCH_ENABLED`) and routine scan
+  priority so phishing fast-lane capacity is untouched.
+- **Lazer Pointer `page_proven_v5`:** closes redirect blind spots via `final_host` (spares redirects to official,
+  popular or protected hosts; catches redirects to brand look-alike hosts), adds `<label>` fallback for obfuscated
+  inputs, Turkish banking fields, crypto seed-phrase phishing, cargo/HGS/tax fee scams (`fee_scam`), direct
+  Telegram/Discord credential exfiltration proof, ClickFix fake-CAPTCHA malware (`clickfix_malware`), Open Graph /
+  official logo hotlink brand claims, and per-session `popular()` caching.
+- Expanded Turkish (`integrations/ct_watchlist.yaml`) and worldwide (`integrations/global_brands.yaml`) watchlists;
+  `threats/guard.py` now also protects official domains of worldwide watched brands.
+
+### Classification & Yaş Mama
+- **Yaş Mama v2:** field-prefixed word 1-2-grams (title boosted), opening-body character 3-5-grams for Turkish
+  agglutinative forms, signed hashing (`alternate_sign=True`) with signed sublinear TF-IDF, structural features
+  (`path`, `og:type`, `og:site_name`, `language`, `word_count`, `link_count`; migration `0018`), stratified/human-first
+  training selection, `confidence_auto_approve_ordinary` (0.80) threshold alignment, and internal-split **Temperature
+  Scaling** with held-out `ECE` and per-category `>= 0.8` precision reporting (backwards-compatible with `v1` archives).
 - Discovery reaches thin categories first: half of each batch goes to names that hint at a category with fewer than
   150 domains (VPN, proxy, remote access, auctions, online radio, real estate, alcohol, tobacco, weapons ...), the
   thinnest first, one name each in turn (`CATEGORY_DISCOVERY_THIN_SHARE`, `CATEGORY_DISCOVERY_THIN_TARGET`). It
   replaces the quarter for restricted-content names, whose adult and illegal-gambling lists have filled up.
 
+### Security, reliability & performance fixes
+- Hardened prompt-injection detection against Unicode/zero-width/combining-character bypasses (`ai_providers/prompting.py`).
+- Tightened second-opinion and low-confidence review policy so suspicious/risk/injection claims are never auto-published
+  and disagreement/missing confidence stays in human review (`classification/confidence.py`, `classification/engine.py`).
+- Fixed `ThreatWarning` underscore/hyphen risk key mismatch on `/domain/[domain]`, publishable/threat filters in
+  infographic stats, deactivated-domain checks on community reports, and `S3Store.get()` error handling.
+- Added DB indexes (`scan_jobs.finished_at`, `ai_predictions.created_at`) and `feed_releases.content_sha256`
+  (migration `0017`), old feed retention purge (`purge_old_feeds`), `/changes` query optimization + alias support,
+  Redis `/api/v1/stats` caching, `/sitemap.xml` caching + active threat coverage, and dynamic `APP_VERSION`.
+
 ### Operations
 - `make rebuild` pulls the base images and builds ours without the cache, so OS package fixes the CVE watch reports
-  arrive even when the image tag has not moved (`SERVICES=postgres` for one).
+  arrive even when the image tag has not moved (`SERVICES=postgres` for one); `cve_watch.py` and `container-guard`
+  hygiene updated accordingly.
 
 ### Admin console
 - The threat detector's tab and page are called **Lazer Pointer** (Laser Pointer in English). Only the name changed:
-  rule ids, settings and the public site's wording stay as they were.
+  rule ids, settings and the public site's wording stay as they were; updated for `page_proven_v5` signals.
 
 ## [0.3.0] – 2026-11-26
 
@@ -139,7 +187,8 @@ confidence policy, second opinion and human review, REST API, web UI and block l
 DNS RPZ), community reports and moderation, Docker Compose deployment with Prometheus, Grafana and backups, and
 the shadow-mode local classifier Yaş Mama.
 
-[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/L4zyK0ala/Cat-Egory/releases/tag/v0.1.0

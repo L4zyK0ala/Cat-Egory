@@ -75,5 +75,11 @@ def test_notes_for_an_unknown_version(root):
 
 
 def test_the_real_changelog_has_every_tagged_version():
-    for version in ("0.1.0", "0.2.0"):
+    for version in ("0.1.0", "0.2.0", "0.3.0", "0.4.0"):
         assert release.notes(version).strip()
+
+
+def test_api_version_matches_pyproject():
+    from backend.app.main import APP_VERSION
+
+    assert APP_VERSION == release.current()
