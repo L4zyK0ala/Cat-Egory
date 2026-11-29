@@ -118,6 +118,7 @@ jobs:
           - {name: backend, context: ., file: deployment/docker/Dockerfile.backend}
           - {name: crawler, context: ., file: deployment/docker/Dockerfile.crawler}
           - {name: frontend, context: frontend, file: deployment/docker/Dockerfile.frontend}
+          - {name: dns, context: dns, file: dns/image/Dockerfile}
     steps:
       - uses: actions/checkout@v7
         with:

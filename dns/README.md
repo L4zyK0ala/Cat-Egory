@@ -38,6 +38,17 @@ DNSSEC validation, the updater in a loop, a local allow list, configured from th
 runs as a non-root user and logs no queries unless `LOG_BLOCKED=yes`. Windows Server DNS keeps answering for the
 Active Directory zones and forwards everything else here.
 
+Pre-built multi-architecture images (`linux/amd64`, `linux/arm64`) are published to GitHub Container Registry on
+every release (`ghcr.io/l4zyk0ala/cat-egory-dns`):
+
+```sh
+docker run -d --name cat-egory-dns --restart unless-stopped \
+  -p 53:53/udp -p 53:53/tcp -e CATEGORY_PROFILE=profile-business \
+  -v cat-egory-dns:/var/lib/cat-egory-dns ghcr.io/l4zyk0ala/cat-egory-dns:latest
+```
+
+Or build it locally from this repository:
+
 ```sh
 docker build -f dns/image/Dockerfile -t cat-egory-dns dns
 docker run -d --name cat-egory-dns -p 53:53/udp -p 53:53/tcp -v cat-egory-dns:/var/lib/cat-egory-dns cat-egory-dns

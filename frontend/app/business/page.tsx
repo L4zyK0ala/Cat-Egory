@@ -69,13 +69,25 @@ rpzFile("/etc/powerdns/allow.rpz", {policyName="allow"})
 rpzFile("${pdnsList}", {policyName="cat-egory"})`;
   const pdnsCron = `17 * * * * root /usr/local/bin/cat-egory-dns-update --feed profile-business.rpz --out ${pdnsList} --reload "rec_control reload-lua-config && rec_control wipe-cache '.\\$'"`;
 
-  const image = `git clone ${REPO}.git && cd Cat-Egory
-docker build -f dns/image/Dockerfile -t cat-egory-dns dns
-docker run -d --name cat-egory-dns --restart unless-stopped \\
+  const image = `docker run -d --name cat-egory-dns --restart unless-stopped \\
   -p 10.0.0.53:53:53/udp -p 10.0.0.53:53:53/tcp -e CATEGORY_PROFILE=profile-business \\
-  -v cat-egory-dns:/var/lib/cat-egory-dns cat-egory-dns`;
+  -v cat-egory-dns:/var/lib/cat-egory-dns ghcr.io/l4zyk0ala/cat-egory-dns:latest`;
+  const buildLocal = `git clone ${REPO}.git && cd Cat-Egory && docker build -f dns/image/Dockerfile -t cat-egory-dns dns`;
   const windows = `# on each domain controller; 10.0.0.53 and 10.0.0.54 are two Cat-egory DNS hosts
 Set-DnsServerForwarder -IPAddress 10.0.0.53, 10.0.0.54 -UseRootHint $false`;
+  const fortigate = `config system external-resource
+  edit "cat-egory-business"
+    set type domain
+    set resource "${feed("profile-business.txt")}"
+    set refresh-rate 60
+  next
+end
+# Security Profiles -> DNS Filter -> Remote Categories: set "cat-egory-business" to Block`;
+  const mikrotik = `/ip/dns/adlist/add url="${feed("profile-business.hosts")}" ssl-verify=yes`;
+  const squidConf = `# /etc/squid/squid.conf
+acl cat_block dstdomain "/etc/squid/profile-business.txt"
+http_access deny cat_block`;
+  const squidCron = `17 * * * * root /usr/local/bin/cat-egory-dns-update --feed profile-business.txt --out /etc/squid/profile-business.txt --reload "squid -k reconfigure"`;
 
   return (
     <div className="about">
@@ -162,9 +174,10 @@ Set-DnsServerForwarder -IPAddress 10.0.0.53, 10.0.0.54 -UseRootHint $false`;
 
       <h2>{t("Windows Server DNS (Active Directory)", "Windows Server DNS (Active Directory)")}</h2>
       <div className="panel stack">
-        <p>{t("Windows DNS cannot load a policy zone. Keep it for your Active Directory zones and let it forward everything else to Cat-egory DNS: a ready-made resolver (Unbound with DNSSEC validation and the updater) that runs on any Linux host with Docker.",
-              "Windows DNS politika bölgesi yükleyemez. Active Directory bölgeleriniz için onu kullanmaya devam edin, geri kalan her şeyi Cat-egory DNS'e yönlendirsin: Docker olan herhangi bir Linux sunucuda çalışan hazır bir çözümleyici (DNSSEC doğrulamalı Unbound ve güncelleyici).")}</p>
+        <p>{t("Windows DNS cannot load a policy zone. Keep it for your Active Directory zones and let it forward everything else to Cat-egory DNS: a ready-made multi-architecture image (amd64 and arm64, incl. Raspberry Pi) running Unbound with DNSSEC validation and the updater.",
+              "Windows DNS politika bölgesi yükleyemez. Active Directory bölgeleriniz için onu kullanmaya devam edin, geri kalan her şeyi Cat-egory DNS'e yönlendirsin: DNSSEC doğrulamalı Unbound ve güncelleyici içeren hazır çoklu mimari imaj (amd64 ve arm64, Raspberry Pi dahil).")}</p>
         <pre className="mono">{image}</pre>
+        <p className="muted">{t("Prefer to build the image yourself?", "İmajı kendiniz derlemek isterseniz:")} <span className="mono">{buildLocal}</span></p>
         <p>{t("Then, in PowerShell on each domain controller:", "Ardından her etki alanı denetleyicisinde PowerShell'de:")}</p>
         <pre className="mono">{windows}</pre>
         <table><tbody>
@@ -177,6 +190,62 @@ Set-DnsServerForwarder -IPAddress 10.0.0.53, 10.0.0.54 -UseRootHint $false`;
         </tbody></table>
         <p className="muted">{t("10.0.0.53 stands for the host's own address: on Ubuntu, systemd-resolved already holds port 53 on 127.0.0.53. Run two copies on two hosts and list both as forwarders. The image is tested in our lab against broken and unreachable lists; our Windows Server test is next.",
                                 "10.0.0.53 sunucunun kendi adresinin yerine geçer: Ubuntu'da 127.0.0.53'teki 53. portu systemd-resolved tutar. İki ayrı sunucuda iki kopya çalıştırın ve ikisini de yönlendirici olarak ekleyin. İmaj laboratuvarımızda bozuk ve ulaşılamayan listelere karşı test edildi; Windows Server testi sırada.")}</p>
+      </div>
+
+      <h2>FortiGate (External Connector)</h2>
+      <div className="panel stack">
+        <p>{t("Add Cat-egory as a Domain Name Threat Feed (Security Fabric → External Connectors → Threat Feeds → Domain Name), or via CLI:",
+              "Cat-egory'yi Alan Adı Tehdit Akışı olarak ekleyin (Security Fabric → External Connectors → Threat Feeds → Domain Name) ya da CLI ile:")}</p>
+        <pre className="mono">{fortigate}</pre>
+        <p className="muted">{t("FortiGate ignores lines starting with #, matches subdomains, and refreshes every 60 minutes. Use profile-security.txt if you only want confirmed threats.",
+                                "FortiGate # ile başlayan yorum satırlarını yok sayar, alt alan adlarını kapsar ve 60 dakikada bir yeniler. Yalnızca onaylı tehditler için profile-security.txt kullanın.")}</p>
+      </div>
+
+      <h2>Palo Alto Networks (PAN-OS EDL)</h2>
+      <div className="panel stack">
+        <ol>
+          <li>{t("Objects → External Dynamic Lists → Add → Type: Domain List.", "Objects → External Dynamic Lists → Add → Type: Domain List.")}</li>
+          <li>{t("Source URL:", "Kaynak URL:")} <CopyText value={feed("profile-business.txt")} /></li>
+          <li>{t("Check for Updates: Hourly. Attach the list in Objects → Security Profiles → Anti-Spyware → DNS Policies (Action: sinkhole or block) or URL Filtering.",
+                 "Check for Updates: Hourly. Listeyi Objects → Security Profiles → Anti-Spyware → DNS Policies (sinkhole/block) veya URL Filtering altına ekleyin.")}</li>
+        </ol>
+      </div>
+
+      <h2>Sophos Firewall</h2>
+      <div className="panel stack">
+        <ol>
+          <li>{t("Active Threat Response → Third-party threat feeds → Add.", "Active Threat Response → Third-party threat feeds → Add.")}</li>
+          <li>{t("Indicator type: Domain, Polling interval: 60 minutes, External URL:", "Gösterge türü: Domain, Yoklama aralığı: 60 dakika, Dış URL:")} <CopyText value={feed("profile-security.txt")} /></li>
+          <li>{t("Set Action to Log and Drop (or Log only first while testing).", "Eylemi Log and Drop (test aşamasında önce Log only) olarak ayarlayın.")}</li>
+        </ol>
+      </div>
+
+      <h2>MikroTik RouterOS (DNS Adlist)</h2>
+      <div className="panel stack">
+        <p>{t("RouterOS 7.15 and newer can load hosts-format lists directly:", "RouterOS 7.15 ve sonrası hosts biçimindeki listeleri doğrudan yükleyebilir:")}</p>
+        <pre className="mono">{mikrotik}</pre>
+        <p className="muted">{t("RouterOS matches the listed names directly; check your router's available RAM before loading large category lists.",
+                                "RouterOS listedeki adları birebir eşler; büyük kategori listelerini yüklemeden önce cihazın boş RAM miktarını kontrol edin.")}</p>
+      </div>
+
+      <h2>Squid Proxy</h2>
+      <div className="panel stack">
+        <pre className="mono">{squidConf}</pre>
+        <p>{t("Refresh hourly with the updater:", "Güncelleyici ile saatte bir yenileyin:")}</p>
+        <pre className="mono">{squidCron}</pre>
+      </div>
+
+      <h2>{t("SOC / Threat Intelligence Feeds (MISP & RSS)", "SOC / Tehdit İstihbaratı Akışları (MISP ve RSS)")}</h2>
+      <div className="panel stack">
+        <p>{t("Confirmed domain threats (CC0 public domain) are also available for SIEM/SOAR tools and alert channels:",
+              "Onaylanmış alan adı tehditleri (CC0 kamu malı) SIEM/SOAR araçları ve uyarı kanalları için de hazırdır:")}</p>
+        <table><tbody>
+          <tr><th>MISP Feed</th><td><CopyText value={feed("misp")} /></td></tr>
+          <tr><th>RSS 2.0</th><td><CopyText value={feed("threats.rss")} /></td></tr>
+        </tbody></table>
+        <p className="muted">{t("Filter the RSS feed by threat type (?type=phishing) or brand (?brand=Ziraat). Live overview on ",
+                                "RSS akışını tehdit türüne (?type=phishing) veya markaya (?brand=Ziraat) göre süzebilirsiniz. Canlı özet: ")}
+          <Link href="/radar">{t("Threat Radar", "Tehdit Radarı")}</Link>{t(".", ".")}</p>
       </div>
 
       <h2>{t("Privacy", "Gizlilik")}</h2>
