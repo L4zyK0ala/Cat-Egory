@@ -39,8 +39,9 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const { locale, t } = await getT();
   const links = [
     { href: "/", label: t("Home", "Ana Sayfa") }, { href: "/categories", label: t("Categories", "Kategoriler") },
-    { href: "/accuracy", label: t("Accuracy", "Doğruluk") }, { href: "/feeds", label: t("Feeds", "Listeler") },
-    { href: "/submit", label: t("Suggest a Site", "Site Öner") }, { href: "/about", label: t("About", "Hakkında") },
+    { href: "/radar", label: t("Radar", "Radar") }, { href: "/accuracy", label: t("Accuracy", "Doğruluk") },
+    { href: "/feeds", label: t("Feeds", "Listeler") }, { href: "/submit", label: t("Suggest a Site", "Site Öner") },
+    { href: "/about", label: t("About", "Hakkında") },
   ];
   const footer = [
     { href: "/developers", label: "API" }, { href: "/business", label: t("For Companies", "Kurumsal") },

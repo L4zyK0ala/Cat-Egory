@@ -96,14 +96,26 @@ export default async function Feeds() {
                 <span className="feed-meta">{d.records.toLocaleString(intl(locale))} {t("entries", "kayıt")} · {d.license}</span>
               </a>
             ))}
+            <a className="panel feed-file" href={`${base}/api/v1/feeds/threats.rss`}>
+              <b>{t("Threat RSS feed (RSS 2.0)", "Tehdit RSS akışı (RSS 2.0)")}</b>
+              <span className="muted">{t("Live confirmed threats for RSS readers, Slack or Teams. Supports ?type= and ?brand= filters.", "RSS okuyucular, Slack veya Teams için canlı onaylı tehditler. ?type= ve ?brand= filtrelerini destekler.")}</span>
+              <span className="feed-meta">RSS 2.0 · CC0-1.0</span>
+            </a>
+            <a className="panel feed-file" href={`${base}/api/v1/feeds/misp/manifest.json`}>
+              <b>{t("MISP threat feed (JSON)", "MISP tehdit akışı (JSON)")}</b>
+              <span className="muted">{t("Standard MISP feed manifest and daily event files for the last 30 days.", "Son 30 gün için standart MISP manifest ve günlük olay dosyaları.")}</span>
+              <span className="feed-meta">MISP · TLP:CLEAR · CC0-1.0</span>
+            </a>
           </div>
 
           <p className="muted feeds-foot">
             {newest && <>{t("Version", "Sürüm")} <span className="mono">{newest.version}</span> · {t("built", "oluşturma")} {formatWhen(locale, newest.generated_at)}. </>}
-            {t("Content lists are CC BY 4.0 (credit \"Cat-egory contributors\"); threat lists and the threat dataset are public domain (CC0). Lists use each site's main category. Follow changes on ",
-               "İçerik listeleri CC BY 4.0'dır (\"Cat-egory contributors\" diye kaynak gösterin); tehdit listeleri ve tehdit veri seti kamu malıdır (CC0). Listeler her sitenin ana kategorisini kullanır. Değişiklikleri ")}
-            <Link href="/changes">{t("the changes page", "Değişiklikler sayfasından")}</Link>{t(", set up a router on ", " izleyin, router kurulumu için ")}
-            <Link href="/integrations">{t("Integrations", "Entegrasyonlar")}</Link>{t(".", " sayfasına bakın.")}
+            {t("Content lists are CC BY 4.0 (credit \"Cat-egory contributors\"); threat lists and the threat dataset are public domain (CC0). Lists use each site's main category. Follow trends on ",
+               "İçerik listeleri CC BY 4.0'dır (\"Cat-egory contributors\" diye kaynak gösterin); tehdit listeleri ve tehdit veri seti kamu malıdır (CC0). Listeler her sitenin ana kategorisini kullanır. Eğilimleri ")}
+            <Link href="/radar">{t("Threat Radar", "Tehdit Radarı")}</Link>{t(", changes on ", " sayfasından, değişiklikleri ")}
+            <Link href="/changes">{t("the changes page", "Değişiklikler sayfasından")}</Link>{t(", or set up a firewall/router on ", " izleyin ya da güvenlik duvarı/router kurulumu için ")}
+            <Link href="/integrations">{t("Integrations", "Entegrasyonlar")}</Link>{t(" and ", " ile ")}
+            <Link href="/business">{t("For Companies", "Kurumsal")}</Link>{t(".", " sayfalarına bakın.")}
           </p>
         </>)}
     </>

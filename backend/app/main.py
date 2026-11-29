@@ -3,9 +3,13 @@ from __future__ import annotations
 
 import logging
 import time
+import tomllib
 import uuid
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from importlib.metadata import PackageNotFoundError
+from importlib.metadata import version as package_version
+from pathlib import Path
 
 import redis
 from fastapi import Depends, FastAPI, Request, Response
@@ -36,6 +40,7 @@ from .api import (
     developer,
     feeds,
     infographic,
+    radar,
     reviews,
     session,
     threats,
@@ -45,6 +50,19 @@ from .api import (
 )
 from .body_limit import BodyLimitMiddleware, request_limit
 from .deps import get_redis
+
+
+def _app_version() -> str:
+    pyproject = Path(__file__).resolve().parents[2] / "pyproject.toml"
+    if pyproject.is_file():
+        return tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    try:
+        return package_version("cat-egory")
+    except PackageNotFoundError:  # pragma: no cover - uninstalled checkout
+        return "0.0.0"
+
+
+APP_VERSION = _app_version()
 
 log = logging.getLogger("category.api")
 
@@ -89,7 +107,7 @@ def create_app() -> FastAPI:
     app = FastAPI(
         lifespan=lifespan,
         title="Cat-egory API",
-        version="0.2.0",
+        version=APP_VERSION,
         description="Open web categorisation database. Code: Apache-2.0. Own classification data: CC BY 4.0; "
                     "own threat confirmations (threat lists, security.rpz, threats.csv/json): CC0 1.0; "
                     "third-party data keeps its source licence.",
@@ -170,6 +188,7 @@ def create_app() -> FastAPI:
                                            "Retry-After", "X-Request-ID", "X-Feed-Version"], max_age=600)
     errors.install(app)
     app.include_router(v1.router)
+    app.include_router(radar.router)    # before feeds: /feeds/threats.rss and /feeds/misp/* must not match /{name}
     app.include_router(changes.router)  # before feeds: /feeds/{name}/diff must not be read as a feed name
     app.include_router(feeds.router)
     app.include_router(community.public)
