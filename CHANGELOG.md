@@ -15,6 +15,10 @@ release may contain breaking changes.
   `<script>` blocks must write to the clipboard and carry the shell command itself (a code sample in `<pre>` or a
   copy button for other text does not count). The rule id stays `page_proven_v5`, so the gate's count is kept.
 
+### Admin console
+- Yaş Mama's daily chart: the "new model" labels sit in their own strip above the plot, one row per crowded
+  group, so labels of models a day apart no longer overlap each other or the lines.
+
 ## [0.4.1] – 2026-11-29
 
 ### Fixes

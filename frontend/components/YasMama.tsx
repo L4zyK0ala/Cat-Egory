@@ -68,6 +68,24 @@ function labelled(n: number): Set<number> {
   return new Set(at);
 }
 
+const MARK_ROW = 14;     // height of one row of mark labels above a line chart
+const MARK_CHAR = 6.2;   // rough width of one character of an 11 px axis label, in viewBox units
+
+/** Labels for vertical marks (a new model), each in the first row where it does not touch the one before it;
+ *  near the right edge a label hangs to the left of its line. */
+function placeMarks(marks: { at: number; text: string }[], x: (i: number) => number) {
+  const rowEnds: number[] = [];
+  return [...marks].sort((a, b) => a.at - b.at).map((m) => {
+    const width = m.text.length * MARK_CHAR;
+    const end = x(m.at) + 4 + width > W - PAD.r;
+    const from = end ? x(m.at) - 4 - width : x(m.at) + 4;
+    let row = rowEnds.findIndex((e) => from > e + 8);
+    if (row === -1) row = rowEnds.length;
+    rowEnds[row] = from + width;
+    return { ...m, row, end };
+  });
+}
+
 function Legend({ series }: { series: Series[] }) {
   return (
     <div className="chart-legend">
@@ -84,9 +102,13 @@ function LineChart({ labels, series, tip, marks = [], height = 230, label }: {
   const [hover, setHover] = useState<number | null>(null);
   const f = useFormat();
   const n = labels.length;
-  const iw = W - PAD.l - PAD.r, ih = height - PAD.t - PAD.b;
+  const iw = W - PAD.l - PAD.r;
   const x = (i: number) => PAD.l + (n === 1 ? iw / 2 : (i * iw) / (n - 1));
-  const y = (v: number) => PAD.t + ih - v * ih;
+  const placed = placeMarks(marks, x);
+  // the marks' labels get their own strip above the plot (one line per row), so they never sit on the lines
+  const top = PAD.t + (placed.length ? Math.max(...placed.map((m) => m.row)) + 1 : 0) * MARK_ROW;
+  const ih = height - top - PAD.b;
+  const y = (v: number) => top + ih - v * ih;
   const shown = labelled(n);
   const band = n === 1 ? iw : iw / (n - 1);
   return (
@@ -99,11 +121,15 @@ function LineChart({ labels, series, tip, marks = [], height = 230, label }: {
         {labels.map((l, i) => shown.has(i) && (
           <text key={i} className="axis" x={x(i)} y={height - 8} textAnchor="middle">{l}</text>
         ))}
-        {marks.map((m) => (
-          <g key={m.at}><line className="mark-line" x1={x(m.at)} x2={x(m.at)} y1={PAD.t} y2={PAD.t + ih} />
-            <text className="axis" x={x(m.at) + 4} y={PAD.t + 10}>{m.text}</text></g>
-        ))}
-        {hover !== null && <line className="crosshair" x1={x(hover)} x2={x(hover)} y1={PAD.t} y2={PAD.t + ih} />}
+        {placed.map((m) => {
+          const ly = PAD.t + m.row * MARK_ROW + 8;
+          return (
+            <g key={m.at}><line className="mark-line" x1={x(m.at)} x2={x(m.at)} y1={ly + 3} y2={top + ih} />
+              <text className="axis" x={m.end ? x(m.at) - 4 : x(m.at) + 4} y={ly} textAnchor={m.end ? "end" : "start"}>
+                {m.text}</text></g>
+          );
+        })}
+        {hover !== null && <line className="crosshair" x1={x(hover)} x2={x(hover)} y1={top} y2={top + ih} />}
         {series.map((s) => {
           const runs: [number, number][][] = [];
           s.values.forEach((v, i) => {
@@ -123,7 +149,7 @@ function LineChart({ labels, series, tip, marks = [], height = 230, label }: {
           );
         })}
         {labels.map((_, i) => (
-          <rect key={i} className="hit" x={x(i) - band / 2} y={PAD.t} width={band} height={ih}
+          <rect key={i} className="hit" x={x(i) - band / 2} y={top} width={band} height={ih}
                 onMouseEnter={() => setHover(i)} />
         ))}
       </svg>
