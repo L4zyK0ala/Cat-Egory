@@ -155,7 +155,8 @@ def daily_usage(client: redis.Redis, key_id: int | None, *, count: bool = False)
 
 
 def consume_quota(client: redis.Redis, principal: Principal, extra: int) -> None:
-    """A request that does the work of many (bulk lookup) uses that many from a developer key's daily quota."""
+    """A request that does the work of many (bulk lookup) uses that many from a developer key's daily quota.
+    Fails closed (503) if Redis is unavailable so bulk quotas cannot be bypassed during an outage."""
     if principal.daily_quota is None or extra <= 0:
         return
     try:
@@ -165,8 +166,9 @@ def consume_quota(client: redis.Redis, principal: Principal, extra: int) -> None
         pipe.incrby(name, extra)
         pipe.expire(name, 2 * 86400)
         used = int(pipe.execute()[0])
-    except redis.RedisError:
-        return
+    except redis.RedisError as exc:
+        log.warning("quota service unavailable", extra={"error": type(exc).__name__})
+        raise ApiError(503, "unavailable", "quota service unavailable") from exc
     if used > principal.daily_quota:
         raise ApiError(429, "daily_quota_exceeded", "this key used its daily quota; it resets at 00:00 UTC",
                        headers={"Retry-After": str(86400 - now % 86400)})
@@ -206,8 +208,8 @@ def rate_limit(bucket: str) -> Callable[..., None]:
         try:
             allowed, remaining, reset = RateLimiter(client).hit(bucket, identity, limit)
         except redis.RedisError as exc:
-            log.warning("rate limiter unavailable", extra={"error": type(exc).__name__})
-            if settings.rate_limit_fail_open:
+            log.warning("rate limiter unavailable", extra={"error": type(exc).__name__, "bucket": bucket})
+            if bucket == "read" and settings.rate_limit_fail_open:
                 return
             raise ApiError(503, "unavailable", "rate limiter unavailable") from exc
         headers = {"RateLimit-Limit": str(limit), "RateLimit-Remaining": str(remaining), "RateLimit-Reset": str(reset)}
@@ -216,8 +218,9 @@ def rate_limit(bucket: str) -> Callable[..., None]:
         if principal.daily_quota is not None:
             try:
                 used, until_midnight = daily_usage(client, principal.api_key_id, count=True)
-            except redis.RedisError:
-                used, until_midnight = 0, 0  # same fail-open choice as the per-minute limit
+            except redis.RedisError as exc:
+                log.warning("quota service unavailable", extra={"error": type(exc).__name__})
+                raise ApiError(503, "unavailable", "quota service unavailable") from exc
             headers |= {"X-Quota-Limit": str(principal.daily_quota),
                         "X-Quota-Remaining": str(max(0, principal.daily_quota - used))}
             if used > principal.daily_quota:

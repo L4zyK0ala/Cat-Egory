@@ -12,7 +12,8 @@
 #   --reload CMD       run CMD after installing; if it fails, the previous list is put back and CMD runs again
 #   --min-percent N    refuse a list that shrank below N % of the installed one (default 50; --force overrides)
 #   --init             when nothing is installed and the download fails, install an empty list, so the DNS
-#                      server can start (it then blocks nothing until the next successful run)
+#                      server can start (logs DEGRADED/UNPROTECTED until the next successful run)
+#   --require-initial-feed  fail-closed initial setup: refuse to install an empty list when --init fails
 #   --force            install even if the list shrank a lot
 #
 # What is checked before a list replaces the installed one: HTTP 200 (304 = unchanged, nothing to do), the
@@ -23,11 +24,11 @@
 # Needs: sh, curl, sha256sum (or shasum / openssl), grep, sed. Runs from cron or a systemd timer, e.g. hourly.
 set -u
 
-VERSION=1.0
+VERSION=1.1
 BASE=https://api.cat-egory.org
-FEED=""; OUT=""; CHECK=""; RELOAD=""; MIN_PERCENT=50; FORCE=0; INIT=0
+FEED=""; OUT=""; CHECK=""; RELOAD=""; MIN_PERCENT=50; FORCE=0; INIT=0; REQUIRE_INITIAL=0
 
-usage() { sed -n '2,15p' "$0" | sed 's/^# \{0,1\}//' >&2; exit "${1:-2}"; }
+usage() { sed -n '2,17p' "$0" | sed 's/^# \{0,1\}//' >&2; exit "${1:-2}"; }
 log() { printf '%s cat-egory-dns-update[%s]: %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "${FEED:-?}" "$*"; }
 
 while [ $# -gt 0 ]; do
@@ -39,6 +40,7 @@ while [ $# -gt 0 ]; do
     --reload) RELOAD="${2:-}"; shift 2 ;;
     --min-percent) MIN_PERCENT="${2:-}"; shift 2 ;;
     --init) INIT=1; shift ;;
+    --require-initial-feed) REQUIRE_INITIAL=1; shift ;;
     --force) FORCE=1; shift ;;
     -h|--help) usage 0 ;;
     *) usage 2 ;;
@@ -68,8 +70,12 @@ empty_list() {
 
 fail() {
   if [ ! -e "$OUT" ] && [ "$INIT" = 1 ]; then
-    empty_list > "$OUT" && chmod 644 "$OUT"
-    log "FAILED: $*; nothing was installed, so an empty list is in place (blocks nothing) until the next run"
+    if [ "$REQUIRE_INITIAL" = 1 ]; then
+      log "FAILED: $*; --require-initial-feed is set, refusing to install an empty list"
+    else
+      empty_list > "$OUT" && chmod 644 "$OUT"
+      log "WARNING [DEGRADED/UNPROTECTED]: $*; nothing was installed, so an empty list is in place (blocks nothing) until the next run"
+    fi
   else
     log "FAILED: $*; the installed list is kept"
   fi

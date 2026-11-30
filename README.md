@@ -20,6 +20,7 @@
 
 <p align="center">
   <a href="https://cat-egory.org"><b>Website</b></a> ·
+  <a href="https://cat-egory.org/radar"><b>Threat Radar</b></a> ·
   <a href="https://api.cat-egory.org/api/docs"><b>API docs</b></a> ·
   <a href="https://cat-egory.org/feeds"><b>Block lists</b></a> ·
   <a href="https://cat-egory.org/accuracy"><b>Accuracy</b></a> ·
@@ -43,8 +44,8 @@ download, check and correct its data, and every label says where it came from.
 | 📂 **Open data**<br>Categories you can download and build on, under CC BY 4.0. | 🧑‍⚖️ **Checked by people**<br>The AI reads first; unsure answers, look-alikes and threats go to a person. | 🏷️ **Every label has a source**<br>AI, reviewer, community, rule or a licensed source: always recorded. |
 
 > **Status: alpha.** The public instance runs at [cat-egory.org](https://cat-egory.org) on one machine, with real
-> crawling and real AI classification. On 22 November 2026 it knew about 63,000 domains, 8,900 of them categorised
-> and 2,500 checked by a person. Expect breaking changes.
+> crawling and real AI classification. On 29 November 2026 it knew about 68,000 domains, 15,300+ of them categorised
+> and 4,400+ checked by a person. Expect breaking changes.
 
 ## Contents
 
@@ -96,26 +97,30 @@ flowchart TD
   page keeps its answer instead of asking the model again.
 - Discovery: popular sites first ([Majestic Million](https://majestic.com/reports/majestic-million), CC BY 3.0),
   names visitors looked up before them, all under a daily AI-token cap.
-- 🧪 **Yaş Mama**, a local classifier that learns from published labels, runs in shadow mode next to the AI and
-  publishes nothing yet.
+- 🧪 **Yaş Mama v2**, a calibrated local classifier (TF-IDF + LogisticRegression + Temperature Scaling) that learns
+  from published labels, runs in shadow mode next to the AI and publishes nothing yet.
 
 **Threats**
 
-- Look-alike domains of Turkish brands caught early from certificate-transparency logs, always reviewed by a
-  person.
+- Look-alike domains of Turkish and global brands plus numbered illegal-gambling / piracy mirrors caught early from
+  certificate-transparency logs (`ct-watch` and `ct-mirror-watch`), always reviewed by a person.
 - Phishing candidates from open lists, Turkish and worldwide brands alike: the exact reported page is scanned, and
   only what the page itself proves is flagged.
-- A page-proof detector (rule v3): a page that asks for passwords, card details or a phone number for an
-  "investment", under a brand it does not belong to, on a suspicious name.
+- A page-proof detector (**Lazer Pointer**, rule `v5`): proves credential theft, card forms, Turkish banking/cargo/HGS
+  lures, crypto seed-phrase traps, ClickFix commands and fake investment pages directly on the rendered page.
+- Public [Threat Radar](https://cat-egory.org/radar) dashboard with daily trends, most impersonated brands, abused
+  extensions and `.tr` statistics, plus **RSS 2.0** (`threats.rss`) and **MISP** (`misp/manifest.json`) threat feeds
+  under CC0 1.0.
 - Confirmed threat pages open with a plain warning for the visitor: what not to enter, what to do if they already
   did, and where to report it. Listed addresses are never clickable links.
 - Confirmed threats can be reported to USOM (Türkiye's national CERT) from the threats page, in batches.
 
 **Data and integrations**
 
-- Public REST API: domain, URL, history, categories, stats, bulk lookup and a change feed.
-- Block lists in TXT, hosts, AdGuard / uBlock, DNS RPZ, CSV and JSON, with ready-made router profiles (security,
-  family) and diffs between versions.
+- Public REST API: domain, URL, history, categories, stats, Threat Radar, bulk lookup and a change feed.
+- Block lists in TXT, hosts, AdGuard / uBlock, DNS RPZ, CSV and JSON, with ready-made profiles (`security`, `family`,
+  `business`), diffs between versions, a multi-architecture `cat-egory-dns` container image on GHCR (`amd64` / `arm64`),
+  and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid.
 - Read-only developer API keys without an account (daily quota).
 - Community reports, category suggestions, votes and moderation; corrections from trusted contributors apply at
   once.

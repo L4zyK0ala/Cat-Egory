@@ -253,15 +253,23 @@ export default async function RadarPage({
             {data.threats_by_type.length === 0 ? (
               <p className="muted">{t("No confirmed threats in this window.", "Bu dönemde onaylanmış tehdit yok.")}</p>
             ) : (
-              data.threats_by_type.map((x) => (
-                <div className="bar" key={x.key}>
-                  <span>{typeLabel(x.key)}</span>
-                  <div className="track">
-                    <div className="fill" style={{ width: `${(x.count / maxType) * 100}%` }} />
+              <>
+                {data.threats_by_type.map((x) => (
+                  <div className="bar" key={x.key}>
+                    <span>{typeLabel(x.key)}</span>
+                    <div className="track">
+                      <div className="fill" style={{ width: `${(x.count / maxType) * 100}%` }} />
+                    </div>
+                    <span className="num">{n(x.count)}</span>
                   </div>
-                  <span className="num">{n(x.count)}</span>
-                </div>
-              ))
+                ))}
+                <p className="muted chart-note">
+                  {t(
+                    "One domain may carry more than one threat type (e.g. phishing and brand impersonation), so type totals can exceed the distinct domain count.",
+                    "Tek bir alan adı birden fazla tehdit türü taşıyabilir (ör. oltalama ve marka taklidi); bu nedenle tür toplamları benzersiz alan adı sayısını aşabilir.",
+                  )}
+                </p>
+              </>
             )}
           </div>
         </section>

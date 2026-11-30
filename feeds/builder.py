@@ -52,12 +52,10 @@ MEDIA_TYPES = {"txt": "text/plain; charset=utf-8", "hosts": "text/plain; charset
                "rpz": "text/dns; charset=utf-8", "adblock": "text/plain; charset=utf-8",
                "csv": "text/csv; charset=utf-8", "json": "application/json"}
 # Ready-made lists for routers and DNS filters (the /integrations page). Every profile also blocks all threats.
+# Family focuses on child and household safety; Business adds piracy for workplace compliance policies.
 FAMILY_CATEGORIES = ("adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
-                     "hate-and-discrimination", "proxy-services", "piracy")
-# Workplace networks: the same categories as the family filter today, kept as its own list so a company's needs can
-# part from a family's later without changing what either profile's subscribers get.
-BUSINESS_CATEGORIES = ("adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
-                       "hate-and-discrimination", "proxy-services", "piracy")
+                     "hate-and-discrimination", "proxy-services")
+BUSINESS_CATEGORIES = (*FAMILY_CATEGORIES, "piracy")
 PROFILES = {"profile-security": ("security threats", ()), "profile-family": ("family filter", FAMILY_CATEGORIES),
             "profile-business": ("business filter", BUSINESS_CATEGORIES)}
 RPZ_ORIGIN = "rpz.cat-egory."

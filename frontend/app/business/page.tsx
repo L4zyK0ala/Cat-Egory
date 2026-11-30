@@ -11,7 +11,9 @@ export const dynamic = "force-dynamic";
 const BUSINESS = ["adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
                   "hate-and-discrimination", "proxy-services", "piracy"];
 const REPO = "https://github.com/L4zyK0ala/Cat-Egory";
-const UPDATER = "https://raw.githubusercontent.com/L4zyK0ala/Cat-Egory/main/dns/updater/cat-egory-dns-update";
+const RELEASE_TAG = "v0.4.1";
+const IMAGE_TAG = "0.4.1";
+const UPDATER = `https://raw.githubusercontent.com/L4zyK0ala/Cat-Egory/${RELEASE_TAG}/dns/updater/cat-egory-dns-update`;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -70,10 +72,12 @@ rpzFile("${pdnsList}", {policyName="cat-egory"})`;
   const pdnsCron = `17 * * * * root /usr/local/bin/cat-egory-dns-update --feed profile-business.rpz --out ${pdnsList} --reload "rec_control reload-lua-config && rec_control wipe-cache '.\\$'"`;
 
   const image = `docker run -d --name cat-egory-dns --restart unless-stopped \\
-  -p 10.0.0.53:53:53/udp -p 10.0.0.53:53:53/tcp -e CATEGORY_PROFILE=profile-business \\
-  -v cat-egory-dns:/var/lib/cat-egory-dns ghcr.io/l4zyk0ala/cat-egory-dns:latest`;
+  -p 10.0.0.53:53:53/udp -p 10.0.0.53:53:53/tcp \\
+  -e CATEGORY_PROFILE=profile-business -e REQUIRE_INITIAL_FEED=yes \\
+  -v cat-egory-dns:/var/lib/cat-egory-dns ghcr.io/l4zyk0ala/cat-egory-dns:${IMAGE_TAG}`;
+  const verifyImage = `gh attestation verify oci://ghcr.io/l4zyk0ala/cat-egory-dns:${IMAGE_TAG} --owner L4zyK0ala`;
   const buildLocal = `git clone ${REPO}.git && cd Cat-Egory && docker build -f dns/image/Dockerfile -t cat-egory-dns dns`;
-  const windows = `# on each domain controller; 10.0.0.53 and 10.0.0.54 are two Cat-egory DNS hosts
+  const windows = `# on each domain controller; 10.0.0.53 and 10.0.0.54 are two Cat-Egory DNS hosts
 Set-DnsServerForwarder -IPAddress 10.0.0.53, 10.0.0.54 -UseRootHint $false`;
   const fortigate = `config system external-resource
   edit "cat-egory-business"
@@ -139,18 +143,18 @@ http_access deny cat_block`;
 
       <h2>{t("The Updater", "Güncelleyici")}</h2>
       <div className="panel stack">
-        <p>{t("A POSIX shell script of about 160 lines; it needs curl and sha256sum, which every Linux server has. Read it before you run it:",
-              "Yaklaşık 160 satırlık bir POSIX kabuk betiği; her Linux sunucusunda bulunan curl ve sha256sum yeterli. Çalıştırmadan önce okuyun:")}{" "}
-          <a href={`${REPO}/blob/main/dns/updater/cat-egory-dns-update`} rel="noopener">dns/updater</a></p>
+        <p>{t("A POSIX shell script of about 170 lines; it needs curl and sha256sum, which every Linux server has. The URL below is pinned to a release tag—read it before you run it:",
+              "Yaklaşık 170 satırlık bir POSIX kabuk betiği; her Linux sunucusunda bulunan curl ve sha256sum yeterli. Aşağıdaki adres belirli bir sürüm etiketine sabitlenmiştir—çalıştırmadan önce okuyun:")}{" "}
+          <a href={`${REPO}/blob/${RELEASE_TAG}/dns/updater/cat-egory-dns-update`} rel="noopener">dns/updater ({RELEASE_TAG})</a></p>
         <pre className="mono">{install}</pre>
-        <p className="muted">{t("Run it once with --init before you start the DNS server: if the download fails, it installs an empty list so the server can start, and the next hourly run fills it. It exits 0 when the list is up to date and 1 when it kept the old one, so any monitoring can watch it.",
-                                "DNS sunucusunu başlatmadan önce bir kez --init ile çalıştırın: indirme başarısız olursa sunucunun açılabilmesi için boş bir liste kurar, saatlik çalışma onu doldurur. Liste güncelse 0, eskisini koruduysa 1 ile çıkar; böylece izleme sisteminiz onu takip edebilir.")}</p>
+        <p className="muted">{t("Run it once with --init before you start the DNS server: if the download fails, it installs an empty list with a DEGRADED/UNPROTECTED warning so the server can start, and the next hourly run fills it. Add --require-initial-feed to fail closed instead. It exits 0 when the list is up to date and 1 when it kept the old one, so any monitoring can watch it.",
+                                "DNS sunucusunu başlatmadan önce bir kez --init ile çalıştırın: indirme başarısız olursa sunucunun açılabilmesi için DEGRADED/UNPROTECTED uyarısıyla boş bir liste kurar, saatlik çalışma onu doldurur. Bunun yerine ilk indirme başarısız olduğunda durması için --require-initial-feed ekleyin. Liste güncelse 0, eskisini koruduysa 1 ile çıkar; böylece izleme sisteminiz onu takip edebilir.")}</p>
       </div>
 
       <h2>{t("Local Allow List", "Yerel İzin Listesi")}</h2>
       <div className="panel stack">
-        <p>{t("Domains you never want blocked, whatever the list says. One zone file, read before the Cat-egory list; the examples below call it allow.rpz:",
-              "Liste ne derse desin hiç engellenmesini istemediğiniz alan adları. Cat-egory listesinden önce okunan tek bir bölge dosyası; aşağıdaki örneklerde adı allow.rpz:")}</p>
+        <p>{t("Domains you never want blocked, whatever the list says. One zone file, read before the Cat-Egory list; the examples below call it allow.rpz:",
+              "Liste ne derse desin hiç engellenmesini istemediğiniz alan adları. Cat-Egory listesinden önce okunan tek bir bölge dosyası; aşağıdaki örneklerde adı allow.rpz:")}</p>
         <pre className="mono">{allowZone}</pre>
       </div>
 
@@ -186,9 +190,10 @@ http_access deny cat_block`;
 
       <h2 id="windows">{t("Windows Server DNS (Active Directory)", "Windows Server DNS (Active Directory)")}</h2>
       <div className="panel stack">
-        <p>{t("Windows DNS cannot load a policy zone. Keep it for your Active Directory zones and let it forward everything else to Cat-egory DNS: a ready-made multi-architecture image (amd64 and arm64, incl. Raspberry Pi) running Unbound with DNSSEC validation and the updater.",
-              "Windows DNS politika bölgesi yükleyemez. Active Directory bölgeleriniz için onu kullanmaya devam edin, geri kalan her şeyi Cat-egory DNS'e yönlendirsin: DNSSEC doğrulamalı Unbound ve güncelleyici içeren hazır çoklu mimari imaj (amd64 ve arm64, Raspberry Pi dahil).")}</p>
+        <p>{t("Windows DNS cannot load a policy zone. Keep it for your Active Directory zones and let it forward everything else to Cat-Egory DNS: a ready-made multi-architecture image (amd64 and arm64, incl. Raspberry Pi) running Unbound with DNSSEC validation and the updater.",
+              "Windows DNS politika bölgesi yükleyemez. Active Directory bölgeleriniz için onu kullanmaya devam edin, geri kalan her şeyi Cat-Egory DNS'e yönlendirsin: DNSSEC doğrulamalı Unbound ve güncelleyici içeren hazır çoklu mimari imaj (amd64 ve arm64, Raspberry Pi dahil).")}</p>
         <pre className="mono">{image}</pre>
+        <p className="muted">{t("Verify release image provenance before running:", "Çalıştırmadan önce sürüm imajının kaynağını doğrulayın:")} <span className="mono">{verifyImage}</span></p>
         <p className="muted">{t("Prefer to build the image yourself?", "İmajı kendiniz derlemek isterseniz:")} <span className="mono">{buildLocal}</span></p>
         <p>{t("Then, in PowerShell on each domain controller:", "Ardından her etki alanı denetleyicisinde PowerShell'de:")}</p>
         <pre className="mono">{windows}</pre>
@@ -198,6 +203,7 @@ http_access deny cat_block`;
           <tr><td className="mono">FORWARD_TO</td><td>{t("upstream resolvers; empty = it resolves from the root servers itself", "üst çözümleyiciler; boşsa kök sunuculardan kendisi çözer")}</td></tr>
           <tr><td className="mono">UPDATE_INTERVAL</td><td>{t("seconds between checks (default 3600)", "denetimler arası saniye (varsayılan 3600)")}</td></tr>
           <tr><td className="mono">LOG_BLOCKED</td><td>{t("yes = log every blocked query with the asking address (default no)", "yes = engellenen her sorguyu soran adresle kaydeder (varsayılan no)")}</td></tr>
+          <tr><td className="mono">REQUIRE_INITIAL_FEED</td><td>{t("yes = abort startup if the first download fails instead of starting with an empty list (default no)", "yes = ilk indirme başarısız olursa boş listeyle başlamak yerine açılışı durdurur (varsayılan no)")}</td></tr>
           <tr><td className="mono">/etc/cat-egory/allow.txt</td><td>{t("optional file, one domain per line: never blocked", "isteğe bağlı dosya, her satırda bir alan adı: hiç engellenmez")}</td></tr>
         </tbody></table>
         <p className="muted">{t("10.0.0.53 stands for the host's own address: on Ubuntu, systemd-resolved already holds port 53 on 127.0.0.53. Run two copies on two hosts and list both as forwarders. The image is tested in our lab against broken and unreachable lists; our Windows Server test is next.",
@@ -206,8 +212,8 @@ http_access deny cat_block`;
 
       <h2 id="fortigate">FortiGate (External Connector)</h2>
       <div className="panel stack">
-        <p>{t("Add Cat-egory as a Domain Name Threat Feed (Security Fabric → External Connectors → Threat Feeds → Domain Name), or via CLI:",
-              "Cat-egory'yi Alan Adı Tehdit Akışı olarak ekleyin (Security Fabric → External Connectors → Threat Feeds → Domain Name) ya da CLI ile:")}</p>
+        <p>{t("Add Cat-Egory as a Domain Name Threat Feed (Security Fabric → External Connectors → Threat Feeds → Domain Name), or via CLI:",
+              "Cat-Egory'yi Alan Adı Tehdit Akışı olarak ekleyin (Security Fabric → External Connectors → Threat Feeds → Domain Name) ya da CLI ile:")}</p>
         <pre className="mono">{fortigate}</pre>
         <p className="muted">{t("FortiGate ignores lines starting with #, matches subdomains, and refreshes every 60 minutes. Use profile-security.txt if you only want confirmed threats.",
                                 "FortiGate # ile başlayan yorum satırlarını yok sayar, alt alan adlarını kapsar ve 60 dakikada bir yeniler. Yalnızca onaylı tehditler için profile-security.txt kullanın.")}</p>
@@ -265,8 +271,8 @@ http_access deny cat_block`;
         <p>{t("Your DNS server asks us for one list, not for the names your people visit. The download is counted like any other list download (see ",
               "DNS sunucunuz bizden yalnızca listeyi ister, çalışanlarınızın ziyaret ettiği adları değil. İndirme diğer tüm liste indirmeleri gibi sayılır (bkz. ")}
           <Link href="/privacy">{t("Privacy", "Gizlilik")}</Link>
-          {t("). Cat-egory DNS keeps no query log unless you set LOG_BLOCKED=yes; if you do, that log is yours and stays on your network.",
-             "). Cat-egory DNS, LOG_BLOCKED=yes demediğiniz sürece sorgu kaydı tutmaz; derseniz o kayıt sizindir ve ağınızda kalır.")}</p>
+          {t("). Cat-Egory DNS keeps no query log unless you set LOG_BLOCKED=yes; if you do, that log is yours and stays on your network.",
+             "). Cat-Egory DNS, LOG_BLOCKED=yes demediğiniz sürece sorgu kaydı tutmaz; derseniz o kayıt sizindir ve ağınızda kalır.")}</p>
       </div>
 
       <h2>{t("Blocked by Mistake?", "Yanlışlıkla mı Engellendi?")}</h2>
@@ -275,11 +281,11 @@ http_access deny cat_block`;
               "Hemen izin listenize ekleyin ve alan adının sayfasından bildirin; her bildirime bir kişi bakar ve düzeltilirse sonraki listede yer almaz.")}</p>
       </div>
 
-      <p className="muted">{t("Running Cat-egory in a company network, or planning to? We would like to hear how it goes: ",
-                              "Cat-egory'yi bir şirket ağında kullanıyor ya da kullanmayı mı düşünüyorsunuz? Nasıl gittiğini duymak isteriz: ")}
+      <p className="muted">{t("Running Cat-Egory in a company network, or planning to? We would like to hear how it goes: ",
+                              "Cat-Egory'yi bir şirket ağında kullanıyor ya da kullanmayı mı düşünüyorsunuz? Nasıl gittiğini duymak isteriz: ")}
         <Link href="/contact">{t("contact", "iletişim")}</Link>
-        {t(". The business profile contains content categories and is CC BY 4.0: credit \"Cat-egory contributors\".",
-           ". İş yeri profili içerik kategorileri içerdiği için CC BY 4.0 lisanslıdır: \"Cat-egory contributors\" diye kaynak gösterin.")}</p>
+        {t(". The business profile contains content categories and is CC BY 4.0: credit \"Cat-Egory contributors\".",
+           ". İş yeri profili içerik kategorileri içerdiği için CC BY 4.0 lisanslıdır: \"Cat-Egory contributors\" diye kaynak gösterin.")}</p>
     </div>
   );
 }

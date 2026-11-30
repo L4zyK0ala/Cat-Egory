@@ -8,6 +8,7 @@
 #   ALLOW_FROM         who may ask, space-separated CIDRs (default the private ranges)
 #   FORWARD_TO         optional upstream resolvers, space-separated IPs; empty = resolve from the root servers
 #   LOG_BLOCKED        yes = log every blocked query with the asking address (default no: nothing is logged)
+#   REQUIRE_INITIAL_FEED yes = abort startup if the first feed download fails (default no: start with an empty list)
 #   /etc/cat-egory/allow.txt   optional, one domain per line: never blocked (subdomains included); read at start
 set -eu
 
@@ -17,6 +18,7 @@ INTERVAL="${UPDATE_INTERVAL:-3600}"
 ALLOW_FROM="${ALLOW_FROM:-10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 127.0.0.0/8}"
 FORWARD_TO="${FORWARD_TO:-}"
 LOG_BLOCKED="${LOG_BLOCKED:-no}"
+REQUIRE_INITIAL_FEED="${REQUIRE_INITIAL_FEED:-no}"
 LISTS=/var/lib/cat-egory-dns
 LIST="$LISTS/$PROFILE.rpz"
 CONF=/run/unbound/unbound.conf
@@ -25,6 +27,7 @@ ALLOW_ZONE="$LISTS/allow.rpz"
 case "$PROFILE" in *[!a-z0-9-]*|'') echo "CATEGORY_PROFILE: letters, digits and - only" >&2; exit 2 ;; esac
 case "$INTERVAL" in *[!0-9]*|'') echo "UPDATE_INTERVAL: seconds" >&2; exit 2 ;; esac
 case "$LOG_BLOCKED" in yes|no) ;; *) echo "LOG_BLOCKED: yes or no" >&2; exit 2 ;; esac
+case "$REQUIRE_INITIAL_FEED" in yes|no) ;; *) echo "REQUIRE_INITIAL_FEED: yes or no" >&2; exit 2 ;; esac
 
 # Local allow list -> an RPZ zone checked before the Cat-egory one.
 {
@@ -55,7 +58,16 @@ case "$LOG_BLOCKED" in yes|no) ;; *) echo "LOG_BLOCKED: yes or no" >&2; exit 2 ;
 update() {
   cat-egory-dns-update --base "$API" --feed "$PROFILE.rpz" --out "$LIST" "$@"
 }
-update --init || true          # no list yet and no answer: start with an empty one, the loop retries
+if [ "$REQUIRE_INITIAL_FEED" = "yes" ]; then
+  if ! update --init --require-initial-feed; then
+    if [ ! -s "$LIST.etag" ]; then
+      echo "cat-egory-dns: initial feed required (REQUIRE_INITIAL_FEED=yes) and no cached list exists; exiting" >&2
+      exit 1
+    fi
+  fi
+else
+  update --init || true          # no list yet and no answer: start with an empty one (DEGRADED), the loop retries
+fi
 unbound-checkconf "$CONF" > /dev/null
 
 (
