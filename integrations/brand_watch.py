@@ -131,9 +131,11 @@ class Watchlist:
             host = idna.decode(host)
         except idna.IDNAError:
             pass
-        sk = skeleton(host)
-        tokens = [t for t in _SPLIT.split(sk) if t]
-        for tok in tokens:
+        raw_tokens = [t for t in _SPLIT.split(host) if t]
+        tokens = [skeleton(t) for t in raw_tokens]
+        for raw_tok, tok in zip(raw_tokens, tokens, strict=True):
+            if not any(ch.isalpha() for ch in raw_tok):
+                continue  # pure numbers (e.g. "738" -> "teb") are not brand tokens
             if hit := self._tokens.get(tok):
                 return Match(nd.ascii, nd.registrable, hit[0], hit[1])
         joined = "".join(tokens)

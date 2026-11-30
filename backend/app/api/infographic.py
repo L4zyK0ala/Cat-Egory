@@ -217,8 +217,10 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
             ThreatIntelligence.is_active | ThreatIntelligence.raw.has_key("expired_at"),
         )).all()
     by_type: dict[str, set[int]] = {}
+    types_by_domain: dict[int, set[str]] = {}
     for r in rows:
         by_type.setdefault(str(r.threat_type), set()).add(r.domain_id)
+        types_by_domain.setdefault(r.domain_id, set()).add(str(r.threat_type))
     hit = {r.domain_id for r in rows}
     hosts = session.execute(select(Domain.id, Domain.normalized_domain, Domain.public_suffix)
                             .where(Domain.id.in_(hit))).all() if hit else []
@@ -229,7 +231,7 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
     brands: dict[str, int] = {}
     suffixes: dict[str, int] = {}
     for i, name, suffix in hosts:
-        if brand := brand_of(name, claimed.get(i)):
+        if brand := brand_of(name, claimed.get(i), types=types_by_domain.get(i, ())):
             brands[brand] = brands.get(brand, 0) + 1
         suffixes["." + suffix] = suffixes.get("." + suffix, 0) + 1
     threats = Threats(

@@ -202,8 +202,9 @@ def radar(
         by_type.setdefault(str(r.threat_type), set()).add(r.domain_id)
         entry = by_domain.setdefault(
             r.domain_id,
-            {"domain": r.normalized_domain, "suffix": r.public_suffix, "first_seen": r.first_seen},
+            {"domain": r.normalized_domain, "suffix": r.public_suffix, "first_seen": r.first_seen, "types": set()},
         )
+        entry["types"].add(str(r.threat_type))
         if r.first_seen < entry["first_seen"]:
             entry["first_seen"] = r.first_seen
 
@@ -213,7 +214,7 @@ def radar(
         ((start + offset).date() + timedelta(days=i)).isoformat(): 0 for i in range(days)
     }
     for did, info in by_domain.items():
-        if brand := brand_of(info["domain"], claimed.get(did)):
+        if brand := brand_of(info["domain"], claimed.get(did), types=info["types"]):
             brands[brand] = brands.get(brand, 0) + 1
         suffix_key = "." + info["suffix"]
         suffixes[suffix_key] = suffixes.get(suffix_key, 0) + 1
@@ -302,7 +303,7 @@ def radar(
             domain=g["domain"],
             defanged=defang(g["domain"]),
             types=sorted(g["types"]),
-            brand=brand_of(g["domain"], recent_claimed.get(did)),
+            brand=brand_of(g["domain"], recent_claimed.get(did), types=g["types"]),
             first_seen=g["first_seen"],
             confirmed_by=_confirmed_by(g["slugs"]),
         )
@@ -377,7 +378,7 @@ def threats_rss(
     brand_needle = (brand or "").strip().casefold()
     items = []
     for did, g in sorted(grouped.items(), key=lambda kv: kv[1]["first_seen"], reverse=True):
-        matched_brand = brand_of(g["domain"], claimed.get(did))
+        matched_brand = brand_of(g["domain"], claimed.get(did), types=g["types"])
         if brand_needle and (not matched_brand or brand_needle not in matched_brand.casefold()):
             continue
         items.append((g["domain"], sorted(g["types"]), matched_brand, g["first_seen"], _confirmed_by(g["slugs"])))
@@ -516,6 +517,9 @@ def misp_event(event_uuid: str, request: Request, session: Session = Depends(get
     day_str = matched_day.isoformat()
     meta = _misp_event_meta(day_str, rows)
     claimed = _claimed_brands(session, {r.domain_id for r in rows})
+    types_by_domain: dict[int, set[str]] = {}
+    for r in rows:
+        types_by_domain.setdefault(r.domain_id, set()).add(str(r.threat_type))
     seen_attrs: set[tuple[str, str]] = set()
     attributes = []
     for r in rows:
@@ -523,7 +527,7 @@ def misp_event(event_uuid: str, request: Request, session: Session = Depends(get
         if key in seen_attrs:
             continue
         seen_attrs.add(key)
-        brand = brand_of(r.normalized_domain, claimed.get(r.domain_id))
+        brand = brand_of(r.normalized_domain, claimed.get(r.domain_id), types=types_by_domain[r.domain_id])
         by = "person" if r.slug == REVIEW_SOURCE else "page-analysis"
         comment = f"{r.threat_type} ({by})" + (f" — brand: {brand}" if brand else "")
         attributes.append(

@@ -184,3 +184,26 @@ def test_dns_updater_init_without_require_warns_degraded(tmp_path: Path) -> None
     assert res.returncode != 0
     assert out.exists()
     assert "DEGRADED/UNPROTECTED" in res.stdout
+
+
+def test_brand_of_requires_phishing_or_lookalike_type() -> None:
+    from threats.usom import brand_of
+
+    # Non-impersonation threat types must NOT be attributed to a target brand
+    assert brand_of("gib-team-8998.chatgpt-team.site", types={"suspicious"}) is None
+    assert brand_of("vinhomesgreenparadise.net", types={"malware", "suspicious"}) is None
+    assert brand_of("apf.sgk.temporary.site", types={"malicious-downloads", "malware"}) is None
+    assert brand_of("git.amerisbanking.com", types={"suspicious"}) is None
+
+    # Impersonation / phishing threat types ARE attributed
+    assert brand_of("gib-odeme-dogrulama.com", types={"lookalike-domain", "phishing"}) == "Gelir İdaresi"
+    assert brand_of("random-phish.com", claimed="Ziraat Bankası", types={"phishing"}) == "Ziraat Bankası"
+
+
+def test_pure_numeric_token_does_not_match_brand_token() -> None:
+    from integrations.brand_watch import default_watchlist
+
+    wl = default_watchlist()
+    assert wl.match("manga-738.pages.dev") is None
+    m = wl.match("t3b-giris.com")
+    assert m is not None and m.brand.name == "TEB"

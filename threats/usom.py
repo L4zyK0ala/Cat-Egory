@@ -13,6 +13,7 @@ national list is published (its terms forbid it); this module only reads its yes
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
 from typing import Any
@@ -43,6 +44,10 @@ log = logging.getLogger("category.threats.usom")
 
 REPORTABLE = {ThreatType.PHISHING, ThreatType.SCAM, ThreatType.FRAUD, ThreatType.MALWARE,
               ThreatType.MALICIOUS_DOWNLOADS, ThreatType.COMMAND_AND_CONTROL}
+BRAND_IMPERSONATION_TYPES: frozenset[str] = frozenset({
+    str(ThreatType.PHISHING),
+    str(ThreatType.LOOKALIKE_DOMAIN),
+})
 REPORTED, DISMISSED = "reported", "dismissed"
 VIEWS = ("pending", "reported", "listed", "dismissed")
 RESEND_URL = "https://api.resend.com/emails"
@@ -58,10 +63,24 @@ def defang(name: str) -> str:
     return name.replace(".", "[.]")
 
 
-def brand_of(name: str, claimed: str | None = None) -> str | None:
-    """The brand a name imitates (Turkish, then worldwide watchlist), else the one its page claimed."""
+def brand_of(
+    name: str,
+    claimed: str | None = None,
+    *,
+    types: Collection[str | ThreatType] | None = None,
+) -> str | None:
+    """The brand a domain imitates (page proof first, then Turkish/global watchlist).
+
+    When ``types`` is provided, only domains confirmed as ``phishing`` or ``lookalike-domain``
+    are attributed to a target brand so ``suspicious`` / ``malware`` / ``malicious-downloads``
+    entries with accidental substring or token overlap do not pollute brand statistics.
+    """
+    if types is not None and not ({str(t) for t in types} & BRAND_IMPERSONATION_TYPES):
+        return None
+    if claimed:
+        return claimed
     match = default_watchlist().match(name) or global_watchlist().match(name)
-    return match.brand.name if match else claimed
+    return match.brand.name if match else None
 
 
 def mail_ready(settings: Settings) -> bool:
@@ -128,7 +147,7 @@ def queue(session: Session, view: str, *, limit: int = 500) -> dict[str, Any]:
         items.append({
             "domain": name, "defanged": defang(name),
             "types": sorted(str(t) for t in g["types"]) if g else [],
-            "brand": brand_of(name, claimed.get(did)),
+            "brand": brand_of(name, claimed.get(did), types=g["types"] if g else None),
             "confirmed_by": sorted(g["by"]) if g else [],
             "first_seen": g["first_seen"].isoformat() if g else None,
             "checked_at": row.checked_at.isoformat() if row else None,
