@@ -5,6 +5,16 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Site
+- Threat Radar: Kostüm sits beside a little radar screen, watching a fly that loops round it and swatting at it,
+  always a moment too late (`CatHunt`). Decorative, hidden from assistive technology, still without motion.
+
+### Fixes
+- Lazer Pointer `page_proven_v5`: the ClickFix rule no longer flags pages that only talk about ClickFix. An article
+  with "Win + R", "Ctrl + V" and "powershell" in its text was judged `clickfix_malware`; now one of the page's own
+  `<script>` blocks must write to the clipboard and carry the shell command itself (a code sample in `<pre>` or a
+  copy button for other text does not count). The rule id stays `page_proven_v5`, so the gate's count is kept.
+
 ## [0.4.1] – 2026-11-29
 
 ### Fixes

@@ -220,3 +220,34 @@ export function CatCheck() {
   );
 }
 
+
+/** A fly buzzing round a little radar screen; Kostüm sits beside it, eyes on the fly, and swats at it every few
+ *  seconds, always a moment too late (used on the radar page). Without motion the fly simply hovers. */
+export function CatHunt() {
+  return (
+    <div className="cat-scene hunt" aria-hidden="true">
+      <svg className="kitty" viewBox="0 0 260 210">
+        <g className="radar">
+          <circle className="radar-ring" cx="196" cy="74" r="30" />
+          <circle className="radar-ring" cx="196" cy="74" r="56" />
+          <path className="radar-cross" d="M196 18v112M140 74h112" />
+          <g className="radar-sweep"><path d="M196 74L196 18A56 56 0 0 1 244 46Z" /></g>
+        </g>
+        <Stub x1={46} y1={178} x2={20} y2={164} className="flick" />
+        <Body cx={86} cy={152} rx={54} ry={48} belly="M58 112c10-10 46-10 56 0 10 30 6 68-28 90-34-22-38-60-28-90z" />
+        <ellipse className="paw" cx="68" cy="198" rx="13" ry="8" />
+        <ellipse className="paw" cx="104" cy="198" rx="13" ry="8" />
+        <Leg x1={112} y1={130} x2={160} y2={96} up className="swat" />
+        <g className="watcher" transform="translate(84 76)"><g className="watch-inner"><g transform="rotate(6)"><Head look={2} /></g></g></g>
+        <g className="fly-path">
+          <g className="fly"><g transform="scale(1.5)">
+            <g transform="rotate(-25)"><ellipse className="wing" cx="-3" cy="-6" rx="6" ry="3.6" /></g>
+            <g transform="rotate(25)"><ellipse className="wing" cx="3" cy="-6" rx="6" ry="3.6" /></g>
+            <ellipse className="fly-body" cx="0" cy="0" rx="6" ry="4.2" />
+            <circle className="fly-eye" cx="5" cy="-1" r="1.8" />
+          </g></g>
+        </g>
+      </svg>
+    </div>
+  );
+}

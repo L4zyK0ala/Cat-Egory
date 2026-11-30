@@ -344,6 +344,59 @@ details summary { cursor: pointer; font-size: 14px; }
 @keyframes mark-draw { 0% { stroke-dashoffset: 40; } 12%, 85% { stroke-dashoffset: 0; } 95%, 100% { stroke-dashoffset: 40; } }
 @keyframes scribble { from { transform: rotate(-2deg); } to { transform: rotate(3deg); } }
 @keyframes head-tilt { 0%, 40%, 100% { transform: rotate(0); } 50%, 80% { transform: rotate(-12deg); } }
+/* radar page (CatHunt): a fly loops round a little radar screen; Kostüm's eyes and head follow it and a paw swats,
+   always a moment late. One 6 s cycle shared by fly, eyes, head and paw so they stay in step. */
+.cat-scene.hunt svg { width: 170px; }
+@media (max-width: 600px) { .cat-scene.hunt svg { width: 140px; } }
+.kitty .radar-ring { fill: none; stroke: var(--line); stroke-width: 2; stroke-dasharray: 4 5; }
+.kitty .radar-cross { stroke: var(--line); stroke-width: 1.5; }
+.kitty .radar-sweep path { fill: var(--red); opacity: .1; }
+.kitty .fly-body { fill: #3A3633; stroke: var(--ink); stroke-width: 1.5; }
+.kitty .fly-eye { fill: #B5473C; }
+.kitty .wing { fill: #E9F1F6; fill-opacity: .85; stroke: var(--ink); stroke-width: 1.2; }
+.kitty .fly-path { transform: translate(214px, 46px); }
+@media (prefers-color-scheme: dark) { .kitty .fly-body { stroke: #CFC6BA; } }
+@media (prefers-reduced-motion: no-preference) {
+  .hunt .radar-sweep { transform-box: view-box; transform-origin: 196px 74px; animation: sweep 4s linear infinite; }
+  .hunt .fly-path { animation: fly-loop 6s ease-in-out infinite; }
+  .hunt .fly { animation: fly-jitter .18s ease-in-out infinite alternate; }
+  .hunt .wing { transform-box: fill-box; transform-origin: 50% 100%; animation: buzz .05s linear infinite alternate; }
+  .hunt .iris, .hunt .glint { animation: eyes-follow 6s ease-in-out infinite; }
+  .hunt .watch-inner { transform-box: fill-box; transform-origin: 50% 90%; animation: head-follow 6s ease-in-out infinite; }
+  .hunt .swat { animation: swat 6s ease-in-out infinite; }
+}
+@keyframes sweep { to { transform: rotate(360deg); } }
+@keyframes fly-loop {
+  0%, 100% { transform: translate(214px, 46px); }
+  18% { transform: translate(238px, 78px); }
+  34% { transform: translate(206px, 108px); }
+  50% { transform: translate(166px, 92px); }
+  56% { transform: translate(162px, 86px); }
+  62% { transform: translate(188px, 30px); }
+  80% { transform: translate(176px, 58px); }
+}
+@keyframes fly-jitter { from { transform: translate(0, 0); } to { transform: translate(1px, -2px); } }
+@keyframes buzz { from { transform: scaleY(1); } to { transform: scaleY(.35); } }
+@keyframes eyes-follow {
+  0%, 100% { transform: translate(2px, -2px); }
+  18% { transform: translate(3px, 0); }
+  34% { transform: translate(2px, 2.5px); }
+  50%, 56% { transform: translate(1px, 1.5px); }
+  62% { transform: translate(1.5px, -3px); }
+  80% { transform: translate(1.5px, -1px); }
+}
+@keyframes head-follow {
+  0%, 100% { transform: rotate(-4deg); }
+  34% { transform: rotate(6deg); }
+  50%, 56% { transform: rotate(4deg); }
+  62% { transform: rotate(-9deg); }
+  80% { transform: rotate(-3deg); }
+}
+@keyframes swat {
+  0%, 50%, 76%, 100% { transform: rotate(120deg); }
+  61% { transform: rotate(-6deg); }
+  66% { transform: rotate(4deg); }
+}
 
 /* ---------- admin navigation and sign-in */
 .admin-nav { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 18px; padding: 6px; border-radius: 999px;

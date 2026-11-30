@@ -170,14 +170,20 @@ _EXFIL = {
     "telegram_bot": re.compile(r"""https?://api\.telegram\.org/bot\d+:[A-Za-z0-9_-]{16,}""", re.I),
     "discord_webhook": re.compile(r"""https?://(?:ptb\.|canary\.)?discord(?:app)?\.com/api/webhooks/\d+/""", re.I),
 }
-# ClickFix fake-CAPTCHA malware: instructs the visitor to open Run (Win+R) and paste (Ctrl+V) a shell command.
+# ClickFix fake-CAPTCHA malware: instructs the visitor to open Run (Win+R) and paste (Ctrl+V) a shell command that
+# the page's own script has put on the clipboard. The proof is that script: a <script> that writes to the clipboard
+# and itself carries the shell command. Visible words alone are not enough, since an article explaining ClickFix
+# uses the same words ("Win + R", "Ctrl + V", "powershell"), and so may a code sample in <pre>.
 _CLICKFIX_RUN = re.compile(
-    r"""(?:\bwin(?:dows)?\s*\+\s*r\b|windows\s+(?:key|tuş\w*)\s*\+\s*r|\bpress\s+win\b.*\br\b)""",
-    re.I | re.S,
+    r"""(?:\bwin(?:dows)?\s*\+\s*r\b|windows\s+(?:key|tuş\w*)\s*\+\s*r|\bpress\s+win(?:dows)?\b[^.\n]{0,20}\br\b)""",
+    re.I,
 )
 _CLICKFIX_PASTE = re.compile(r"""(?:\bctrl\s*\+\s*v\b|\bcommand\s*\+\s*v\b|\byapıştır\w*\b|\bpaste\b)""", re.I)
-_CLICKFIX_PAYLOAD = re.compile(
-    r"""(?:\bpowershell(?:\.exe)?\b|\bmshta(?:\.exe)?\b|\bcmd(?:\.exe)?\s*/c\b|\bcertutil\b|\bwscript\b|\bcurl\b[^<\n]{0,120}\|\s*(?:ba)?sh\b|navigator\.clipboard\.writeText\s*\(|execCommand\s*\(\s*['"]copy['"])""",
+_SCRIPT = re.compile(r"""<script\b[^>]*>(.*?)</script\s*>""", re.I | re.S)
+_CLIPBOARD_WRITE = re.compile(r"""navigator\.clipboard\.writeText\s*\(|execCommand\s*\(\s*['"]copy['"]""", re.I)
+_CLICKFIX_SHELL = re.compile(
+    r"""(?:\bpowershell(?:\.exe)?\b|\bmshta(?:\.exe)?\b|\bcmd(?:\.exe)?\s*/c\b|\bcertutil\b|\bwscript\b|"""
+    r"""\bcurl\b[^<\n]{0,120}\|\s*(?:ba)?sh\b)""",
     re.I,
 )
 _LOGO_URL = re.compile(
@@ -234,12 +240,13 @@ def exfiltration(html: str | None) -> list[str]:
 
 
 def clickfix(page: Page) -> bool:
-    """Fake CAPTCHA / verification page instructing the visitor to run a pasted shell command (Win+R + Ctrl+V)."""
+    """Fake CAPTCHA / verification page instructing the visitor to run a pasted shell command (Win+R + Ctrl+V),
+    where one of the page's scripts writes that command to the clipboard."""
     visible = " ".join(x for x in (page.title, page.description, (page.text or "")[:3000]) if x)
-    if not (_CLICKFIX_RUN.search(visible) and _CLICKFIX_PASTE.search(visible)):
+    if not (page.html and _CLICKFIX_RUN.search(visible) and _CLICKFIX_PASTE.search(visible)):
         return False
-    source = (page.html or "") + "\n" + visible
-    return bool(_CLICKFIX_PAYLOAD.search(source))
+    return any(_CLIPBOARD_WRITE.search(code) and _CLICKFIX_SHELL.search(code)
+               for code in (m.group(1) for m in _SCRIPT.finditer(page.html)))
 
 
 def phone_form(html: str | None) -> bool:

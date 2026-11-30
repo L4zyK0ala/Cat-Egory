@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { CatHunt } from "@/components/CatScene";
 import CopyText from "@/components/CopyText";
 import { api, publicApiUrl } from "@/lib/api";
 import { categoryName, formatDay, formatWhen, intl, type Locale } from "@/lib/i18n";
@@ -176,6 +177,7 @@ export default async function RadarPage({
             )}
           </p>
         </div>
+        <CatHunt />
         <nav className="admin-nav" aria-label={t("Time window", "Zaman aralığı")}>
           {WINDOWS.map((w) => (
             <Link
