@@ -105,9 +105,12 @@ export default function KeyGate({ api, children }: { api: string; children: (me:
   }
   return (
     <>
-      <div className="row muted" style={{ fontSize: 13 }}>
-        {t(`Signed in as user #${me.user_id} (${me.role})`, `Giriş yapan: kullanıcı #${me.user_id} (${me.role})`)} ·{" "}
-        <button className="secondary" onClick={signOut}>{t("Sign Out", "Çıkış")}</button>
+      <div className="admin-session-bar">
+        <span className="muted">
+          <span className="badge verified">{me.role}</span>{" "}
+          {t(`User #${me.user_id}`, `Kullanıcı #${me.user_id}`)}
+        </span>
+        <button className="secondary btn-sm" onClick={signOut}>{t("Sign Out", "Çıkış")}</button>
       </div>
       {children(me)}
     </>

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import AdminNav from "@/components/AdminNav";
+import { publicApiUrl } from "@/lib/api";
 
 export const dynamic = "force-dynamic";
 export const metadata: Metadata = { robots: { index: false, follow: false } };
@@ -9,5 +10,5 @@ export const metadata: Metadata = { robots: { index: false, follow: false } };
  *  address and talks to the admin API. The public site answers 404 here. */
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   if (process.env.UI_ADMIN !== "true") notFound();
-  return <><AdminNav />{children}</>;
+  return <><AdminNav api={publicApiUrl()} />{children}</>;
 }

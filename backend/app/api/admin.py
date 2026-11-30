@@ -4,17 +4,31 @@ from __future__ import annotations
 
 import hashlib
 import uuid
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from classification.engine import threat_candidate
 from common.config import get_settings
 from common.domains import DomainError, normalize_domain
-from database.models import Domain, JobStatus, ScanJob, ScanReason
+from common.timeutil import local_midnight
+from database.models import (
+    AbuseReport,
+    CommunitySubmission,
+    Domain,
+    JobStatus,
+    ModerationStatus,
+    ReviewStatus,
+    ReviewTask,
+    ScanJob,
+    ScanReason,
+)
 from database.session import get_session
+from threats import usom
 
 from .. import audit
 from ..deps import Principal, get_principal, rate_limit, require
@@ -129,6 +143,53 @@ def whoami(principal: Principal = Depends(get_principal)) -> WhoAmI:
         raise ApiError(401, "authentication_required", "an API key is required", headers={"WWW-Authenticate": "Bearer"})
     return WhoAmI(user_id=principal.user_id, role=str(principal.role), api_key_id=principal.api_key_id,
                   scopes=sorted(principal.scopes))
+
+
+class OverviewOut(BaseModel):
+    reviews_categories: int
+    reviews_threats: int
+    moderation_pending: int
+    usom_pending: int
+    usom_unchecked: int
+    abuse_drafts: int
+    decided_today: int
+    scans: dict[str, int]
+
+
+@router.get("/overview", response_model=OverviewOut, summary="Live pending queue counts and today's activity")
+def overview(principal: Principal = Depends(get_principal), session: Session = Depends(get_session)) -> OverviewOut:
+    if not principal.authenticated:
+        raise ApiError(401, "authentication_required", "an API key is required", headers={"WWW-Authenticate": "Bearer"})
+    if not (principal.scopes & {"scans:read", "reviews:write", "submissions:moderate"}):
+        raise ApiError(403, "insufficient_scope", "admin or moderator scope required")
+    settings = get_settings()
+    today_start = local_midnight(datetime.now(UTC), settings.app_utc_offset_hours)
+    reviews_threats = session.scalar(
+        select(func.count(ReviewTask.id)).where(ReviewTask.status == ReviewStatus.OPEN, threat_candidate())
+    ) or 0
+    reviews_categories = session.scalar(
+        select(func.count(ReviewTask.id)).where(ReviewTask.status == ReviewStatus.OPEN, ~threat_candidate())
+    ) or 0
+    moderation_pending = session.scalar(
+        select(func.count(CommunitySubmission.id)).where(CommunitySubmission.status == ModerationStatus.PENDING)
+    ) or 0
+    abuse_drafts = session.scalar(
+        select(func.count(AbuseReport.id)).where(AbuseReport.status == "draft")
+    ) or 0
+    decided_today = session.scalar(
+        select(func.count(ReviewTask.id)).where(ReviewTask.status == ReviewStatus.DONE, ReviewTask.decided_at >= today_start)
+    ) or 0
+    usom_counts = usom.queue(session, "pending", limit=1)["counts"]
+    return OverviewOut(
+        reviews_categories=reviews_categories,
+        reviews_threats=reviews_threats,
+        moderation_pending=moderation_pending,
+        usom_pending=usom_counts.get("pending", 0),
+        usom_unchecked=usom_counts.get("unchecked", 0),
+        abuse_drafts=abuse_drafts,
+        decided_today=decided_today,
+        scans=scan_service.status_counts(session),
+    )
 
 
 @router.get("/scopes", summary="Available API key scopes")

@@ -12,7 +12,7 @@ type Review = { id: number; domain: string; reason: string; current_primary: str
     evidence: { type: string; observation: string }[] } | null };
 type Cat = { id: string; name: string; kind: string; is_group: boolean };
 
-export function Screenshot({ api, domain }: { api: string; domain: string }) {
+export function Screenshot({ api, domain, onZoom }: { api: string; domain: string; onZoom?: (src: string) => void }) {
   const t = useT();
   const [src, setSrc] = useState<string | null>(null);
   useEffect(() => {
@@ -22,7 +22,17 @@ export function Screenshot({ api, domain }: { api: string; domain: string }) {
       .catch(() => undefined);
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [api, domain]);
-  return src ? <img className="shot" src={src} alt={t(`Screenshot of ${domain}`, `${domain} ekran görüntüsü`)} /> : <p className="muted">{t("Loading screenshot…", "Ekran görüntüsü yükleniyor…")}</p>;
+  if (!src) return <p className="muted">{t("Loading screenshot…", "Ekran görüntüsü yükleniyor…")}</p>;
+  if (onZoom) {
+    return (
+      <button type="button" className="shot-trigger" onClick={() => onZoom(src)}
+              title={t("Click or press Z to zoom", "Büyütmek için tıklayın veya Z tuşuna basın")}>
+        <img className="shot" src={src} alt={t(`Screenshot of ${domain}`, `${domain} ekran görüntüsü`)} />
+        <span className="shot-zoom-hint">{t("Zoom (Z)", "Büyüt (Z)")}</span>
+      </button>
+    );
+  }
+  return <img className="shot" src={src} alt={t(`Screenshot of ${domain}`, `${domain} ekran görüntüsü`)} />;
 }
 
 function Item({ api, r, cats, onDone }: { api: string; r: Review; cats: Cat[]; onDone: () => void }) {
