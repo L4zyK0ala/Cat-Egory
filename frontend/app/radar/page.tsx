@@ -229,7 +229,7 @@ export default async function RadarPage({
         </p>
       </div>
 
-      <div className="grid2" style={{ marginTop: 24 }}>
+      <div className="grid2 equal-panels" style={{ marginTop: 24 }}>
         <section>
           <h2>{t("Most Impersonated Brands", "En Çok Taklit Edilen Markalar")}</h2>
           <div className="panel">
@@ -277,7 +277,7 @@ export default async function RadarPage({
         </section>
       </div>
 
-      <div className="grid2" style={{ marginTop: 12 }}>
+      <div className="grid2 equal-panels" style={{ marginTop: 12 }}>
         <section>
           <h2>{t("Most Abused Extensions", "En Çok Kullanılan Uzantılar")}</h2>
           <div className="panel">

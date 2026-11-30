@@ -113,11 +113,11 @@ footer .brand b { color: var(--red); }
 /* ---------- surfaces */
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow); }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 14px; }
-.tile .label { font-size: 14px; line-height: 1.35; color: var(--muted); font-weight: 600; }
-/* Tiles in a row are equally tall; the number sits at the bottom, so all numbers line up even when a label
-   wraps onto a second line. */
+/* Every label keeps room for two lines and the number follows it, so the numbers in a row line up whether a label
+   wraps or not and whether a note sits under the number or not. */
+.tile .label { font-size: 14px; line-height: 1.35; color: var(--muted); font-weight: 600; min-height: 2.7em; }
 .tile { display: flex; flex-direction: column; }
-.tile .value { font: 700 2rem/1.1 var(--serif); color: var(--red); margin-top: auto; padding-top: 6px;
+.tile .value { font: 700 2rem/1.1 var(--serif); color: var(--red); padding-top: 6px;
                font-variant-numeric: tabular-nums; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
 @media (max-width: 760px) { .grid2 { grid-template-columns: 1fr; } }
