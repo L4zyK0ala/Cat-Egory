@@ -117,6 +117,7 @@ class ReviewOut(BaseModel):
     feeds: list[FeedListingOut] = Field(default_factory=list, description="threat lists that name the host now "
                                         "(candidates only, threats/feeds.py); internal")
     detector: DetectorOut | None = Field(default=None, description="our page-proof detector's newest verdict")
+    related_threats: list[dict] = Field(default_factory=list, description="confirmed threats sharing content/IP/NS")
 
 
 class ReviewPage(BaseModel):
@@ -174,7 +175,14 @@ def _review_out(session: Session, task: ReviewTask) -> ReviewOut:
         lookalike_of=label.removeprefix("look-alike: ") if label else None,
         sgb=sgb_out(sgb_listings(session, {domain.id}).get(domain.id)),
         vt=vt_out(vt_listings(session, {domain.id}).get(domain.id), domain.normalized_domain),
-        feeds=_feeds(session, domain.normalized_domain), detector=_detector(session, domain.id))
+        feeds=_feeds(session, domain.normalized_domain), detector=_detector(session, domain.id),
+        related_threats=_related_threats(session, scan))
+
+
+def _related_threats(session: Session, scan: ScanResult | None) -> list[dict]:
+    from threats.campaigns import related_threats
+
+    return related_threats(session, scan)
 
 
 def _feeds(session: Session, host: str) -> list[FeedListingOut]:

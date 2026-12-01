@@ -12,7 +12,8 @@ type Model = { version: string; trained_at: string; current: boolean; train_exam
   class_balance: number | null; macro_recall: number | null; human: Group | null; ai: Group | null };
 type Day = { day: string; models: string[]; guesses: number; compared: number; agree: number; alone: number;
   alone_agree: number };
-type Data = { shadow: boolean; alone_threshold: number; auto_approve: number; days: number; since: string;
+type Data = { shadow: boolean; cascade?: boolean; cascade_threshold?: number; graduated?: string[]; cascade_saved?: number;
+  alone_threshold: number; auto_approve: number; days: number; since: string;
   current: Model | null; categories: { category: string; pages: number; guessed: number; correct: number }[];
   too_small: string[]; models: Model[]; compared: number; thresholds: Threshold[]; daily: Day[];
   people: { decided: number; agree: number } };
@@ -293,6 +294,29 @@ function View({ api }: { api: string }) {
         <Tile label={t("Current model", "Güncel model")} value={cur ? f.day(cur.trained_at) : "–"}
               sub={cur ? t(`${f.num(cur.train_examples)} pages learnt, ${f.num(cur.test_examples)} held out`,
                 `${f.num(cur.train_examples)} sayfa öğrendi, ${f.num(cur.test_examples)} sayfa ayrıldı`) : ""} />
+      </div>
+
+      <div className="panel stack">
+        <div className="row" style={{ justifyContent: "space-between" }}>
+          <div>
+            <b>{t("Tiered Cascade (Phase 3)", "Kademeli Otonomi (Faz 3)")}</b>{" "}
+            <span className={`badge ${data.cascade ? "verified" : "pending"}`}>
+              {data.cascade ? t("Active", "Aktif") : t("Shadow only (CATEGORY_LOCAL_CASCADE=false)", "Yalnızca gölge (CATEGORY_LOCAL_CASCADE=false)")}
+            </span>
+          </div>
+          <span className="muted" style={{ fontSize: 13 }}>
+            {t(`AI calls saved (${days}d): ${f.num(data.cascade_saved ?? 0)}`, `Tasarruf edilen YZ çağrısı (${days} gün): ${f.num(data.cascade_saved ?? 0)}`)}
+            {data.cascade_threshold != null && ` · ≥ ${f.dec(data.cascade_threshold)}`}
+          </span>
+        </div>
+        <div className="row">
+          <span className="muted" style={{ fontSize: 13 }}>{t("Graduated ordinary categories:", "Mezun sıradan kategoriler:")}</span>
+          {(data.graduated ?? []).length === 0 ? (
+            <span className="muted" style={{ fontSize: 13 }}>{t("None meet the gate yet.", "Henüz eşiği geçen kategori yok.")}</span>
+          ) : (
+            (data.graduated ?? []).map((c) => <span key={c} className="chip primary">{categoryName(locale, c, c)}</span>)
+          )}
+        </div>
       </div>
       <p className="muted small">{t(
         `Only guesses next to an EVREN answer at ≥ ${f.dec(data.auto_approve)} confidence (published without a person) count as compared. Agreement is not accuracy: EVREN's confident answers are mostly but not always right (see the accuracy page), so a disagreement is usually, not always, the local model's mistake.`,

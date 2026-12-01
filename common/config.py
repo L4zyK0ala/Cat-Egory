@@ -81,6 +81,18 @@ class Settings(BaseSettings):
         default=0.5, ge=0, le=1, description="weigh categories against their size when training: 0 = as they come "
         "(the big ones win: news, government, business), 1 = every category counts the same, 0.5 = in between")
     local_keep_models: int = Field(default=4, ge=1, description="trained models whose weights are kept")
+    # Yaş Mama Faz 3 (Tiered Cascade): off by default. When enabled, graduated ordinary categories
+    # (held-out precision >= min_precision with >= min_samples at ALONE) may publish locally without calling EVREN.
+    local_cascade: bool = Field(
+        default=False, description="publish graduated ordinary categories locally without calling AI")
+    local_cascade_threshold: float = Field(
+        default=0.90, ge=0.5, le=1.0, description="minimum calibrated confidence for autonomous local publishing")
+    local_cascade_min_precision: float = Field(
+        default=0.97, ge=0.8, le=1.0, description="minimum held-out precision required for a category to graduate")
+    local_cascade_min_samples: int = Field(
+        default=25, ge=5, description="minimum held-out predictions at ALONE required for a category to graduate")
+    local_cascade_audit_rate: float = Field(
+        default=0.05, ge=0.0, le=1.0, description="fraction of eligible cascade pages still sent to AI for drift checks")
     reclassify_unchanged_days: int = Field(
         default=180, ge=0, description="a scheduled re-scan whose page has not changed keeps the AI answer instead of "
         "asking the model again, until the answer is this many days old (0 = always ask)")

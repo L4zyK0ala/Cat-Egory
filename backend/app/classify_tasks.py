@@ -46,11 +46,27 @@ def classify_scan(session: Session, scan_result_id: int, settings: Settings, *, 
     domain = session.get(Domain, scan.domain_id, with_for_update=True)
     taxonomy = load_taxonomy(settings.taxonomy_path) if settings.taxonomy_path else default_taxonomy()
     data = build_input(session, scan, store, use_screenshot=settings.classify_use_screenshot)
-    result = provider.classify(data)
+    local_guess = None
+    result = None
+    if settings.local_cascade and store is not None:
+        from classification.yasmama import cascade_classify
+
+        try:
+            with session.begin_nested():
+                cascaded = cascade_classify(session, domain, scan, data, store, settings, taxonomy_version=taxonomy.version)
+            if cascaded is not None:
+                result, local_guess = cascaded
+        except Exception:  # noqa: BLE001 - cascade failure must fall back cleanly to the AI provider
+            log.warning("local cascade failed; falling back to AI provider", extra={"scan_result_id": scan.id}, exc_info=True)
+    if result is None:
+        result = provider.classify(data)
     outcome = decide(session, domain, scan, result, taxonomy=taxonomy, policy=policy_from(settings), data=data,
                      second_provider=second, reanalyze_days=settings.reanalyze_days,
                      lookalike_recheck_days=settings.lookalike_recheck_days)
-    if settings.local_shadow and store is not None and outcome.action != "retry":
+    if local_guess is not None:
+        local_guess.ai_prediction_id = outcome.prediction_ids[0] if outcome.prediction_ids else None
+        session.add(local_guess)
+    elif settings.local_shadow and store is not None and outcome.action != "retry":
         shadow_guess(session, scan, outcome.prediction_ids[0] if outcome.prediction_ids else None, store)
     if outcome.action != "retry":
         detector_check(session, domain, scan, data, settings)

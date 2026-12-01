@@ -702,6 +702,162 @@ def shadow(session: Session, scan: ScanResult, ai_prediction_id: int | None, sto
     return guess
 
 
+# --------------------------------------------------------------------------- Faz 3: tiered cascade
+
+CASCADE_BLOCKED_SOURCES = frozenset({"ct-brand-watch", "ct-mirror-watch", "octryx", "phishing-candidates"})
+
+
+def graduated_categories(
+    metrics: dict | None,
+    *,
+    min_precision: float = 0.97,
+    min_samples: int = 25,
+) -> set[str]:
+    """Ordinary (non-sensitive) categories whose held-out precision at ``ALONE`` meets the graduation gate."""
+    from classification.confidence import SENSITIVE
+
+    if not metrics:
+        return set()
+    graduated: set[str] = set()
+    for cat, stats in (metrics.get("categories") or {}).items():
+        if cat in SENSITIVE:
+            continue
+        guessed = int(stats.get("alone_guessed") or 0)
+        correct = int(stats.get("alone_correct") or 0)
+        if guessed >= min_samples and (correct / guessed) >= min_precision:
+            graduated.add(cat)
+    return graduated
+
+
+def _audit_sample(scan_id: int, rate: float) -> bool:
+    """Deterministic per-scan audit roll so a fixed fraction still hits EVREN for continuous drift checks."""
+    if rate <= 0:
+        return False
+    if rate >= 1:
+        return True
+    digest = hashlib.blake2b(f"yasmama-cascade-audit:{scan_id}".encode(), digest_size=4).digest()
+    return (int.from_bytes(digest, "big") / 0xFFFFFFFF) < rate
+
+
+def cascade_classify(
+    session: Session,
+    domain: Domain,
+    scan: ScanResult,
+    data,
+    store,
+    settings: Settings,
+    *,
+    taxonomy_version: str,
+):
+    """Try to classify ``scan`` locally with Yaş Mama (Faz 3). Returns ``(ProviderResult, LocalPrediction)`` or None.
+
+    Falls back to None (call EVREN) whenever cascade is off, the domain is human-verified, has an active threat,
+    came from a threat/lookalike watch source, has prompt-injection signals, fails the audit roll, or the local
+    prediction is below ``local_cascade_threshold`` or not in ``graduated_categories``.
+    """
+    from ai_providers.prompting import detect_injection
+    from ai_providers.schemas import ClassificationOutput, ProviderResult, ValidationStatus
+    from database.models import ClassificationStatus, DataSource, DomainSource, ThreatIntelligence
+
+    if not settings.local_cascade or store is None:
+        return None
+    if domain.classification_status == ClassificationStatus.VERIFIED:
+        return None
+    if data.not_fetched:
+        return None
+    if detect_injection(data):
+        return None
+    # Never bypass EVREN/human review for active threats or threat/lookalike discovery sources.
+    has_threat = session.scalar(
+        select(ThreatIntelligence.id)
+        .where(ThreatIntelligence.domain_id == domain.id, ThreatIntelligence.is_active)
+        .limit(1)
+    )
+    if has_threat is not None:
+        return None
+    watch_src = session.scalar(
+        select(DataSource.slug)
+        .join(DomainSource, DomainSource.source_id == DataSource.id)
+        .where(DomainSource.domain_id == domain.id, DataSource.slug.in_(CASCADE_BLOCKED_SOURCES))
+        .limit(1)
+    )
+    if watch_src is not None:
+        return None
+    row = session.scalar(select(LocalModel).where(LocalModel.is_current))
+    if row is None or row.object_key is None:
+        return None
+    graduated = graduated_categories(
+        row.metrics,
+        min_precision=settings.local_cascade_min_precision,
+        min_samples=settings.local_cascade_min_samples,
+    )
+    if not graduated:
+        return None
+    if _audit_sample(scan.id, settings.local_cascade_audit_rate):
+        return None
+    model = current(session, store)
+    if model is None:
+        return None
+
+    started = time.monotonic()
+    content = session.scalar(select(ExtractedContent).where(ExtractedContent.scan_result_id == scan.id))
+    og = scan.open_graph or {}
+    page = Page(
+        host=_host(scan.final_url) or domain.normalized_domain,
+        title=scan.page_title,
+        description=scan.meta_description,
+        text=content.text_excerpt if content else None,
+        path=_path(scan.final_url),
+        og_type=(og.get("og:type") or "")[:64] or None,
+        og_site_name=(og.get("og:site_name") or "")[:200] or None,
+        language=scan.language_hint,
+        word_count=content.word_count if content else None,
+        link_count=content.link_count if content else None,
+    )
+    if page.empty:
+        return None
+    top = model.predict([page])[0]
+    cat, conf = top[0][0], round(float(top[0][1]), 3)
+    if cat not in graduated or conf < settings.local_cascade_threshold:
+        return None
+    latency_ms = max(1, int((time.monotonic() - started) * 1000))
+    output = ClassificationOutput(
+        primary_category=cat,
+        secondary_categories=[],
+        risk_categories=[],
+        confidence=conf,
+        description=f"Local cascade classification by Yaş Mama ({model.version}).",
+        evidence=[],
+        requires_human_review=False,
+    )
+    result = ProviderResult(
+        provider="yasmama",
+        model=model.version,
+        prompt_version="yasmama-cascade-v1",
+        taxonomy_version=taxonomy_version,
+        status=ValidationStatus.VALID,
+        output=output,
+        raw_json={
+            "cascade": True,
+            "threshold": settings.local_cascade_threshold,
+            "top": [[c, round(float(p), 3)] for c, p in top],
+        },
+        input_tokens=0,
+        output_tokens=0,
+        latency_ms=latency_ms,
+    )
+    guess = LocalPrediction(
+        domain_id=scan.domain_id,
+        scan_result_id=scan.id,
+        ai_prediction_id=None,
+        model_version=model.version,
+        primary_category_id=cat,
+        confidence=conf,
+        top=[[c, round(float(p), 3)] for c, p in top],
+    )
+    return result, guess
+
+
 # --------------------------------------------------------------------------- report
 
 

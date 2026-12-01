@@ -1,0 +1,28 @@
+{
+  "manifest_version": 3,
+  "name": "Cat-Egory Guard",
+  "version": "0.1.0",
+  "description": "Zero-tracking phishing and malware protection powered by Cat-Egory's open CC0 threat index. All checks run locally in your browser.",
+  "permissions": ["storage", "alarms", "webNavigation"],
+  "host_permissions": ["https://api.cat-egory.org/*"],
+  "background": {
+    "service_worker": "background.js",
+    "scripts": ["background.js"]
+  },
+  "action": {
+    "default_title": "Cat-Egory Guard",
+    "default_popup": "popup.html"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["warning.html", "warning.js"],
+      "matches": ["<all_urls>"]
+    }
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "guard@cat-egory.org",
+      "strict_min_version": "121.0"
+    }
+  }
+}

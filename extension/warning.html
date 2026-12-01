@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cat-Egory Guard — Tehdit Uyarısı</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #FBF6EE; color: #2A1E1A;
+      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+    .card { max-width: 560px; width: 100%; background: #FFFDF9; border: 1px solid #E5D7C3;
+      border-top: 4px solid #C8352B; border-radius: 16px; padding: 28px; box-shadow: 0 12px 30px rgba(42,30,26,.08); }
+    h1 { margin: 0 0 10px; font-size: 1.5rem; color: #9E241C; }
+    p { line-height: 1.55; margin: 0 0 14px; }
+    .host { font-family: ui-monospace, monospace; background: #FBE9E7; color: #9E241C;
+      padding: 6px 12px; border-radius: 8px; display: inline-block; font-weight: 700; word-break: break-all; }
+    .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+    button, a.btn { padding: 10px 16px; border-radius: 12px; font-weight: 700; font-size: 14px;
+      text-decoration: none; cursor: pointer; border: 1.5px solid transparent; }
+    .primary { background: #C8352B; color: #FFFDF9; }
+    .secondary { background: #F4E8D6; color: #2A1E1A; border-color: #E5D7C3; }
+    .muted { color: #6E5D55; font-size: 13px; margin-top: 18px; }
+    .proceed { background: transparent; color: #6E5D55; text-decoration: underline; padding: 6px 0; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <h1>Tehlikeli site engellendi</h1>
+    <p><strong>Cat-Egory Guard</strong>, açmaya çalıştığınız alan adının onaylanmış güvenlik tehditleri listesinde (oltalama, zararlı yazılım veya dolandırıcılık) yer aldığını yerelde tespit etti:</p>
+    <p><span id="host" class="host">…</span></p>
+    <p>Bu sayfaya şifre, kart bilgisi veya kişisel veri girmemeniz önerilir.</p>
+    <div class="actions">
+      <button id="back" class="primary" type="button">Güvenli sayfaya dön</button>
+      <a id="details" class="btn secondary" target="_blank" rel="noopener noreferrer">Cat-Egory kaydını gör ↗</a>
+    </div>
+    <p class="muted">Kontrol tamamen tarayıcınızda yerel SHA-256 önek listesiyle yapıldı; ziyaret geçmişiniz hiçbir sunucuya gönderilmedi.</p>
+    <button id="proceed" class="proceed" type="button">Riski anladım, bu oturumda yine de devam et</button>
+  </main>
+  <script src="warning.js"></script>
+</body>
+</html>

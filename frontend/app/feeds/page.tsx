@@ -3,6 +3,7 @@ import Link from "next/link";
 import { api, publicApiUrl } from "@/lib/api";
 import type { Category, Feed } from "@/lib/types";
 import { CatChase } from "@/components/CatScene";
+import CustomFeedBuilder from "@/components/CustomFeedBuilder";
 import FeedBrowser, { type FeedList } from "@/components/FeedBrowser";
 import { categoryDescription, categoryName, formatWhen, intl } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
@@ -86,6 +87,10 @@ export default async function Feeds() {
           </dl>
           <FeedBrowser profiles={profiles} threats={threats} groups={groups}
                        allThreats={security ? { url: `${base}${security.url}`, records: security.records } : null} />
+          <CustomFeedBuilder
+            base={base}
+            categories={cats.filter((c) => c.kind === "content" && !c.is_group).map((c) => ({ id: c.id, name: c.name }))}
+          />
 
           <h2>{t("All Data", "Tüm Veri")}</h2>
           <div className="feed-data">

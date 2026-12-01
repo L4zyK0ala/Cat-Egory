@@ -2,15 +2,15 @@
 people over time (classification/yasmama.py). Read-only; nothing here changes what is published."""
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime, timedelta
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from common.config import get_settings
-from database.models import LocalModel
+from database.models import AIPrediction, LocalModel
 from database.session import get_session
 
 from ..deps import Principal, rate_limit, require
@@ -74,6 +74,10 @@ class People(BaseModel):
 
 class YasMamaOut(BaseModel):
     shadow: bool
+    cascade: bool = False
+    cascade_threshold: float = 0.90
+    graduated: list[str] = []
+    cascade_saved: int = 0
     alone_threshold: float
     auto_approve: float
     days: int
@@ -116,15 +120,34 @@ def _macro(metrics: dict) -> float | None:
 @router.get("", response_model=YasMamaOut, summary="Yaş Mama: trained models and shadow agreement per day")
 def yasmama(days: int = Query(30, ge=1, le=90), _: Principal = Depends(require("scans:read")),
             session: Session = Depends(get_session)) -> YasMamaOut:
-    from classification.yasmama import ALONE, live  # NumPy and SciPy: loaded on first use, never on the public API
+    from classification.yasmama import ALONE, graduated_categories, live  # NumPy and SciPy: loaded on first use
 
     settings = get_settings()
     rows = list(session.scalars(select(LocalModel).order_by(LocalModel.trained_at, LocalModel.id)))
     current = next((r for r in rows if r.is_current), None)
     metrics = (current.metrics or {}) if current else {}
     s = live(session, settings, days=days)
+    grad = sorted(
+        graduated_categories(
+            metrics,
+            min_precision=settings.local_cascade_min_precision,
+            min_samples=settings.local_cascade_min_samples,
+        )
+    )
+    since_dt = datetime.now(UTC) - timedelta(days=days)
+    saved = (
+        session.scalar(
+            select(func.count(AIPrediction.id)).where(
+                AIPrediction.provider == "yasmama",
+                AIPrediction.created_at >= since_dt,
+            )
+        )
+        or 0
+    )
     return YasMamaOut(
-        shadow=settings.local_shadow, alone_threshold=ALONE, auto_approve=settings.confidence_auto_approve,
+        shadow=settings.local_shadow, cascade=settings.local_cascade,
+        cascade_threshold=settings.local_cascade_threshold, graduated=grad, cascade_saved=saved,
+        alone_threshold=ALONE, auto_approve=settings.confidence_auto_approve,
         days=days, since=s["since"], current=_model(current) if current else None,
         categories=[Category(category=c, **v) for c, v in sorted(metrics.get("categories", {}).items())],
         too_small=metrics.get("too_small", []), models=[_model(r) for r in rows], compared=s["compared"],

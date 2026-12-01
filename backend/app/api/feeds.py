@@ -1,19 +1,34 @@
 """Feed download endpoints. Files are pre-built (``category.feeds.build``) and served from the object store."""
 from __future__ import annotations
 
-from datetime import UTC
+import hashlib
+import json
+from datetime import UTC, datetime
 from email.utils import format_datetime
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from classification.taxonomy import default_taxonomy
 from common.config import get_settings
 from crawler.storage import StorageError
-from database.models import FeedRelease
+from database.models import DataSource, Domain, DomainCategory, FeedRelease, SourceLicense, ThreatIntelligence
+from database.publication import OWN_DATA_LICENSE, publishable
 from database.session import get_session
-from feeds.builder import FEED_NAME_RE, MEDIA_TYPES
+from feeds.builder import (
+    FEED_NAME_RE,
+    MEDIA_TYPES,
+    THREAT_LICENSE,
+    THREAT_SOURCES,
+    Meta,
+    adblock,
+    hosts,
+    rpz,
+    txt,
+)
+from threats.records import domain_scoped, listed
 
 from ..demand import record_feed
 from ..deps import Principal, get_principal, get_redis, rate_limit
@@ -64,6 +79,156 @@ def index(response: Response, session: Session = Depends(get_session)) -> list[F
     return [FeedOut(name=r.feed, url=f"/api/v1/feeds/{r.feed}", version=r.version, records=r.record_count,
                     sha256=r.sha256, license=r.license, taxonomy_version=r.taxonomy_version,
                     generated_at=r.generated_at.isoformat()) for r in _latest(session)]
+
+
+_CUSTOM_FORMATS = {"txt": txt, "hosts": hosts, "rpz": rpz, "adblock": adblock}
+_MAX_CUSTOM_CATS = 25
+
+
+def _active_own_threat_domains(session: Session) -> set[str]:
+    return set(
+        session.scalars(
+            select(Domain.normalized_domain)
+            .join(ThreatIntelligence, ThreatIntelligence.domain_id == Domain.id)
+            .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
+            .join(SourceLicense, SourceLicense.id == DataSource.license_id)
+            .where(
+                ThreatIntelligence.is_active,
+                SourceLicense.redistribution_allowed,
+                DataSource.slug.in_(THREAT_SOURCES),
+                domain_scoped(),
+                Domain.is_active,
+                publishable(),
+            )
+        ).all()
+    )
+
+
+def _render_custom(session: Session, fmt: str, cats: str, security: bool) -> tuple[bytes, str]:
+    if fmt not in _CUSTOM_FORMATS:
+        raise ApiError(404, "not_found", "unsupported format (use txt, hosts, rpz or adblock)")
+    tax = default_taxonomy()
+    valid_content = set(tax.assignable_ids("content"))
+    valid_risk = set(tax.assignable_ids("risk"))
+    requested = sorted({c.strip().lower() for c in cats.split(",") if c.strip()})
+    if len(requested) > _MAX_CUSTOM_CATS:
+        raise ApiError(422, "too_many_categories", f"at most {_MAX_CUSTOM_CATS} categories per custom list")
+    unknown = [c for c in requested if c not in valid_content and c not in valid_risk]
+    if unknown:
+        raise ApiError(422, "invalid_category", f"unknown category id(s): {', '.join(unknown)}")
+    if not requested and not security:
+        raise ApiError(422, "empty_selection", "select at least one category or security=true")
+
+    content_cats = [c for c in requested if c in valid_content]
+    risk_cats = [c for c in requested if c in valid_risk]
+    domains: set[str] = set()
+    if security:
+        domains |= _active_own_threat_domains(session)
+    elif risk_cats:
+        domains |= set(
+            session.scalars(
+                select(Domain.normalized_domain)
+                .join(ThreatIntelligence, ThreatIntelligence.domain_id == Domain.id)
+                .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
+                .join(SourceLicense, SourceLicense.id == DataSource.license_id)
+                .where(
+                    ThreatIntelligence.is_active,
+                    ThreatIntelligence.threat_type.in_(risk_cats),
+                    SourceLicense.redistribution_allowed,
+                    DataSource.slug.in_(THREAT_SOURCES),
+                    domain_scoped(),
+                    Domain.is_active,
+                    publishable(),
+                )
+            ).all()
+        )
+    if content_cats:
+        domains |= set(
+            session.scalars(
+                select(Domain.normalized_domain)
+                .join(DomainCategory, DomainCategory.domain_id == Domain.id)
+                .where(
+                    DomainCategory.valid_to.is_(None),
+                    DomainCategory.is_primary,
+                    DomainCategory.category_id.in_(content_cats),
+                    listed(),
+                )
+            ).all()
+        )
+
+    ordered = sorted(domains)
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    parts = (["security"] if security else []) + requested
+    title = f"custom profile ({', '.join(parts)})"
+    lic = OWN_DATA_LICENSE if content_cats else THREAT_LICENSE
+    meta = Meta(version=f"{now.strftime('%Y.%m.%d')}.1", generated_at=now, taxonomy_version=tax.version)
+    body = _CUSTOM_FORMATS[fmt](meta, title, ordered, license=lic)
+    etag = f'"{hashlib.sha256(body).hexdigest()}"'
+    return body, etag
+
+
+@router.get("/custom.{fmt}", summary="Dynamic custom block list combining selected categories (txt, hosts, rpz, adblock)")
+def custom_feed(
+    fmt: str,
+    request: Request,
+    cats: str = Query("", description="Comma-separated category IDs (e.g. adult-content,gambling,social-media)"),
+    security: bool = Query(True, description="Include all confirmed CC0 security threats"),
+    session: Session = Depends(get_session),
+) -> Response:
+    body, etag = _render_custom(session, fmt, cats, security)
+    headers = {
+        "ETag": etag,
+        "Cache-Control": "public, max-age=900",
+        "Content-Disposition": f'inline; filename="cat-egory-custom.{fmt}"',
+    }
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type=MEDIA_TYPES[fmt], headers=headers)
+
+
+@router.head("/custom.{fmt}", include_in_schema=False)
+def custom_feed_head(
+    fmt: str,
+    request: Request,
+    cats: str = Query(""),
+    security: bool = Query(True),
+    session: Session = Depends(get_session),
+) -> Response:
+    _, etag = _render_custom(session, fmt, cats, security)
+    headers = {"ETag": etag, "Cache-Control": "public, max-age=900", "Content-Type": MEDIA_TYPES[fmt]}
+    return Response(status_code=304 if request.headers.get("if-none-match") == etag else 200, headers=headers)
+
+
+def _render_guard(session: Session) -> tuple[bytes, str]:
+    domains = sorted(_active_own_threat_domains(session))
+    prefixes = sorted({hashlib.sha256(d.encode("ascii")).hexdigest()[:16] for d in domains})
+    now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
+    payload = {
+        "version": now.isoformat().replace("+00:00", "Z"),
+        "license": THREAT_LICENSE,
+        "prefix_hex_len": 16,
+        "count": len(prefixes),
+        "prefixes": prefixes,
+    }
+    body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    etag = f'"{hashlib.sha256(body).hexdigest()}"'
+    return body, etag
+
+
+@router.get("/guard.json", summary="Compact SHA-256 prefix index of active CC0 threats for zero-tracking browser extensions")
+def guard_index(request: Request, session: Session = Depends(get_session)) -> Response:
+    body, etag = _render_guard(session)
+    headers = {"ETag": etag, "Cache-Control": "public, max-age=900"}
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers=headers)
+    return Response(body, media_type="application/json", headers=headers)
+
+
+@router.head("/guard.json", include_in_schema=False)
+def guard_index_head(request: Request, session: Session = Depends(get_session)) -> Response:
+    _, etag = _render_guard(session)
+    headers = {"ETag": etag, "Cache-Control": "public, max-age=900", "Content-Type": "application/json"}
+    return Response(status_code=304 if request.headers.get("if-none-match") == etag else 200, headers=headers)
 
 
 @router.get("/{name}", summary="Download a feed (txt, hosts, rpz, csv, json). `rpz` = all security threats.",

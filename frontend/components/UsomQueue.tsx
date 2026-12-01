@@ -5,6 +5,7 @@ import { categoryName, intl } from "@/lib/i18n";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
 import { Report as AllThreats } from "./SgbReport";
+import CampaignsPanel from "./CampaignsPanel";
 
 type Item = { domain: string; defanged: string; types: string[]; brand: string | null; confirmed_by: string[];
   first_seen: string | null; checked_at: string | null; status_at: string | null; listed_at: string | null;
@@ -67,7 +68,7 @@ function Queue({ api, site }: { api: string; site: string }) {
   const t = useT();
   const locale = useLocale();
   const day = (v: string | null) => (v ? new Date(v).toLocaleDateString(intl(locale), { dateStyle: "medium" }) : "–");
-  const [view, setView] = useState<View | "all">("pending");
+  const [view, setView] = useState<View | "all" | "campaigns">("pending");
   const [data, setData] = useState<Queue | null>(null);
   const [chosen, setChosen] = useState<Set<string>>(new Set());
   const [subject, setSubject] = useState<string | null>(null);
@@ -82,7 +83,7 @@ function Queue({ api, site }: { api: string; site: string }) {
   }, [api]);
   useEffect(() => {
     setChosen(new Set()); setBody(null); setSubject(null);
-    if (view !== "all") void load(view);
+    if (view !== "all" && view !== "campaigns") void load(view);
   }, [load, view]);
 
   const items = useMemo(() => (data && data.view === view ? data.items : []), [data, view]);
@@ -102,7 +103,7 @@ function Queue({ api, site }: { api: string; site: string }) {
     setMsg(r.ok ? { ok: true, text: action === "dismissed" ? t(`${r.data.changed} set aside.`, `${r.data.changed} alan adı bildirilmeyecek olarak ayrıldı.`)
                                                          : t(`${r.data.changed} back in the queue.`, `${r.data.changed} alan adı kuyruğa geri alındı.`) }
                 : { ok: false, text: `${r.message} (${r.code})` });
-    if (view !== "all") void load(view);
+    if (view !== "all" && view !== "campaigns") void load(view);
   }
 
   async function send() {
@@ -138,11 +139,12 @@ function Queue({ api, site }: { api: string; site: string }) {
   }
 
   const c = data?.counts;
-  const TABS: [View | "all", string][] = [
+  const TABS: [View | "all" | "campaigns", string][] = [
     ["pending", `${t("To report", "Bildirilecek")}${c ? ` (${c.pending})` : ""}`],
     ["reported", `${t("Reported", "Bildirildi")}${c ? ` (${c.reported})` : ""}`],
     ["listed", `${t("Listed by USOM", "USOM listeledi")}${c ? ` (${c.listed})` : ""}`],
     ["dismissed", `${t("Not to report", "Bildirilmeyecek")}${c ? ` (${c.dismissed})` : ""}`],
+    ["campaigns", t("Campaigns", "Kampanyalar")],
     ["all", t("All confirmed threats", "Tüm onaylanmış tehditler")],
   ];
   const mailto = data ? `mailto:${data.mail.recipient}?subject=${encodeURIComponent(mailSubject)}&body=${encodeURIComponent(mailBody)}` : "";
@@ -153,7 +155,7 @@ function Queue({ api, site }: { api: string; site: string }) {
         {TABS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => { setView(v); setMsg(null); }}>{label}</button>)}
       </div>
       {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
-      {view === "all" ? <AllThreats api={api} /> : !data ? <p className="muted">{t("Loading…", "Yükleniyor…")}</p> : <>
+      {view === "campaigns" ? <CampaignsPanel api={api} /> : view === "all" ? <AllThreats api={api} /> : !data ? <p className="muted">{t("Loading…", "Yükleniyor…")}</p> : <>
         {view === "pending" && <p className="muted" style={{ margin: 0 }}>
           {t("Threats we confirmed (a reviewer, the page detector or Octryx's page evidence) that the national list does not have. Phishing, scams, fraud and malware only; a look-alike name alone is not reported.",
              "Bizim onayladığımız (inceleyici, sayfa dedektörü ya da Octryx'in sayfa kanıtı) ama ulusal listede olmayan tehditler. Yalnızca oltalama, dolandırıcılık, sahtecilik ve zararlı yazılım; yalnızca taklit ad bildirilmez.")}

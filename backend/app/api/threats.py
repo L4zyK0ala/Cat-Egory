@@ -372,3 +372,16 @@ def usom_mail(mail_id: int, _: Principal = Depends(require("reviews:write")),
     if mail is None:
         raise ApiError(404, "not_found", "no such mail")
     return _mail_out(mail)
+
+
+@router.get("/campaigns", summary="Active threat clusters sharing content fingerprint, origin IP, or dedicated NS")
+def list_campaigns(
+    days: int = Query(30, ge=1, le=90),
+    min_size: int = Query(2, ge=2, le=50),
+    _: Principal = Depends(require("reviews:write")),
+    session: Session = Depends(get_session),
+) -> dict:
+    from threats.campaigns import threat_campaigns
+
+    items = threat_campaigns(session, days=days, min_size=min_size)
+    return {"days": days, "items": items}

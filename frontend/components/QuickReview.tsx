@@ -39,6 +39,7 @@ type Review = {
   lookalike_of?: string | null;
   sgb?: { listed: boolean; checked_at: string; matches: SgbMatch[] } | null;
   vt?: Vt | null;
+  related_threats?: { domain: string; defanged: string; types: string[]; shared_on: string[] }[];
 };
 type Cat = { id: string; name: string; kind: string; is_group: boolean };
 type Action = "approve" | "set" | "reject" | "withdraw";
@@ -302,6 +303,19 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
             </div>
           ))}
           {current.vt?.flagged && <div className="muted" style={{ fontSize: 13 }}>VirusTotal: {vtEngines(current.vt)}</div>}
+          {current.related_threats && current.related_threats.length > 0 && (
+            <div className="notice error" style={{ marginTop: 8 }}>
+              <b>{t(`Same infrastructure / template as ${current.related_threats.length} confirmed threat(s):`,
+                     `Aynı altyapı / sayfa şablonunda ${current.related_threats.length} onaylı tehdit var:`)}</b>{" "}
+              {current.related_threats.map((rt, idx) => (
+                <span key={rt.domain}>
+                  {idx > 0 && " · "}
+                  <Link href={`/domain/${rt.domain}`} target="_blank" className="mono">{rt.defanged}</Link>
+                  {" "}({rt.shared_on.join("+")})
+                </span>
+              ))}
+            </div>
+          )}
           {current.page_title && <p className="muted quick-title">“{current.page_title}”</p>}
 
           <div className="grid2">
