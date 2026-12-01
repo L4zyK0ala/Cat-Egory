@@ -36,3 +36,5 @@ exports/
 # offline demo builds (deployment/demo/build.sh)
 demo-dist/
 /frontend/.demo-build/
+extension/dist/
+extension/*.pdf

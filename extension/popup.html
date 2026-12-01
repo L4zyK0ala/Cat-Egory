@@ -4,27 +4,55 @@
   <meta charset="utf-8">
   <title>Cat-Egory Guard</title>
   <style>
-    body { font-family: system-ui, -apple-system, sans-serif; width: 290px; margin: 0; padding: 14px;
+    body { font-family: system-ui, -apple-system, sans-serif; width: 300px; margin: 0; padding: 14px;
       background: #FBF6EE; color: #2A1E1A; }
-    h1 { margin: 0 0 8px; font-size: 16px; color: #C8352B; }
+    .head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .head img { width: 26px; height: 26px; display: block; }
+    h1 { margin: 0; font-size: 16px; color: #C8352B; }
     .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; }
-    .meta { font-size: 12px; color: #6E5D55; line-height: 1.5; }
+    .status-wrap { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+    .dot.on { background: #1E8E3E; box-shadow: 0 0 0 3px rgba(30, 142, 62, .18); }
+    .dot.off { background: #C8352B; box-shadow: 0 0 0 3px rgba(200, 53, 43, .18); }
+    .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 10px 0; }
+    .stat { background: #FFFDF9; border: 1px solid #E5D7C3; border-radius: 10px; padding: 8px 10px; }
+    .stat .k { font-size: 11px; color: #6E5D55; }
+    .stat .v { font-size: 18px; font-weight: 700; color: #C8352B; margin-top: 2px; }
+    .meta { font-size: 12px; color: #6E5D55; line-height: 1.55; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #F4E8D6;
+      color: #2A1E1A; font-weight: 600; font-size: 11px; }
+    .btn-group { display: flex; align-items: center; gap: 6px; }
     button { padding: 6px 12px; border-radius: 10px; border: 1px solid #E5D7C3; background: #FFFDF9;
       color: #2A1E1A; font-weight: 600; cursor: pointer; font-size: 13px; }
-    button.on { background: #C8352B; color: #FFFDF9; border-color: #C8352B; }
+    button:hover { background: #F4E8D6; }
+    button.on { background: #1E8E3E; color: #FFFDF9; border-color: #1E8E3E; }
+    button.on:hover { background: #177232; }
+    button.off { background: #C8352B; color: #FFFDF9; border-color: #C8352B; }
+    button.off:hover { background: #9E241C; }
     a { color: #C8352B; font-size: 12px; text-decoration: none; font-weight: 600; }
+    a:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
-  <h1>Cat-Egory Guard</h1>
+  <div class="head">
+    <img src="icons/kostum.svg" alt="Kostüm">
+    <h1>Cat-Egory Guard</h1>
+  </div>
   <div class="row">
-    <span id="status">Koruma aktif</span>
+    <span class="status-wrap"><span id="dot" class="dot on"></span><span id="status">Koruma aktif</span></span>
     <button id="toggle" class="on" type="button">Açık</button>
+  </div>
+  <div class="stats">
+    <div class="stat"><div class="k">Bugün engellenen</div><div class="v" id="today">0</div></div>
+    <div class="stat"><div class="k">Toplam engellenen</div><div class="v" id="total">0</div></div>
   </div>
   <div class="meta" id="meta">Yükleniyor…</div>
   <div class="row" style="margin-top: 12px;">
-    <button id="sync" type="button">Şimdi Güncelle</button>
-    <a href="https://cat-egory.org/radar" target="_blank" rel="noopener noreferrer">Tehdit Radarı ↗</a>
+    <div class="btn-group">
+      <button id="sync" type="button">Güncelle</button>
+      <button id="options" type="button">Ayarlar</button>
+    </div>
+    <a href="https://cat-egory.org/radar" target="_blank" rel="noopener noreferrer">Radar ↗</a>
   </div>
   <script src="popup.js"></script>
 </body>

@@ -18,6 +18,8 @@ from database.models import DataSource, Domain, DomainCategory, FeedRelease, Sou
 from database.publication import OWN_DATA_LICENSE, publishable
 from database.session import get_session
 from feeds.builder import (
+    BUSINESS_CATEGORIES,
+    FAMILY_CATEGORIES,
     FEED_NAME_RE,
     MEDIA_TYPES,
     THREAT_LICENSE,
@@ -104,9 +106,8 @@ def _active_own_threat_domains(session: Session) -> set[str]:
     )
 
 
-def _render_custom(session: Session, fmt: str, cats: str, security: bool) -> tuple[bytes, str]:
-    if fmt not in _CUSTOM_FORMATS:
-        raise ApiError(404, "not_found", "unsupported format (use txt, hosts, rpz or adblock)")
+def _collect_custom_domains(session: Session, cats: str, security: bool) -> tuple[list[str], list[str], bool]:
+    """Validate category ids and return ``(sorted_domains, canonical_requested_cats, has_content_cats)``."""
     tax = default_taxonomy()
     valid_content = set(tax.assignable_ids("content"))
     valid_risk = set(tax.assignable_ids("risk"))
@@ -155,12 +156,18 @@ def _render_custom(session: Session, fmt: str, cats: str, security: bool) -> tup
                 )
             ).all()
         )
+    return sorted(domains), requested, bool(content_cats)
 
-    ordered = sorted(domains)
+
+def _render_custom(session: Session, fmt: str, cats: str, security: bool) -> tuple[bytes, str]:
+    if fmt not in _CUSTOM_FORMATS:
+        raise ApiError(404, "not_found", "unsupported format (use txt, hosts, rpz or adblock)")
+    ordered, requested, has_content = _collect_custom_domains(session, cats, security)
+    tax = default_taxonomy()
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     parts = (["security"] if security else []) + requested
     title = f"custom profile ({', '.join(parts)})"
-    lic = OWN_DATA_LICENSE if content_cats else THREAT_LICENSE
+    lic = OWN_DATA_LICENSE if has_content else THREAT_LICENSE
     meta = Meta(version=f"{now.strftime('%Y.%m.%d')}.1", generated_at=now, taxonomy_version=tax.version)
     body = _CUSTOM_FORMATS[fmt](meta, title, ordered, license=lic)
     etag = f'"{hashlib.sha256(body).hexdigest()}"'
@@ -199,13 +206,37 @@ def custom_feed_head(
     return Response(status_code=304 if request.headers.get("if-none-match") == etag else 200, headers=headers)
 
 
-def _render_guard(session: Session) -> tuple[bytes, str]:
-    domains = sorted(_active_own_threat_domains(session))
+_GUARD_PROFILES = {
+    "security": (),
+    "family": FAMILY_CATEGORIES,
+    "business": BUSINESS_CATEGORIES,
+}
+
+
+def _render_guard(session: Session, profile: str = "security", cats: str = "", security: bool = True) -> tuple[bytes, str]:
+    if cats.strip():
+        domains, _, has_content = _collect_custom_domains(session, cats, security)
+        label = "custom"
+        lic = OWN_DATA_LICENSE if has_content else THREAT_LICENSE
+    else:
+        p = profile.strip().lower() or "security"
+        if p not in _GUARD_PROFILES:
+            raise ApiError(422, "invalid_profile", "profile must be security, family or business")
+        prof_cats = _GUARD_PROFILES[p]
+        if prof_cats:
+            domains, _, _ = _collect_custom_domains(session, ",".join(prof_cats), True)
+            lic = OWN_DATA_LICENSE
+        else:
+            domains = sorted(_active_own_threat_domains(session))
+            lic = THREAT_LICENSE
+        label = p
+
     prefixes = sorted({hashlib.sha256(d.encode("ascii")).hexdigest()[:16] for d in domains})
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     payload = {
         "version": now.isoformat().replace("+00:00", "Z"),
-        "license": THREAT_LICENSE,
+        "profile": label,
+        "license": lic,
         "prefix_hex_len": 16,
         "count": len(prefixes),
         "prefixes": prefixes,
@@ -215,9 +246,15 @@ def _render_guard(session: Session) -> tuple[bytes, str]:
     return body, etag
 
 
-@router.get("/guard.json", summary="Compact SHA-256 prefix index of active CC0 threats for zero-tracking browser extensions")
-def guard_index(request: Request, session: Session = Depends(get_session)) -> Response:
-    body, etag = _render_guard(session)
+@router.get("/guard.json", summary="Compact SHA-256 prefix index for zero-tracking browser extensions (supports profile/cats)")
+def guard_index(
+    request: Request,
+    profile: str = Query("security", description="Built-in profile: security (default), family, or business"),
+    cats: str = Query("", description="Optional comma-separated custom categories (overrides profile)"),
+    security: bool = Query(True, description="Include all confirmed CC0 security threats when cats is set"),
+    session: Session = Depends(get_session),
+) -> Response:
+    body, etag = _render_guard(session, profile=profile, cats=cats, security=security)
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)
@@ -225,8 +262,14 @@ def guard_index(request: Request, session: Session = Depends(get_session)) -> Re
 
 
 @router.head("/guard.json", include_in_schema=False)
-def guard_index_head(request: Request, session: Session = Depends(get_session)) -> Response:
-    _, etag = _render_guard(session)
+def guard_index_head(
+    request: Request,
+    profile: str = Query("security"),
+    cats: str = Query(""),
+    security: bool = Query(True),
+    session: Session = Depends(get_session),
+) -> Response:
+    _, etag = _render_guard(session, profile=profile, cats=cats, security=security)
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900", "Content-Type": "application/json"}
     return Response(status_code=304 if request.headers.get("if-none-match") == etag else 200, headers=headers)
 

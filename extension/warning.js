@@ -1,8 +1,10 @@
 const params = new URLSearchParams(location.search);
 const host = (params.get("host") || "").toLowerCase();
 const targetUrl = params.get("url") || "";
+const profile = params.get("profile") || "Güvenlik";
 
 document.getElementById("host").textContent = host.replaceAll(".", "[.]");
+document.getElementById("profile").textContent = profile;
 document.getElementById("details").href = `https://cat-egory.org/domain/${encodeURIComponent(host)}`;
 
 document.getElementById("back").addEventListener("click", () => {

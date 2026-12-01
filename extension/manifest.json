@@ -1,21 +1,36 @@
 {
   "manifest_version": 3,
   "name": "Cat-Egory Guard",
-  "version": "0.1.0",
-  "description": "Zero-tracking phishing and malware protection powered by Cat-Egory's open CC0 threat index. All checks run locally in your browser.",
+  "version": "0.2.0",
+  "description": "Zero-tracking phishing, malware and custom-profile protection powered by Cat-Egory. All checks run locally in your browser.",
+  "icons": {
+    "16": "icons/icon-16.png",
+    "32": "icons/icon-32.png",
+    "48": "icons/icon-48.png",
+    "128": "icons/icon-128.png"
+  },
   "permissions": ["storage", "alarms", "webNavigation"],
   "host_permissions": ["https://api.cat-egory.org/*"],
   "background": {
-    "service_worker": "background.js",
-    "scripts": ["background.js"]
+    "service_worker": "background.js"
   },
   "action": {
     "default_title": "Cat-Egory Guard",
-    "default_popup": "popup.html"
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon-16.png",
+      "32": "icons/icon-32.png",
+      "48": "icons/icon-48.png",
+      "128": "icons/icon-128.png"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   },
   "web_accessible_resources": [
     {
-      "resources": ["warning.html", "warning.js"],
+      "resources": ["warning.html", "warning.js", "icons/kostum.svg", "icons/icon-128.png"],
       "matches": ["<all_urls>"]
     }
   ],

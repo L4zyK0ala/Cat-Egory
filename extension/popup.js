@@ -1,16 +1,40 @@
+const PROFILE_LABELS = {
+  security: "Güvenlik (CC0)",
+  family: "Aile Profili",
+  business: "İş Yeri Profili",
+  custom: "Özel Liste",
+};
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 async function render() {
-  const data = await chrome.storage.local.get(["enabled", "count", "lastCheckedAt", "lastError"]);
+  const data = await chrome.storage.local.get([
+    "enabled", "count", "profileMode", "lastCheckedAt", "lastError",
+    "blockedToday", "blockedTotal", "blockedDay",
+  ]);
   const on = data.enabled !== false;
   const btn = document.getElementById("toggle");
   const status = document.getElementById("status");
+  const dot = document.getElementById("dot");
   btn.textContent = on ? "Açık" : "Duraklatıldı";
-  btn.className = on ? "on" : "";
+  btn.className = on ? "on" : "off";
+  dot.className = on ? "dot on" : "dot off";
   status.textContent = on ? "Yerel koruma aktif" : "Koruma duraklatıldı";
+
+  const todayCount = data.blockedDay === todayKey() ? Number(data.blockedToday || 0) : 0;
+  const totalCount = Number(data.blockedTotal || 0);
+  document.getElementById("today").textContent = todayCount.toLocaleString("tr-TR");
+  document.getElementById("total").textContent = totalCount.toLocaleString("tr-TR");
+
   const count = Number(data.count || 0).toLocaleString("tr-TR");
+  const prof = PROFILE_LABELS[data.profileMode || "security"] || "Güvenlik (CC0)";
   const when = data.lastCheckedAt ? new Date(data.lastCheckedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "–";
-  const err = data.lastError ? `<br>Hata: ${data.lastError}` : "";
+  const err = data.lastError ? `<br><span style="color:#9E241C">Hata: ${data.lastError}</span>` : "";
   document.getElementById("meta").innerHTML =
-    `Yerel tehdit öneki: <b>${count}</b><br>Son güncelleme: ${when}<br>Sıfır takip: sorgular cihazdan çıkmaz.${err}`;
+    `Profil: <span class="pill">${prof}</span><br>Yerel önek: <b>${count}</b> · Son: ${when}<br>Sıfır takip: sorgular cihazdan çıkmaz.${err}`;
 }
 
 document.getElementById("toggle").addEventListener("click", async () => {
@@ -23,11 +47,15 @@ document.getElementById("toggle").addEventListener("click", async () => {
 document.getElementById("sync").addEventListener("click", async () => {
   const btn = document.getElementById("sync");
   btn.disabled = true;
-  btn.textContent = "Güncelleniyor…";
+  btn.textContent = "…";
   await chrome.runtime.sendMessage({ type: "sync" });
   btn.disabled = false;
-  btn.textContent = "Şimdi Güncelle";
+  btn.textContent = "Güncelle";
   await render();
+});
+
+document.getElementById("options").addEventListener("click", () => {
+  chrome.runtime.openOptionsPage();
 });
 
 void render();

@@ -182,12 +182,17 @@ button, a.button {
   cursor: pointer; font-weight: 700; transition: background .15s ease, transform .15s ease;
 }
 a.button { display: inline-block; text-decoration: none; font-size: 14px; }
-button:hover, a.button:hover { background: var(--red-deep); border-color: var(--red-deep); }
+button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):hover,
+a.button:not(.secondary):hover { background: var(--red-deep); border-color: var(--red-deep); color: #fff; }
 button.secondary, a.button.secondary { background: transparent; color: var(--red-deep); border-color: var(--line); }
-button.secondary:hover, a.button.secondary:hover { background: var(--red-soft); border-color: var(--red); }
-button.danger { background: var(--red-deep); border-color: var(--red-deep); }
+button.secondary:hover, a.button.secondary:hover { background: var(--red-soft); border-color: var(--red); color: var(--red-deep); }
+button.danger { background: var(--red-deep); border-color: var(--red-deep); color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
-@media (prefers-color-scheme: dark) { button:not(.secondary) { color: #1B1412; } }
+@media (prefers-color-scheme: dark) {
+  button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button) { color: #1B1412; }
+  button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):hover,
+  a.button:not(.secondary):hover { color: #1B1412; }
+}
 .search { display: flex; gap: 10px; margin: 18px 0 8px; }
 .search input { flex: 1 1 auto; min-width: 0; font-size: 17px; padding: 13px 18px; border-radius: 999px; box-shadow: var(--shadow); }
 .search button { flex: none; padding: 12px 24px; }
@@ -449,6 +454,7 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 
 .shot-trigger { position: relative; display: block; width: 100%; padding: 0; border: 0; background: transparent;
   cursor: zoom-in; text-align: left; }
+.shot-trigger:hover { background: transparent; border-color: transparent; }
 .shot-trigger .shot { display: block; width: 100%; }
 .shot-zoom-hint { position: absolute; right: 10px; bottom: 10px; padding: 4px 10px; border-radius: 999px;
   font-size: 12px; font-weight: 700; background: color-mix(in srgb, var(--text) 82%, transparent); color: var(--bg);
@@ -471,14 +477,18 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 .risk-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
 .risk-preset { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; cursor: pointer;
   border: 1px dashed var(--red); background: transparent; color: var(--red-deep); }
+.risk-preset:hover { background: var(--red-soft); border-color: var(--red); color: var(--red-deep); }
 .risk-preset.active { background: var(--red); border-style: solid; color: #FFFDF9; }
+.risk-preset.active:hover { background: var(--red-deep); border-color: var(--red-deep); color: #FFFDF9; }
 .risk-preset.clear { border-color: var(--line); color: var(--muted); }
+.risk-preset.clear:hover { background: var(--panel); border-color: var(--line); color: var(--text); }
 .risk-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
 .risk-pill { padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; cursor: pointer;
   border: 1.5px solid var(--line); background: var(--panel); color: var(--muted);
   transition: background .12s ease, border-color .12s ease, color .12s ease; }
-.risk-pill:hover { border-color: var(--red); color: var(--red-deep); }
+.risk-pill:hover { background: var(--beige); border-color: var(--red); color: var(--red-deep); }
 .risk-pill.active { background: var(--red-soft); border-color: var(--red); color: var(--red-deep); }
+.risk-pill.active:hover { background: var(--red-soft); border-color: var(--red-deep); color: var(--red-deep); }
 
 .sign-in { max-width: 420px; display: flex; flex-direction: column; gap: 12px; }
 .sign-in input[type=email], .sign-in input[type=password] { width: 100%; }
@@ -538,7 +548,9 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 /* ---------- language switch */
 .lang-switch { display: inline-flex; gap: 2px; margin-left: 14px; border: 1px solid var(--line); border-radius: 999px; padding: 2px; }
 .lang-switch button { background: none; border: 0; color: var(--muted); font: 700 12px/1 inherit; padding: 5px 9px; border-radius: 999px; cursor: pointer; box-shadow: none; }
+.lang-switch button:hover { background: var(--sand); color: var(--text); }
 .lang-switch button.on { background: var(--red); color: #fff; }
+.lang-switch button.on:hover { background: var(--red-deep); color: #fff; }
 .lang-switch.long { margin-left: 0; padding: 3px; }
 .lang-switch.long button { min-width: 72px; height: 40px; font-size: 14px; padding: 0 12px; }
 
@@ -656,7 +668,9 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
   width: fit-content; max-width: 100%; }
 .sub-tabs button { background: none; border: 0; box-shadow: none; padding: 5px 12px; border-radius: 999px; color: var(--muted);
   font-weight: 600; font-size: .88rem; }
+.sub-tabs button:hover { background: color-mix(in srgb, var(--panel) 65%, transparent); color: var(--red); }
 .sub-tabs button[aria-pressed="true"] { background: var(--panel); color: var(--red-deep); box-shadow: var(--shadow); }
+.sub-tabs button[aria-pressed="true"]:hover { background: var(--panel); color: var(--red-deep); }
 .usom-compose textarea { width: 100%; box-sizing: border-box; font: 14px/1.5 var(--mono); padding: 12px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .usom-compose input[type=text] { width: 100%; box-sizing: border-box; }

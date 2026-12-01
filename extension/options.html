@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cat-Egory Guard — Ayarlar</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #FBF6EE; color: #2A1E1A;
+      margin: 0; padding: 28px 18px; }
+    main { max-width: 660px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+    .head { display: flex; align-items: center; gap: 12px; }
+    .head img { width: 42px; height: 42px; }
+    h1 { margin: 0; font-size: 1.5rem; color: #C8352B; }
+    .card { background: #FFFDF9; border: 1px solid #E5D7C3; border-radius: 16px; padding: 20px;
+      box-shadow: 0 8px 24px rgba(42,30,26,.05); display: flex; flex-direction: column; gap: 12px; }
+    h2 { margin: 0; font-size: 1.05rem; }
+    label.opt { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-radius: 12px;
+      border: 1.5px solid #E5D7C3; cursor: pointer; }
+    label.opt:has(input:checked) { border-color: #C8352B; background: #FBE9E7; }
+    .opt small { display: block; color: #6E5D55; margin-top: 2px; line-height: 1.4; }
+    input[type="url"], textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px;
+      border: 1.5px solid #E5D7C3; background: #FFFDF9; font: 13px/1.45 ui-monospace, monospace; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+    button { padding: 10px 18px; border-radius: 999px; border: 0; background: #C8352B; color: #FFFDF9;
+      font-weight: 700; cursor: pointer; font-size: 14px; }
+    button:hover { background: #9E241C; }
+    button:disabled { opacity: .55; cursor: default; }
+    a { color: #C8352B; font-weight: 600; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .msg { padding: 10px 14px; border-radius: 12px; font-size: 13px; display: none; }
+    .msg.ok { display: block; background: #E6F4EA; color: #1E6B38; }
+    .msg.err { display: block; background: #FBE9E7; color: #9E241C; }
+    .muted { color: #6E5D55; font-size: 13px; margin: 0; line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="head">
+      <img src="icons/kostum.svg" alt="Kostüm">
+      <div>
+        <h1>Cat-Egory Guard — Ayarlar</h1>
+        <p class="muted">Tüm kontroller tarayıcınızda yerel SHA-256 önek listesiyle yapılır; geçmişiniz asla sunucuya gönderilmez.</p>
+      </div>
+    </div>
+
+    <form id="form" class="card">
+      <h2>Engelleme Profili</h2>
+      <label class="opt">
+        <input type="radio" name="mode" value="security" checked>
+        <span><strong>Güvenlik (Varsayılan — CC0)</strong>
+          <small>Yalnızca onaylanmış oltalama, zararlı yazılım, dolandırıcılık ve taklit siteler.</small></span>
+      </label>
+      <label class="opt">
+        <input type="radio" name="mode" value="family">
+        <span><strong>Aile Profili</strong>
+          <small>Güvenlik + yetişkin içerik, kumar, yasa dışı kumar, uyuşturucu, şiddet, silah, nefret ve proxy siteleri.</small></span>
+      </label>
+      <label class="opt">
+        <input type="radio" name="mode" value="business">
+        <span><strong>İş Yeri Profili</strong>
+          <small>Aile profilindeki tüm kategoriler + korsan içerik.</small></span>
+      </label>
+      <label class="opt">
+        <input type="radio" name="mode" value="custom">
+        <span><strong>Özel Liste / Profil Oluşturucu URL'si</strong>
+          <small><a href="https://cat-egory.org/feeds#custom-builder" target="_blank" rel="noopener noreferrer">Özel Liste Oluşturucu'dan ↗</a> aldığınız herhangi bir Cat-Egory URL'sini aşağıya yapıştırın (<code>custom.rpz</code>, <code>custom.txt</code> veya <code>guard.json</code> otomatik olarak yerel önek biçimine çevrilir).</small></span>
+      </label>
+
+      <input id="customUrl" type="url" placeholder="https://api.cat-egory.org/api/v1/feeds/custom.rpz?cats=adult-content,gambling,social-media">
+
+      <h2 style="margin-top: 8px;">Kişisel İzin Listesi (Asla Engelleme)</h2>
+      <p class="muted">Her satıra bir alan adı yazın (alt alan adlarını da kapsar):</p>
+      <textarea id="allowlist" rows="4" placeholder="ornek.com&#10;isyerim.com.tr"></textarea>
+
+      <div class="row">
+        <button id="save" type="submit">Kaydet ve Listeyi Güncelle</button>
+        <span id="summary" class="muted"></span>
+      </div>
+      <div id="msg" class="msg" role="status"></div>
+    </form>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>
