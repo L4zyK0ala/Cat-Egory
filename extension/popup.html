@@ -46,7 +46,12 @@
     <div class="stat"><div class="k">Bugün engellenen</div><div class="v" id="today">0</div></div>
     <div class="stat"><div class="k">Toplam engellenen</div><div class="v" id="total">0</div></div>
   </div>
-  <div class="meta" id="meta">Yükleniyor…</div>
+  <div class="meta">
+    <div>Profil: <span class="pill" id="profile">–</span></div>
+    <div>Yerel önek: <b id="count">0</b> · Son: <span id="when">–</span></div>
+    <div>Sıfır takip: sorgular cihazdan çıkmaz.</div>
+    <div id="err" style="color:#9E241C;display:none;"></div>
+  </div>
   <div class="row" style="margin-top: 12px;">
     <div class="btn-group">
       <button id="sync" type="button">Güncelle</button>

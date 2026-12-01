@@ -38,3 +38,4 @@ demo-dist/
 /frontend/.demo-build/
 extension/dist/
 extension/*.pdf
+extension/store-assets/

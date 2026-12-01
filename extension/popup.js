@@ -32,9 +32,17 @@ async function render() {
   const count = Number(data.count || 0).toLocaleString("tr-TR");
   const prof = PROFILE_LABELS[data.profileMode || "security"] || "Güvenlik (CC0)";
   const when = data.lastCheckedAt ? new Date(data.lastCheckedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "–";
-  const err = data.lastError ? `<br><span style="color:#9E241C">Hata: ${data.lastError}</span>` : "";
-  document.getElementById("meta").innerHTML =
-    `Profil: <span class="pill">${prof}</span><br>Yerel önek: <b>${count}</b> · Son: ${when}<br>Sıfır takip: sorgular cihazdan çıkmaz.${err}`;
+  document.getElementById("profile").textContent = prof;
+  document.getElementById("count").textContent = count;
+  document.getElementById("when").textContent = when;
+  const errEl = document.getElementById("err");
+  if (data.lastError) {
+    errEl.textContent = `Hata: ${data.lastError}`;
+    errEl.style.display = "block";
+  } else {
+    errEl.textContent = "";
+    errEl.style.display = "none";
+  }
 }
 
 document.getElementById("toggle").addEventListener("click", async () => {
