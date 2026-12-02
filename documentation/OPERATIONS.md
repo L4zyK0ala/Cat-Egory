@@ -281,7 +281,44 @@ $DC exec -T worker python -m classification.yasmama report      # any time; --da
   `CATEGORY_LOCAL_MAX_TRAIN` pages (20,000; ~450 MB of extra memory for ~5 minutes, which is why the worker's limit
   is 1.5 GB) and runs on the `classify` queue every `CATEGORY_LOCAL_TRAIN_HOURS` (168).
 
-Letting it answer on its own is a later, separate decision, per category and threshold, taken from these numbers.
+Letting it answer on its own is a separate decision, taken from these numbers: the cascade below.
+
+#### Faz 3: the tiered cascade (off by default)
+
+With `CATEGORY_LOCAL_CASCADE=true` Yaş Mama answers some pages itself instead of EVREN
+(`cascade_classify` in `classification/yasmama.py`, called from `backend/app/classify_tasks.py`). A category
+**graduates** when the current model's held-out pages show, at the ALONE threshold, at least
+`CATEGORY_LOCAL_CASCADE_MIN_SAMPLES` (25) guesses with a precision of at least `CATEGORY_LOCAL_CASCADE_MIN_PRECISION`
+(0.97). Sensitive categories (`classification/confidence.SENSITIVE`) never graduate. Graduation is recomputed from
+the current model's metrics, so a weekly model that falls below the gate takes the category back to EVREN.
+
+A page is answered locally only if all of these hold; otherwise EVREN is asked as before:
+
+- the domain is not human-verified, has no active threat record, and did not come from a threat or look-alike watch
+  (`ct-brand-watch`, `ct-mirror-watch`, `octryx`, `phishing-candidates`);
+- the page was fetched, has text, and shows no prompt-injection signs;
+- the scan is not in the audit sample: a fixed `CATEGORY_LOCAL_CASCADE_AUDIT_RATE` (0.05) of eligible scans, chosen
+  by a hash of the scan id, still goes to EVREN so drift stays visible;
+- the model's top category has graduated and its calibrated confidence is at least `CATEGORY_LOCAL_CASCADE_THRESHOLD`
+  (0.90).
+
+The local answer then goes through the same decision code as an EVREN answer (confidence policy, review queue,
+publication): it is stored as an AI prediction with provider `yasmama` and prompt version `yasmama-cascade-v1`,
+no tokens, and the guess is also kept in `local_predictions`. It never carries secondary or risk categories, so the
+risk hints EVREN would add to such a page are not made; the page-proof detector still runs after it. Any error in the
+cascade falls back to EVREN. The admin tab "Yaş Mama" shows whether the cascade is on, the graduated categories and
+the EVREN calls saved (predictions by `yasmama` in the chosen window).
+
+The cascade never grades or teaches itself: a published label whose prediction came from `yasmama` is not a
+training label (`snapshot` skips it unless a person or the community later decided the domain), so held-out
+precision and graduation are measured only against EVREN's answers and people's decisions; and the live agreement
+leaves out the cascade's own guesses, which point at its own answer instead of EVREN's. People's later decisions
+on cascade-answered domains still count in the live "people" numbers.
+
+Switch on: check the graduated categories in the admin tab (or `python -m classification.yasmama report`) for the
+current model, set `CATEGORY_LOCAL_CASCADE=true` in `.env`, then `$DC up -d`. Switch off the same way; nothing has
+to be undone. Pages answered locally keep their answer until a re-scan asks EVREN again (an unchanged page keeps it up
+to `CATEGORY_RECLASSIFY_UNCHANGED_DAYS`, like any AI answer).
 
 ### Demand: what visitors look up (admin "Yönelim" tab)
 

@@ -7,10 +7,11 @@ live publication thresholds: ``confidence_auto_approve`` for sensitive categorie
 (``local_class_balance``), and stratified/human-first sampling keeps rare categories and human decisions inside
 ``local_max_train``. It runs on the CPU in the worker and costs nothing per page.
 
-For now it only runs in **shadow mode** (``CATEGORY_LOCAL_SHADOW=true``): after every AI answer its guess is stored
-in ``local_predictions`` and compared, by ``report``, with the AI and with people. It never publishes a category,
-never opens a review and never says anything about threats. Whether it may answer on its own one day is decided
-from those numbers, per category and confidence threshold.
+In **shadow mode** (``CATEGORY_LOCAL_SHADOW=true``) its guess after every AI answer is stored in
+``local_predictions`` and compared, by ``report``, with the AI and with people; there it never publishes a category,
+never opens a review and never says anything about threats. The Faz 3 cascade (``CATEGORY_LOCAL_CASCADE``, off by
+default, ``cascade_classify``) lets it answer confident pages of graduated ordinary categories instead of the AI;
+those answers (provider ``yasmama``) are kept out of the training labels and out of the live agreement.
 
     python -m classification.yasmama train     # snapshot the labels, train, store the model (runs in the worker)
     python -m classification.yasmama report    # held-out scores and live shadow agreement (Markdown)
@@ -43,7 +44,7 @@ from urllib.parse import urlsplit
 import numpy as np
 from scipy import sparse
 from scipy.optimize import minimize_scalar
-from sqlalchemy import case, delete, exists, func, select, true, update
+from sqlalchemy import case, delete, exists, func, or_, select, true, update
 from sqlalchemy.orm import Session
 
 from classification.confidence import SENSITIVE
@@ -475,8 +476,13 @@ def snapshot(session: Session, settings: Settings) -> dict[str, int]:
         select(DomainCategory.domain_id, DomainCategory.category_id, DomainCategory.origin, DomainCategory.confidence,
                Domain.normalized_domain)
         .join(Domain, Domain.id == DomainCategory.domain_id)
+        .outerjoin(AIPrediction, AIPrediction.id == DomainCategory.ai_prediction_id)
         .where(DomainCategory.is_primary, DomainCategory.valid_to.is_(None), Domain.is_active,
-               DomainCategory.origin.in_(origins), ~threat)).all()
+               DomainCategory.origin.in_(origins), ~threat,
+               # the cascade's own published answers (Faz 3) are not labels: the model would learn from itself and
+               # grade its graduation against its own answers
+               or_(DomainCategory.origin != AssignmentOrigin.AI,
+                   AIPrediction.provider.is_distinct_from(CASCADE_PROVIDER)))).all()
     labelled = {
         r.domain_id: r
         for r in rows
@@ -704,6 +710,7 @@ def shadow(session: Session, scan: ScanResult, ai_prediction_id: int | None, sto
 
 # --------------------------------------------------------------------------- Faz 3: tiered cascade
 
+CASCADE_PROVIDER = "yasmama"  # AIPrediction.provider of answers the cascade published instead of the AI
 CASCADE_BLOCKED_SOURCES = frozenset({"ct-brand-watch", "ct-mirror-watch", "octryx", "phishing-candidates"})
 
 
@@ -757,7 +764,7 @@ def cascade_classify(
     """
     from ai_providers.prompting import detect_injection
     from ai_providers.schemas import ClassificationOutput, ProviderResult, ValidationStatus
-    from database.models import ClassificationStatus, DataSource, DomainSource, ThreatIntelligence
+    from database.models import ClassificationStatus, DataSource, DomainSourceRecord, ThreatIntelligence
 
     if not settings.local_cascade or store is None:
         return None
@@ -765,7 +772,7 @@ def cascade_classify(
         return None
     if data.not_fetched:
         return None
-    if detect_injection(data):
+    if detect_injection(data.title, data.meta_description, data.text, data.html, *data.open_graph.values()):
         return None
     # Never bypass EVREN/human review for active threats or threat/lookalike discovery sources.
     has_threat = session.scalar(
@@ -777,8 +784,8 @@ def cascade_classify(
         return None
     watch_src = session.scalar(
         select(DataSource.slug)
-        .join(DomainSource, DomainSource.source_id == DataSource.id)
-        .where(DomainSource.domain_id == domain.id, DataSource.slug.in_(CASCADE_BLOCKED_SOURCES))
+        .join(DomainSourceRecord, DomainSourceRecord.source_id == DataSource.id)
+        .where(DomainSourceRecord.domain_id == domain.id, DataSource.slug.in_(CASCADE_BLOCKED_SOURCES))
         .limit(1)
     )
     if watch_src is not None:
@@ -822,6 +829,7 @@ def cascade_classify(
         return None
     latency_ms = max(1, int((time.monotonic() - started) * 1000))
     output = ClassificationOutput(
+        domain=domain.normalized_domain,
         primary_category=cat,
         secondary_categories=[],
         risk_categories=[],
@@ -831,7 +839,7 @@ def cascade_classify(
         requires_human_review=False,
     )
     result = ProviderResult(
-        provider="yasmama",
+        provider=CASCADE_PROVIDER,
         model=model.version,
         prompt_version="yasmama-cascade-v1",
         taxonomy_version=taxonomy_version,
@@ -932,6 +940,7 @@ ALONE = 0.8  # the confidence the daily view follows: above it the model could o
 
 def live(session: Session, settings: Settings, *, now: datetime | None = None, days: int = 30) -> dict:
     """Shadow guesses of the last ``days`` days (Türkiye days, today included) against the AI and against people.
+    Guesses the cascade published itself are left out: they have no AI answer to compare with.
 
     ``compared`` counts guesses next to a valid AI answer at or above the publication confidence (``confidence_auto_approve``
     for sensitive categories, ``confidence_auto_approve_ordinary`` otherwise); only those count as agreement."""
@@ -948,7 +957,9 @@ def live(session: Session, settings: Settings, *, now: datetime | None = None, d
                LocalPrediction.confidence, AIPrediction.primary_category_id.label("ai"),
                (AIPrediction.validation_status == ValidationStatus.VALID) & (AIPrediction.confidence >= min_conf))
         .outerjoin(AIPrediction, AIPrediction.id == LocalPrediction.ai_prediction_id)
-        .where(LocalPrediction.created_at >= since).order_by(LocalPrediction.created_at)).all()
+        # a cascade guess points at its own answer, not at the AI's: comparing them would always agree
+        .where(LocalPrediction.created_at >= since, AIPrediction.provider.is_distinct_from(CASCADE_PROVIDER))
+        .order_by(LocalPrediction.created_at)).all()
     days_out: dict[str, dict] = {}
     pairs: list[tuple[str, float, str]] = []
     for created, version, mine, p, ai, confident in rows:

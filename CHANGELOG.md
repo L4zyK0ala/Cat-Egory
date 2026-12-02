@@ -5,9 +5,52 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Browser extension
+- **Cat-Egory Guard** (`extension/`, Manifest V3, 0.2.0) for Chrome, Edge, Brave and Firefox. Once an hour it
+  downloads `guard.json` (below, `ETag`/304); every top-level navigation's hostname and its parent names are hashed in
+  the browser (SHA-256, first 16 hex characters) and compared with that list, so no visited URL or hostname leaves
+  the device. A hit opens a local warning page (back, the domain's Cat-Egory record, or proceed for this browser
+  session). Options page: profile (security, family, business, or any Cat-Egory list URL from the custom list
+  builder, turned into its `guard.json` form), a personal allow list (covers subdomains); the popup shows today's and
+  total blocks, the number of prefixes and the last sync, and pauses protection. `extension/package.sh` builds the
+  store ZIPs (`dist/`, ignored; the Firefox build uses background scripts and declares no data collection). Live on
+  Microsoft Edge Add-ons since 2026-12-02; Chrome Web Store and Firefox Add-ons are reviewing it.
+
+### Feeds
+- `GET /api/v1/feeds/guard.json`: the extension's index, the sorted 16-hex SHA-256 prefixes of a list's domains with
+  `version`, `profile`, `license` and `count`. `?profile=security` (default; the confirmed own threats, CC0 1.0),
+  `family` or `business` (the router profiles' categories, CC BY 4.0), or `?cats=a,b&security=true|false` for a
+  custom set. `ETag`/304, `Cache-Control: max-age=900`, `HEAD` supported.
+- `GET /api/v1/feeds/custom.{txt,hosts,rpz,adblock}?cats=&security=`: one list built on request from up to 25
+  content or risk categories, with or without all confirmed threats. Content categories follow the published-list
+  rules (no flagged domains); unknown ids and an empty selection answer 422.
+- `/feeds`: a custom list builder with presets (family, business, security only) that writes the list URL for a
+  router, a DNS filter or the extension.
+
+### Threats
+- **Campaigns:** confirmed own threats of the last 1–90 days that share a page text fingerprint, an origin IP (big
+  CDN and PaaS ranges left out) or dedicated name servers (mass-market DNS hosts left out) are grouped
+  (`threats/campaigns.py`). Admin threat page tab "Kampanyalar", `GET /api/v1/admin/threats/campaigns?days=&min_size=`
+  (`reviews:write`).
+- Review cards list up to eight confirmed threats on the same infrastructure or template as the reviewed page
+  (`related_threats`). A hint for the reviewer only: nothing is flagged because of it.
+
+### Classification
+- **Yaş Mama Faz 3, the tiered cascade** (off by default, `CATEGORY_LOCAL_CASCADE`): for ordinary categories whose
+  held-out precision at the ALONE threshold has passed the gate, a confident local answer is published without
+  calling EVREN; everything else, and a fixed sample of the rest, still goes to EVREN. Settings and rules:
+  documentation/OPERATIONS.md. The admin Yaş Mama tab shows whether it is on, the categories that passed and the
+  EVREN calls saved.
+- The cascade as first committed could never answer: every page raised inside it (the prompt-injection check got
+  the whole input instead of its texts, the watch-source check imported a model that does not exist, and the answer
+  lacked its `domain`) and quietly fell back to EVREN. Fixed and covered by an end-to-end test.
+- The cascade does not learn from or grade itself: its published answers are no training labels (unless a person
+  decides the domain later), and the live agreement leaves out its own guesses, which would always agree.
+
 ### Site
 - Threat Radar: Kostüm sits beside a little radar screen, watching a fly that loops round it and swatting at it,
   always a moment too late (`CatHunt`). Decorative, hidden from assistive technology, still without motion.
+- Buttons keep readable text on hover across the site (light and dark), including the language switch and sub-tabs.
 
 ### Fixes
 - Lazer Pointer `page_proven_v5`: the ClickFix rule no longer flags pages that only talk about ClickFix. An article
@@ -16,6 +59,11 @@ release may contain breaking changes.
   copy button for other text does not count). The rule id stays `page_proven_v5`, so the gate's count is kept.
 
 ### Admin console
+- **Overview** (`/admin`): pending category and threat reviews, moderation, USOM queue, abuse report drafts, today's
+  decisions and scan states in one place (`GET /api/v1/admin/overview`, any admin or moderator scope). The navigation
+  is grouped and shows live counts next to the queues; the key bar has a sign-out button.
+- Quick review: click the screenshot for a full-size view (Escape closes it), and a risk box with a
+  "phishing + look-alike" preset and a clear button, open by default for threat and look-alike cases.
 - Yaş Mama's daily chart: the "new model" labels sit in their own strip above the plot, one row per crowded
   group, so labels of models a day apart no longer overlap each other or the lines.
 

@@ -77,9 +77,11 @@ If EVREN becomes too expensive after the free period, most pages should not need
 trains a CPU-only classifier on the labels Cat-egory already has (people's decisions and confident published
 answers) and runs it in **shadow mode**: it guesses next to every EVREN answer, publishes nothing, and its report
 shows how often it would have been right, per category and confidence threshold, on pages it never saw and against
-live EVREN answers. Only with those numbers would a later change let it answer the easy pages alone and keep EVREN
-for the hard ones (low local confidence, rare categories, image-only pages); threat flags stay with people.
-Re-scans of unchanged pages already skip the model (`classification/unchanged.py`). Operation:
+live EVREN answers. The Faz 3 cascade (`CATEGORY_LOCAL_CASCADE`, off by default) uses those numbers: in ordinary
+categories that passed the held-out gate it answers confident pages alone and keeps EVREN for the hard ones (low
+local confidence, sensitive or rare categories, threat and look-alike leads, image-only pages) plus a 5 % audit
+sample; threat flags stay with people. Re-scans of unchanged pages already skip the model
+(`classification/unchanged.py`). Operation:
 [OPERATIONS.md](OPERATIONS.md#yaş-mama-the-local-classifier-shadow-mode).
 
 ## Where the key lives

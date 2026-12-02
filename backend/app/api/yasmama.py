@@ -120,7 +120,7 @@ def _macro(metrics: dict) -> float | None:
 @router.get("", response_model=YasMamaOut, summary="Yaş Mama: trained models and shadow agreement per day")
 def yasmama(days: int = Query(30, ge=1, le=90), _: Principal = Depends(require("scans:read")),
             session: Session = Depends(get_session)) -> YasMamaOut:
-    from classification.yasmama import ALONE, graduated_categories, live  # NumPy and SciPy: loaded on first use
+    from classification.yasmama import ALONE, CASCADE_PROVIDER, graduated_categories, live  # NumPy and SciPy: loaded on first use
 
     settings = get_settings()
     rows = list(session.scalars(select(LocalModel).order_by(LocalModel.trained_at, LocalModel.id)))
@@ -138,7 +138,7 @@ def yasmama(days: int = Query(30, ge=1, le=90), _: Principal = Depends(require("
     saved = (
         session.scalar(
             select(func.count(AIPrediction.id)).where(
-                AIPrediction.provider == "yasmama",
+                AIPrediction.provider == CASCADE_PROVIDER,
                 AIPrediction.created_at >= since_dt,
             )
         )

@@ -328,3 +328,79 @@ def test_the_admin_tab_shows_models_and_days(engine, clean, client, admin):
     assert body["daily"][-1]["guesses"] == 1 and body["daily"][-1]["agree"] == 1
     assert {c["category"] for c in body["categories"]} <= set(WORDS)
     assert client.get("/api/v1/admin/yasmama?days=91", headers=admin).status_code == 422
+
+
+# --------------------------------------------------------------------------- Faz 3: the cascade
+
+CASCADE = S.model_copy(update={"local_cascade": True, "local_cascade_audit_rate": 0.0, "local_cascade_threshold": 0.5,
+                               "local_cascade_min_samples": 5, "confidence_auto_approve_ordinary": 0.6,
+                               "confidence_extra_validation": 0.55})  # the toy model is not very sure
+
+
+def graduate(engine, category="news"):
+    """Give the current model held-out scores that pass the gate for ``category`` (the toy corpus is too small)."""
+    with Session(engine) as s, s.begin():
+        row = s.scalar(select(LocalModel).where(LocalModel.is_current))
+        metrics = dict(row.metrics)
+        metrics["categories"] = {**metrics["categories"], category: {
+            "pages": 30, "guessed": 30, "correct": 30, "alone_guessed": 30, "alone_correct": 30}}
+        row.metrics = metrics
+
+
+def test_the_cascade_answers_a_graduated_category_without_the_ai(engine, clean):
+    from database.models import AIPrediction
+
+    store = trained(engine)
+    graduate(engine)
+    scan_id = make_scan(engine, text="son dakika gündem manşet haber", title="Daily News")
+    ai = Scripted()
+    with Session(engine) as s, s.begin():
+        out = classify_tasks.classify_scan(s, scan_id, CASCADE, provider=ai, store=store)
+    assert ai.calls == 0 and out.action == "applied"
+    with Session(engine) as s:
+        pred = s.get(AIPrediction, out.prediction_ids[0])
+        assert pred.provider == yasmama.CASCADE_PROVIDER and pred.primary_category_id == "news"
+        assert s.scalar(select(LocalPrediction)).ai_prediction_id == pred.id
+        assert s.scalar(select(Domain).where(Domain.normalized_domain == "news.example.com")).primary_category_id == "news"
+
+    # not graduated, or picked for the audit sample: the AI answers as before
+    for settings in (CASCADE.model_copy(update={"local_cascade_min_samples": 31}),
+                     CASCADE.model_copy(update={"local_cascade_audit_rate": 1.0})):
+        scan_id = make_scan(engine, text="son dakika gündem manşet haber", title="Daily News")
+        ai = Scripted()
+        with Session(engine) as s, s.begin():
+            classify_tasks.classify_scan(s, scan_id, settings, provider=ai, store=store)
+        assert ai.calls == 1
+
+
+def test_the_cascade_neither_trains_on_nor_grades_its_own_answers(engine, clean):
+    from datetime import UTC, datetime
+
+    store = trained(engine)
+    graduate(engine)
+    with Session(engine) as s, s.begin():
+        snapshot(s, CASCADE)
+    before = examples(engine)
+    with Session(engine) as s:
+        before_live = yasmama.live(s, CASCADE, now=datetime.now(UTC), days=1)
+    scan_id = make_scan(engine, name="cascade.example.com", text="son dakika gündem manşet haber", title="Daily News")
+    with Session(engine) as s, s.begin():
+        assert classify_tasks.classify_scan(s, scan_id, CASCADE, provider=Scripted(), store=store).action == "applied"
+        assert s.scalar(select(Domain).where(Domain.normalized_domain == "cascade.example.com")).primary_category_id == "news"
+
+    with Session(engine) as s, s.begin():
+        snapshot(s, CASCADE)
+    assert examples(engine) == before  # its published answer is no training label
+    with Session(engine) as s:
+        after_live = yasmama.live(s, CASCADE, now=datetime.now(UTC), days=1)
+    assert after_live["compared"] == before_live["compared"] and after_live["daily"] == before_live["daily"]
+
+    # a person's decision on the same domain is a label again
+    with Session(engine) as s, s.begin():
+        dc = s.scalar(select(DomainCategory).join(Domain).where(Domain.normalized_domain == "cascade.example.com",
+                                                               DomainCategory.is_primary,
+                                                               DomainCategory.valid_to.is_(None)))
+        dc.origin = AssignmentOrigin.HUMAN
+    with Session(engine) as s, s.begin():
+        snapshot(s, CASCADE)
+    assert examples(engine)["cascade.example.com"] == ("news", "human")
