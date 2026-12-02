@@ -82,7 +82,10 @@ function hostCandidates(hostname) {
 function resolveGuardUrl(mode, rawCustomUrl) {
   if (mode === "family") return `${API_BASE}/guard.json?profile=family`;
   if (mode === "business") return `${API_BASE}/guard.json?profile=business`;
-  if (mode === "custom" && rawCustomUrl) {
+  if (mode === "custom" && !String(rawCustomUrl || "").trim()) {
+    throw new Error("Özel liste için bir Cat-Egory liste URL'si girin.");
+  }
+  if (mode === "custom") {
     try {
       const u = new URL(rawCustomUrl.trim());
       if (u.origin !== "https://api.cat-egory.org") {
@@ -114,9 +117,26 @@ function resolveGuardUrl(mode, rawCustomUrl) {
   return `${API_BASE}/guard.json`;
 }
 
+/** Allow-list entry -> bare hostname. Accepts "ornek.com", "*.ornek.com", "ornek.com/yol",
+ * "ornek.com:8443" and full URLs such as "https://ornek.com/sayfa?x=1". */
+function normalizeHost(raw) {
+  let s = String(raw).trim().toLowerCase();
+  if (!s) return "";
+  if (s.includes("://")) {
+    try {
+      s = new URL(s).hostname;
+    } catch {
+      return "";
+    }
+  } else {
+    s = s.split(/[/?#]/)[0].replace(/:\d+$/, "");
+  }
+  return s.replace(/^\*\./, "").replace(/^\.+|\.+$/g, "");
+}
+
 function parseAllowlist(raw) {
   if (!Array.isArray(raw)) return new Set();
-  return new Set(raw.map((x) => String(x).trim().toLowerCase().replace(/^\*\./, "")).filter(Boolean));
+  return new Set(raw.map(normalizeHost).filter(Boolean));
 }
 
 function isAllowedHost(host) {
@@ -231,11 +251,16 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await syncFeed(false);
 });
 
-chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
-  if (details.frameId !== 0) return;
-  await ensureLoaded();
-  if (!enabled || prefixSet.size === 0) return;
+/* Last top-level host checked per tab. onBeforeNavigate only sees the first URL of a
+ * navigation; HTTP redirects (URL shorteners, open redirects) and back/forward-cache
+ * restores are caught in onCommitted, which skips the host onBeforeNavigate already
+ * checked so a block is not counted twice. */
+const checkedHost = new Map();
 
+chrome.tabs.onRemoved?.addListener((tabId) => checkedHost.delete(tabId));
+
+async function checkNavigation(details, phase) {
+  if (details.frameId !== 0) return;
   let parsed;
   try {
     parsed = new URL(details.url);
@@ -244,6 +269,11 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
   }
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
   const host = parsed.hostname.toLowerCase();
+  if (phase === "committed" && checkedHost.get(details.tabId) === host) return;
+  checkedHost.set(details.tabId, host);
+
+  await ensureLoaded();
+  if (!enabled || prefixSet.size === 0) return;
   if (host === "cat-egory.org" || host.endsWith(".cat-egory.org") || host === "localhost") return;
   if (isAllowedHost(host)) return;
 
@@ -267,7 +297,10 @@ chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
       return;
     }
   }
-});
+}
+
+chrome.webNavigation.onBeforeNavigate.addListener((details) => checkNavigation(details, "before"));
+chrome.webNavigation.onCommitted.addListener((details) => checkNavigation(details, "committed"));
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === "sync") {

@@ -13,11 +13,13 @@ document.getElementById("back").addEventListener("click", () => {
 });
 
 document.getElementById("proceed").addEventListener("click", async () => {
-  if (!targetUrl) return;
-  let proceedHost = host;
+  let target;
   try {
-    proceedHost = new URL(targetUrl).hostname.toLowerCase();
-  } catch { /* fallback */ }
-  await chrome.runtime.sendMessage({ type: "allowOnce", host: proceedHost });
-  location.replace(targetUrl);
+    target = new URL(targetUrl);
+  } catch {
+    return;
+  }
+  if (target.protocol !== "http:" && target.protocol !== "https:") return;
+  await chrome.runtime.sendMessage({ type: "allowOnce", host: target.hostname.toLowerCase() });
+  location.replace(target.href);
 });

@@ -29,6 +29,13 @@ document.getElementById("form").addEventListener("submit", async (e) => {
     .map((s) => s.trim().toLowerCase())
     .filter(Boolean);
 
+  if (mode === "custom" && !customUrl) {
+    msg.className = "msg err";
+    msg.textContent = "Özel liste için bir Cat-Egory liste URL'si girin.";
+    document.getElementById("customUrl").focus();
+    return;
+  }
+
   btn.disabled = true;
   btn.textContent = "Güncelleniyor…";
   msg.className = "msg";
@@ -47,6 +54,9 @@ document.getElementById("form").addEventListener("submit", async (e) => {
     msg.className = "msg ok";
     msg.textContent = `Ayarlar kaydedildi. ${count} yerel alan adı öneki yüklendi.`;
     document.getElementById("summary").textContent = `Yüklü önek: ${count}`;
+    // Show the allow list as stored (URLs pasted into it are reduced to hostnames).
+    const stored = await chrome.storage.local.get(["allowlist"]);
+    if (Array.isArray(stored.allowlist)) document.getElementById("allowlist").value = stored.allowlist.join("\n");
   } else {
     msg.className = "msg err";
     msg.textContent = `Güncellenemedi: ${res?.error || "bilinmeyen hata"}`;

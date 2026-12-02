@@ -6,7 +6,7 @@ release may contain breaking changes.
 ## [Unreleased]
 
 ### Browser extension
-- **Cat-Egory Guard** (`extension/`, Manifest V3, 0.2.1) for Chrome, Edge, Brave and Firefox. Once an hour it
+- **Cat-Egory Guard** (`extension/`, Manifest V3, 0.2.2) for Chrome, Edge, Brave and Firefox. Once an hour it
   downloads `guard.json` (below, `ETag`/304); every top-level navigation's hostname and its parent names are hashed in
   the browser (SHA-256, first 16 hex characters) and compared with that list, so no visited URL or hostname leaves
   the device. A hit opens a local warning page (back, the domain's Cat-Egory record, or proceed for this browser
@@ -20,6 +20,12 @@ release may contain breaking changes.
   the security list (1,123 prefixes instead of 4,524), and until the next restart that worker also ignored a paused
   state and the allow list. Every listener now waits for the stored settings first, and a list that does not match
   the saved profile is fetched again on the next wake, which repairs installs the bug already hit.
+- Guard 0.2.2: HTTP redirects no longer slip past the check. Only the first URL of a navigation was checked, so a
+  shortener or open redirect that led to a listed domain opened it; the committed URL is now checked too (a host
+  already checked for that navigation is skipped, so a block is counted once). The warning page is no longer a web
+  accessible resource, so sites cannot detect the extension or frame its "proceed" button. Smaller: "proceed" only
+  opens http/https URLs; allow-list entries pasted as URLs (`https://ornek.com/yol`) or with a port are reduced to
+  the hostname; the custom profile with an empty URL shows an error instead of silently using the security list.
 
 ### Feeds
 - `GET /api/v1/feeds/guard.json`: the extension's index, the sorted 16-hex SHA-256 prefixes of a list's domains with
