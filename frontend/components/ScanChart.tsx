@@ -1,15 +1,17 @@
 import { formatDay, intl, type Locale, type T } from "@/lib/i18n";
 
-type Day = { day: string; succeeded: number; blocked: number; failed: number };
+type Day = { day: string; succeeded: number; blocked: number; failed: number; categorized: number };
 
 /** The last 14 days, oldest first, Türkiye time; days without a finished scan count as zero. */
-export function lastDays(daily: Record<string, Record<string, number>>, generatedAt: string): Day[] {
+export function lastDays(daily: Record<string, Record<string, number>>, generatedAt: string,
+                         categorized: Record<string, number> = {}): Day[] {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Istanbul" }).format(new Date(generatedAt));
   const base = Date.parse(`${today}T12:00:00Z`);
   return Array.from({ length: 14 }, (_, i) => {
     const day = new Date(base - (13 - i) * 86_400_000).toISOString().slice(0, 10);
     const c = daily[day] ?? {};
-    return { day, succeeded: c.succeeded ?? 0, blocked: c.blocked ?? 0, failed: c.failed ?? 0 };
+    return { day, succeeded: c.succeeded ?? 0, blocked: c.blocked ?? 0, failed: c.failed ?? 0,
+             categorized: categorized[day] ?? 0 };
   });
 }
 

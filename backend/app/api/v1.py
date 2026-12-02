@@ -472,6 +472,15 @@ def stats(response: Response, client: redis.Redis = Depends(get_redis),
     daily_out: dict[str, dict[str, int]] = {}
     for day, status, n in daily:
         daily_out.setdefault(day.isoformat(), {})[str(status)] = n
+    # domains that got their first published category that day (AI, a person, or Yaş Mama), still listed today
+    first = (select(DomainCategory.domain_id, func.min(DomainCategory.valid_from).label("at"))
+             .where(DomainCategory.is_primary).group_by(DomainCategory.domain_id).subquery())
+    first_day = cast(func.timezone(func.make_interval(0, 0, 0, 0, offset), first.c.at), Date).label("day")
+    categorized_daily = {day.isoformat(): n for day, n in session.execute(
+        select(first_day, func.count()).join(Domain, Domain.id == first.c.domain_id)
+        .where(first.c.at >= today - timedelta(days=13), Domain.is_active,
+               Domain.classification_status.in_((ClassificationStatus.CLASSIFIED, ClassificationStatus.VERIFIED)))
+        .group_by("day")).all()}
     # Same rules as the domain page: public threat records on published domains. Domains flagged as a whole and
     # single reported URLs (on otherwise legitimate sites) are counted apart.
     def threat_counts(scope: ColumnElement[bool], counted: InstrumentedAttribute) -> dict:
@@ -503,6 +512,7 @@ def stats(response: Response, client: redis.Redis = Depends(get_redis),
         "threats": threats,
         "threat_urls": threat_urls,
         "daily_scans": daily_out,
+        "daily_categorized": categorized_daily,
     }
     if settings.stats_cache_seconds > 0:
         try:

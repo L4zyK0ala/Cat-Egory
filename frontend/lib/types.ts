@@ -22,5 +22,6 @@ export type Stats = {
   category_distribution: { category: string; domains: number }[]; threats: Record<string, number>;
   threat_urls: Record<string, number>;
   daily_scans: Record<string, Record<string, number>>;
+  daily_categorized?: Record<string, number>;  // first published category per day (absent from older APIs)
 };
 export type Feed = { name: string; url: string; version: string; records: number; sha256: string; license: string; taxonomy_version: string; generated_at: string };

@@ -33,7 +33,7 @@ export default async function Dashboard() {
   const rate = stats?.ai_valid_answer_rate_30d;
   const n = (v: number) => v.toLocaleString(intl(locale));
   const maxDist = Math.max(1, ...(stats?.category_distribution ?? []).map((d) => d.domains));
-  const days = stats ? lastDays(stats.daily_scans, stats.generated_at) : [];
+  const days = stats ? lastDays(stats.daily_scans, stats.generated_at, stats.daily_categorized) : [];
   const scanned = days.some((d) => d.succeeded + d.blocked + d.failed > 0);
   // single-page flags are rare: the column shows only when there is one
   const pages = Object.values(stats?.threat_urls ?? {}).some((v) => v > 0);
@@ -152,7 +152,7 @@ export default async function Dashboard() {
               </div>
             </section>
           </div>
-          <h2>{t("Daily Scanning (Last 14 Days)", "Günlük Tarama (Son 14 Gün)")} <Hint text={t("Finished scans per day, Türkiye time. Succeeded: the page was read. Blocked: robots.txt or our safety rules refused it. Failed: the site did not answer, or our scanner had a problem (retried within hours).", "Türkiye saatine göre günlük biten taramalar. Başarılı: sayfa okundu. Engellendi: robots.txt ya da güvenlik kurallarımız izin vermedi. Başarısız: site yanıt vermedi veya tarayıcımızda bir sorun oldu (birkaç saat içinde yeniden denenir).")} /></h2>
+          <h2>{t("Daily Scanning (Last 14 Days)", "Günlük Tarama (Son 14 Gün)")} <Hint text={t("Finished scans per day, Türkiye time. Succeeded: the page was read. Blocked: robots.txt or our safety rules refused it. Failed: the site did not answer, or our scanner had a problem (retried within hours). Categorized (in the table): sites that got their first category that day.", "Türkiye saatine göre günlük biten taramalar. Başarılı: sayfa okundu. Engellendi: robots.txt ya da güvenlik kurallarımız izin vermedi. Başarısız: site yanıt vermedi veya tarayıcımızda bir sorun oldu (birkaç saat içinde yeniden denenir). Kategorilendirilen (tabloda): o gün ilk kez kategori alan siteler.")} /></h2>
           <div className="panel scan-panel">
             {!scanned ? <p className="muted">{t("No finished scans yet.", "Henüz biten tarama yok.")}</p> : (
               <>
@@ -160,11 +160,12 @@ export default async function Dashboard() {
                 <details>
                   <summary>{t("Show the table", "Tabloyu göster")}</summary>
                   <table>
-                    <thead><tr><th>{t("Day", "Gün")}</th><th className="num">{t("Succeeded", "Başarılı")}</th><th className="num">{t("Blocked", "Engellendi")}</th><th className="num">{t("Failed", "Başarısız")}</th></tr></thead>
+                    <thead><tr><th>{t("Day", "Gün")}</th><th className="num">{t("Succeeded", "Başarılı")}</th><th className="num">{t("Blocked", "Engellendi")}</th><th className="num">{t("Failed", "Başarısız")}</th><th className="num">{t("Categorized", "Kategorilendirilen")}</th></tr></thead>
                     <tbody>
                       {[...days].reverse().map((d) => (
                         <tr key={d.day}><td>{formatDay(locale, d.day)}</td><td className="num">{n(d.succeeded)}</td>
-                          <td className="num">{n(d.blocked)}</td><td className="num">{n(d.failed)}</td></tr>
+                          <td className="num">{n(d.blocked)}</td><td className="num">{n(d.failed)}</td>
+                          <td className="num">{n(d.categorized)}</td></tr>
                       ))}
                     </tbody>
                   </table>

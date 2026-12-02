@@ -51,6 +51,8 @@ release may contain breaking changes.
 - Threat Radar: Kostüm sits beside a little radar screen, watching a fly that loops round it and swatting at it,
   always a moment too late (`CatHunt`). Decorative, hidden from assistive technology, still without motion.
 - Buttons keep readable text on hover across the site (light and dark), including the language switch and sub-tabs.
+- Home page, daily scanning table: a "Categorized" column, the sites that got their first category that day
+  (`daily_categorized` in `GET /api/v1/stats`, Türkiye time).
 
 ### Fixes
 - Lazer Pointer `page_proven_v5`: the ClickFix rule no longer flags pages that only talk about ClickFix. An article
