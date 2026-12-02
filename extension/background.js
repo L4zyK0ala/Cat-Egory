@@ -148,6 +148,35 @@ async function loadFromStorage() {
   await updateBadge();
 }
 
+/* MV3 service workers are stopped when idle and restarted by alarms, navigations and
+ * messages with every module-level variable back at its default. Each listener awaits
+ * ensureLoaded() so it never acts on defaults (security profile, protection on, empty
+ * allowlist) instead of the user's saved settings. */
+let ready = null;
+function ensureLoaded() {
+  if (!ready) {
+    ready = loadFromStorage().catch((err) => {
+      ready = null;
+      throw err;
+    });
+  }
+  return ready;
+}
+
+/** Re-sync when the stored list does not match the saved profile (e.g. after the old
+ * restart bug replaced a family/business/custom list with the default security list). */
+async function healStaleFeed() {
+  await ensureLoaded();
+  const { feedUrl } = await chrome.storage.local.get(["feedUrl"]);
+  let target;
+  try {
+    target = resolveGuardUrl(profileMode, customUrl);
+  } catch {
+    return;
+  }
+  if (feedUrl && feedUrl !== target) await syncFeed(true);
+}
+
 async function syncFeed(force = false) {
   const stored = await chrome.storage.local.get(["etag", "feedUrl"]);
   let targetUrl;
@@ -186,23 +215,25 @@ async function syncFeed(force = false) {
 }
 
 chrome.runtime.onInstalled.addListener(async () => {
-  await loadFromStorage();
+  await ensureLoaded();
   await syncFeed(true);
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: SYNC_MINUTES });
 });
 
 chrome.runtime.onStartup.addListener(async () => {
-  await loadFromStorage();
+  await ensureLoaded();
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: SYNC_MINUTES });
 });
 
-chrome.alarms.onAlarm.addListener((alarm) => {
-  if (alarm.name === ALARM_NAME) void syncFeed(false);
+chrome.alarms.onAlarm.addListener(async (alarm) => {
+  if (alarm.name !== ALARM_NAME) return;
+  await ensureLoaded();
+  await syncFeed(false);
 });
 
 chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
   if (details.frameId !== 0) return;
-  if (prefixSet.size === 0) await loadFromStorage();
+  await ensureLoaded();
   if (!enabled || prefixSet.size === 0) return;
 
   let parsed;
@@ -244,32 +275,41 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     return true;
   }
   if (msg?.type === "toggle") {
-    enabled = Boolean(msg.enabled);
-    chrome.storage.local
-      .set({ enabled })
+    ensureLoaded()
+      .then(() => {
+        enabled = Boolean(msg.enabled);
+        return chrome.storage.local.set({ enabled });
+      })
       .then(() => updateBadge())
       .then(() => sendResponse({ ok: true, enabled }));
     return true;
   }
   if (msg?.type === "saveSettings") {
-    profileMode = String(msg.profileMode || "security");
-    customUrl = String(msg.customUrl || "").trim();
-    const list = Array.isArray(msg.allowlist) ? msg.allowlist : [];
-    allowlist = parseAllowlist(list);
-    chrome.storage.local
-      .set({ profileMode, customUrl, allowlist: [...allowlist], etag: null })
+    ensureLoaded()
+      .then(() => {
+        profileMode = String(msg.profileMode || "security");
+        customUrl = String(msg.customUrl || "").trim();
+        const list = Array.isArray(msg.allowlist) ? msg.allowlist : [];
+        allowlist = parseAllowlist(list);
+        return chrome.storage.local.set({ profileMode, customUrl, allowlist: [...allowlist], etag: null });
+      })
       .then(() => syncFeed(true))
       .then(sendResponse);
     return true;
   }
   if (msg?.type === "allowOnce" && msg.host) {
     const h = String(msg.host).toLowerCase();
-    sessionAllowed.add(h);
-    const save = chrome.storage.session
-      ? chrome.storage.session.set({ sessionAllowed: [...sessionAllowed] })
-      : Promise.resolve();
-    save.then(() => sendResponse({ ok: true }));
+    ensureLoaded()
+      .then(() => {
+        sessionAllowed.add(h);
+        return chrome.storage.session
+          ? chrome.storage.session.set({ sessionAllowed: [...sessionAllowed] })
+          : undefined;
+      })
+      .then(() => sendResponse({ ok: true }));
     return true;
   }
   return false;
 });
+
+void healStaleFeed();

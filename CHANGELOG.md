@@ -15,6 +15,11 @@ release may contain breaking changes.
   total blocks, the number of prefixes and the last sync, and pauses protection. `extension/package.sh` builds the
   store ZIPs (`dist/`, ignored; the Firefox build uses background scripts and declares no data collection). Live on
   Microsoft Edge Add-ons since 2026-12-02; Chrome Web Store and Firefox Add-ons are reviewing it.
+- Guard (for 0.2.1): saved settings now survive service-worker restarts. When the browser stopped the idle worker,
+  the hourly sync woke a fresh one and ran with the defaults, so a family, business or custom profile was replaced by
+  the security list (1,123 prefixes instead of 4,524), and until the next restart that worker also ignored a paused
+  state and the allow list. Every listener now waits for the stored settings first, and a list that does not match
+  the saved profile is fetched again on the next wake, which repairs installs the bug already hit.
 
 ### Feeds
 - `GET /api/v1/feeds/guard.json`: the extension's index, the sorted 16-hex SHA-256 prefixes of a list's domains with
