@@ -67,6 +67,11 @@ release may contain breaking changes.
 - Yaş Mama's daily chart: the "new model" labels sit in their own strip above the plot, one row per crowded
   group, so labels of models a day apart no longer overlap each other or the lines.
 
+### Deployment
+- `CATEGORY_TRUSTED_PROXIES` for the public API can now be set from `.env`, so a reverse proxy placed between
+  cloudflared and the API (with a fixed address on the tunnel network) can pass on the visitor's IP. Unset, it stays
+  the tunnel's address only; a value replaces that default rather than adding to it.
+
 ## [0.4.1] – 2026-11-29
 
 ### Fixes

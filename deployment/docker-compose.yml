@@ -172,8 +172,9 @@ services:
     environment:
       <<: *backend-env
       CATEGORY_ADMIN_ROUTES: "false"
-      # only the tunnel's fixed address may state the visitor's IP
-      CATEGORY_TRUSTED_PROXIES: '["10.250.61.250/32"]'
+      # only the tunnel's fixed address may state the visitor's IP. A reverse proxy placed between cloudflared and
+      # the API (on the tunnel network, with a fixed address) is added here through .env.
+      CATEGORY_TRUSTED_PROXIES: '${CATEGORY_TRUSTED_PROXIES:-["10.250.61.250/32"]}'
       # Request counters for Prometheus on a port of their own: not published, and not behind the tunnel (which
       # forwards port 8000 only), so the internet cannot read them.
       CATEGORY_METRICS_PORT: "9100"
