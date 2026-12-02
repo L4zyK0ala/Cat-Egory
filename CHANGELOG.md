@@ -6,7 +6,7 @@ release may contain breaking changes.
 ## [Unreleased]
 
 ### Browser extension
-- **Cat-Egory Guard** (`extension/`, Manifest V3, 0.2.0) for Chrome, Edge, Brave and Firefox. Once an hour it
+- **Cat-Egory Guard** (`extension/`, Manifest V3, 0.2.1) for Chrome, Edge, Brave and Firefox. Once an hour it
   downloads `guard.json` (below, `ETag`/304); every top-level navigation's hostname and its parent names are hashed in
   the browser (SHA-256, first 16 hex characters) and compared with that list, so no visited URL or hostname leaves
   the device. A hit opens a local warning page (back, the domain's Cat-Egory record, or proceed for this browser
@@ -15,7 +15,7 @@ release may contain breaking changes.
   total blocks, the number of prefixes and the last sync, and pauses protection. `extension/package.sh` builds the
   store ZIPs (`dist/`, ignored; the Firefox build uses background scripts and declares no data collection). Live on
   Microsoft Edge Add-ons since 2026-12-02; Chrome Web Store and Firefox Add-ons are reviewing it.
-- Guard (for 0.2.1): saved settings now survive service-worker restarts. When the browser stopped the idle worker,
+- Guard 0.2.1: saved settings now survive service-worker restarts. When the browser stopped the idle worker,
   the hourly sync woke a fresh one and ran with the defaults, so a family, business or custom profile was replaced by
   the security list (1,123 prefixes instead of 4,524), and until the next restart that worker also ignored a paused
   state and the allow list. Every listener now waits for the stored settings first, and a list that does not match
