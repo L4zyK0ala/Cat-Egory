@@ -455,16 +455,42 @@ order. A category drops out once it has enough domains. Limits:
 - at most `CATEGORY_DISCOVERY_BATCH_SIZE` (15) per run;
 - at most `CATEGORY_DISCOVERY_DAILY_BUDGET` (1,000) per day, Türkiye time;
 - nothing while `CATEGORY_DISCOVERY_MAX_QUEUED` (30) scans are waiting;
-- nothing once today's EVREN tokens reach `CATEGORY_AI_DAILY_TOKEN_CAP`. That count covers every task, not just
-  discovery; 0 means no cap.
+- nothing once this EVREN day's tokens reach `CATEGORY_AI_DAILY_TOKEN_CAP`. That count covers every task, not just
+  discovery, and starts again with EVREN's own day (`CATEGORY_EVREN_QUOTA_RESET_UTC_HOUR`, 00:00 UTC = 03:00
+  Türkiye time); 0 means no cap;
+- nothing while EVREN's daily limit itself is used up (see *EVREN's daily token limit* below).
 
-One classification uses ~7k EVREN tokens on average, so 1,000/day is ~7M tokens. The account's daily quota is not
-documented here. Agreed on 2026-11-15: Cat-Egory may use 60 % of it. Read the quota on the EVREN panel and set the
-cap in `.env` to 60 % of it, e.g. `CATEGORY_AI_DAILY_TOKEN_CAP=8400000` for a 14M quota. The cap is the real limit;
-the domain budget only spreads the work over the day.
+One classification uses ~7k EVREN tokens on average, so 1,000/day is ~7M tokens. Agreed on 2026-11-15: Cat-Egory
+may use 60 % of the account's quota. Since 2026-12-01 the account has a daily limit of about 10M tokens for all its
+keys together, so the cap belongs below it, e.g. `CATEGORY_AI_DAILY_TOKEN_CAP=8000000`: the rest is left for
+visitors' lookups, re-scans and the account's other apps. The cap is the real limit; the domain budget only spreads
+the work over the day.
 
-To watch usage, see `category_ai_tokens_today` and `category_ai_daily_token_cap` on `/metrics`. EVREN's free
-period ends on 2026-12-01; check the price before keeping this pace. Large CSV feeds are streamed (a 1M-row list
+To watch usage, see `category_ai_tokens_today` (this EVREN day), `category_ai_daily_token_cap` and
+`category_ai_quota_paused_seconds` on `/metrics`.
+
+#### EVREN's daily token limit
+
+Since 2026-12-01 (the end of the free period) EVREN refuses every request once the account's tokens for the day are
+used up: HTTP 429 "Günlük token limitiniz aşıldı (tüm API anahtarlarınızın toplamı)". About 10M tokens were allowed
+on 1 and 2 December, and the limit starts again at 00:00 UTC. It covers every key of the account, so other apps on
+the same account are refused too.
+
+When the gateway says so, the worker stores a pause in Redis until the next reset (`ai_providers/quota.py`):
+
+- no EVREN request is sent until then, by any worker or task; a classification records one `quota: ...` error row
+  and stops without spending its retries (the old behaviour asked four times in 30 minutes, then gave up);
+- discovery queues nothing;
+- at 00:15 UTC (03:15 Türkiye time) `category.maintenance.requeue_quota_deferred` queues the classification of
+  every scan the limit held back in the last 7 days, from the stored page, without a new crawl. A scan is skipped
+  when the domain was answered or scanned again since. Each scan is queued at most once a day.
+
+The ordinary 429 for concurrency ("en fazla 1 eşzamanlı istek") is not a pause: the task retries it as before.
+To queue the held-back scans by hand after the reset (dry run without `--yes`):
+
+```bash
+$DC exec -T worker python -m backend.cli requeue-quota --yes < /dev/null
+``` Large CSV feeds are streamed (a 1M-row list
 needs ~15 MB), so run syncs in the `worker` container.
 
 The first discovery sources are two views of the Majestic Million (CC BY 3.0, licence read on its download page

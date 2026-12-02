@@ -14,7 +14,8 @@ from .schemas import ClassificationInput, Completion, ProviderHealth, ProviderRe
 
 
 class ProviderError(Exception):
-    """A provider call failed. ``kind`` is stable: auth, credit, permission, rate, connection, timeout, status, config."""
+    """A provider call failed. ``kind`` is stable: auth, credit, permission, rate, quota (the account's daily limit
+    is used up: nothing is sent until it starts again), connection, timeout, status, config."""
 
     def __init__(self, kind: str, detail: str = "", status_code: int | None = None) -> None:
         super().__init__(f"{kind}: {detail}" if detail else kind)

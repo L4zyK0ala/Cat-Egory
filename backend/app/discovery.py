@@ -9,8 +9,9 @@ under a daily budget so that crawling and the AI provider's quota grow slowly an
 * nothing while the last hour has ``discovery_pause_after_infra_failures`` failures on our side, so an outage does
   not burn through the list,
 * nothing while ``discovery_max_queued`` scans are already waiting, so manual and scheduled work goes first,
-* nothing once today's EVREN tokens (all work, Türkiye time) reach ``ai_daily_token_cap``, so discovery never eats
-  into the share of the account's quota that other projects need,
+* nothing once the EVREN day's tokens (all work, since ``evren_quota_reset_utc_hour``, when EVREN's own daily limit
+  starts again) reach ``ai_daily_token_cap``, so discovery never eats into the share of the account's quota that
+  other projects and visitors' lookups need, and nothing while that limit is used up (``ai_providers/quota.py``),
 * first the names several visitors looked up while we did not know them (``demand`` source, added nightly by
   ``backend/app/demand.py``),
 * each domain once: by the source's ``discover_priority`` in sources.yaml (CrUX Türkiye, then .tr, then the world),
@@ -33,8 +34,9 @@ from typing import Any
 from sqlalchemy import BigInteger, Select, case, cast, exists, func, literal, select, true
 from sqlalchemy.orm import Session
 
+from ai_providers import quota
 from common.config import Settings, get_settings
-from common.timeutil import local_midnight
+from common.timeutil import local_midnight, quota_day_start
 from crawler.result import INFRA_ERRORS
 from database.models import (
     AIPrediction,
@@ -163,8 +165,11 @@ def queue_discovery(session: Session, settings: Settings, *, entries: dict[str, 
     day_start = local_midnight(now, settings.app_utc_offset_hours)
     if infra_failures_last_hour(session, now) >= settings.discovery_pause_after_infra_failures:
         return 0
-    if settings.ai_daily_token_cap and tokens_since(session, day_start) >= settings.ai_daily_token_cap:
-        return 0  # today's share of the AI quota is used up; tomorrow it starts again
+    if settings.ai_daily_token_cap and tokens_since(
+            session, quota_day_start(now, settings.evren_quota_reset_utc_hour)) >= settings.ai_daily_token_cap:
+        return 0  # this EVREN day's share of the AI quota is used up; it starts again at the reset
+    if quota.quota_gate(settings).paused_until() is not None:
+        return 0  # EVREN's daily limit itself is used up: every scan now would wait a day for its answer
     used = session.scalar(select(func.count()).select_from(ScanJob).where(
         ScanJob.reason == ScanReason.DISCOVERY, ScanJob.queued_at >= day_start, ScanJob.status.not_in(NOT_SPENT))) or 0
     waiting = session.scalar(select(func.count()).select_from(ScanJob).where(ScanJob.status == JobStatus.QUEUED)) or 0

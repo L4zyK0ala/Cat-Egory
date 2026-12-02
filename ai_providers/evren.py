@@ -7,6 +7,8 @@ What is verified and what is not is tracked in documentation/EVREN_INTEGRATION.m
 * ``Authorization: Bearer <key>``; ``Idempotency-Key`` header accepted
 * image input as ``image_url`` data URIs on vision-capable models
 * error statuses 401 auth, 402 credit, 403 permission, 429 rate; 502/503/504 are transient
+* since 2026-12-01 a daily token limit for the whole account (429, "Günlük token limitiniz aşıldı"), starting again
+  at 00:00 UTC: answered with a pause of every EVREN call until then (``ai_providers/quota.py``)
 * the response ``model`` may carry a vendor prefix (``qwen/...``)
 
 NOT verified (therefore not relied upon): ``response_format`` / JSON mode (off by default, see
@@ -16,10 +18,14 @@ from __future__ import annotations
 
 import time
 import uuid
+from datetime import UTC, datetime
 
 import httpx
 
+from common.timeutil import next_quota_reset
+
 from .base import AIProvider, ProviderError
+from .quota import QuotaGate, is_daily_limit
 from .schemas import ClassificationInput, Completion, ProviderHealth
 
 # Models seen working through the gateway on 2026-10-31. Availability can change without notice: list what the
@@ -52,7 +58,8 @@ class EvrenProvider(AIProvider):
 
     def __init__(self, *, api_key: str | None, base_url: str, model: str, timeout: float = 180.0,
                  deadline: float = 270.0, json_mode: bool = False, max_output_tokens: int = 3000,
-                 max_attempts: int = 3, client: httpx.Client | None = None, **kwargs) -> None:
+                 max_attempts: int = 3, client: httpx.Client | None = None, quota_gate: QuotaGate | None = None,
+                 quota_reset_utc_hour: int = 0, **kwargs) -> None:
         super().__init__(**kwargs)
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -63,6 +70,8 @@ class EvrenProvider(AIProvider):
         self._timeout = timeout
         self._deadline = max(deadline, 1.0)
         self._client = client or httpx.Client(timeout=httpx.Timeout(timeout, connect=15.0), follow_redirects=False)
+        self._quota_gate = quota_gate
+        self._quota_reset_hour = quota_reset_utc_hour
 
     @property
     def model(self) -> str:
@@ -104,6 +113,9 @@ class EvrenProvider(AIProvider):
     def _chat(self, messages: list[dict], *, max_tokens: int) -> Completion:
         if not self._api_key:
             raise ProviderError("config", "CATEGORY_EVREN_API_KEY is not set")
+        if self._quota_gate is not None and (until := self._quota_gate.paused_until()):
+            # not sent: the account's daily limit is used up and every request would be refused
+            raise ProviderError("quota", f"daily token limit reached; paused until {until:%Y-%m-%d %H:%M} UTC")
         body: dict = {"model": self._model, "messages": messages, "max_tokens": max_tokens, "stream": False}
         if self._json_mode:
             body["response_format"] = {"type": "json_object"}
@@ -146,7 +158,12 @@ class EvrenProvider(AIProvider):
                     break
             time.sleep(max(0.0, min(wait, give_up_at - time.monotonic())))
         if resp.status_code != 200:
-            raise ProviderError(_ERROR_KINDS.get(resp.status_code, "status"), _error_detail(resp), resp.status_code)
+            detail = _error_detail(resp)
+            if is_daily_limit(resp.status_code, detail):
+                if self._quota_gate is not None:
+                    self._quota_gate.pause(next_quota_reset(datetime.now(UTC), self._quota_reset_hour))
+                raise ProviderError("quota", detail, resp.status_code)
+            raise ProviderError(_ERROR_KINDS.get(resp.status_code, "status"), detail, resp.status_code)
         try:
             payload = resp.json()
         except ValueError as exc:

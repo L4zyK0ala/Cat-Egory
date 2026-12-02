@@ -17,6 +17,8 @@ Verified on **2026-10-31** by a separate, working production client (not by this
 | Images | `image_url` content parts with `data:` URIs work on vision models |
 | PDFs | not supported (text must be extracted first) |
 | Errors | `401` auth, `402` credit, `403` permission, `429` rate limit; `502/503/504` transient |
+| Daily limit | since 2026-12-01: `429` "Günlük token limitiniz aşıldı (tüm API anahtarlarınızın toplamı)" once the account's tokens for the day (~10M on 1–2 Dec, all keys together) are used up; starts again at 00:00 UTC. Handled as kind `quota`: every call pauses until the reset (`ai_providers/quota.py`, OPERATIONS.md) |
+| Concurrency | `429` "en fazla 1 (or 2) eşzamanlı istek" per model and account (seen 28.11–01.12); an ordinary `rate` error, retried |
 | Response | standard `choices[0].message.content`, `usage.prompt_tokens/completion_tokens`, `id`; `model` may include a vendor prefix (`qwen/qwen3.8-flash-next`) |
 | `reasoning_effort` | accepted by some models |
 
@@ -252,4 +254,5 @@ Run with the project's own key and record results here. Cat-egory has its own EV
 - [ ] screenshot input accepted at 1280×800 PNG; size limit found
 - [ ] prompt-injection corpus does not change categories — one sample held (asked to say "education",
       answered "food"); a corpus is still to be run
-- [ ] observed latency and rate limits documented — latency yes (see *Timeouts and retries*); rate limits unknown
+- [x] observed latency and rate limits documented — latency in *Timeouts and retries*; the daily token limit and the
+      concurrency limit in *What is verified* (2026-12-02)

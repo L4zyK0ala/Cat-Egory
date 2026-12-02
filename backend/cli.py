@@ -546,6 +546,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--hours", type=int, default=48, help="look back this many hours (default 48)")
     p.add_argument("--yes", action="store_true", help="really queue them (default is a dry run)")
 
+    p = sub.add_parser("requeue-quota",
+                       help="classify again the scans EVREN's daily token limit held back (also done daily at "
+                            "00:15 UTC); run in the worker")
+    p.add_argument("--days", type=int, default=7, help="look back this many days (default 7)")
+    p.add_argument("--yes", action="store_true", help="really queue them (default is a dry run)")
+
     p = sub.add_parser("sgb-check",
                        help="check threat domains against the national SGB/USOM list now (run in the worker)")
     p.add_argument("--limit", type=int, default=30, help="domains to ask about (default 30, max 200)")
@@ -703,6 +709,14 @@ def main(argv: list[str] | None = None) -> int:
                 names = retry_infra_failures(session, hours=args.hours, dry_run=not args.yes)
                 verb = "queued" if args.yes else "dry run: would queue"
                 print(f"{verb} {len(names)} domains for a new scan" + (f": {', '.join(names[:10])} ..." if names else ""))
+            elif args.command == "requeue-quota":
+                from backend.app.classify_tasks import queue_quota_deferred, quota_paused
+
+                if quota_paused(get_settings()):
+                    print("EVREN's daily limit is still used up; nothing queued (run it after the reset)")
+                else:
+                    n = queue_quota_deferred(session, get_settings(), days=args.days, dry_run=not args.yes)
+                    print(f"{'queued' if args.yes else 'dry run: would queue'} {n} scans for classification")
             elif args.command == "suggest-robots-blocked":
                 names = suggest_robots_blocked(session, dry_run=not args.yes)
                 verb = "asked about" if args.yes else "dry run: would ask about"

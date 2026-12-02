@@ -301,6 +301,19 @@ def test_discovery_stops_at_the_daily_token_cap(engine, clean):
 
 
 
+def test_discovery_waits_while_evrens_daily_limit_is_used_up(engine, clean, quota_gate):
+    with Session(engine) as s, s.begin():
+        approved(s, "test-top", TOP)
+        sync(s, "test-top", data=CSV, entry=TOP)
+    settings = Settings(_env_file=None, discovery_daily_budget=10, discovery_batch_size=1, discovery_max_queued=10)
+    quota_gate.pause(datetime.now(UTC) + timedelta(hours=3))
+    with Session(engine) as s, s.begin():
+        assert queue_discovery(s, settings, entries={"test-top": TOP}) == 0
+    quota_gate.until = None
+    with Session(engine) as s, s.begin():
+        assert queue_discovery(s, settings, entries={"test-top": TOP}) == 1
+
+
 def test_a_cancelled_scan_is_not_a_scan(engine, clean):
     entries = {"test-top": TOP}
     with Session(engine) as s, s.begin():

@@ -2,10 +2,13 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+import redis
+from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
+from ai_providers import quota
 from ai_providers.base import AIProvider
 from ai_providers.registry import get_provider, get_second_opinion
 from ai_providers.schemas import ClassificationInput
@@ -23,12 +26,21 @@ from classification.engine import (
 )
 from classification.taxonomy import default_taxonomy, load_taxonomy
 from common.config import Settings, get_settings
-from database.models import AIPrediction, Domain, ReviewStatus, ReviewTask, ScanResult
+from database.models import AIPrediction, Domain, ReviewStatus, ReviewTask, ScanResult, ValidationStatus
 from database.session import session_factory
 
 from .worker import celery_app
 
 log = logging.getLogger("category.classify")
+# Errors that mean "EVREN's daily limit was used up": the scan was refused (or not sent) and waits for the next
+# day. The second is how the refusal was stored before the pause existed (2026-12-01/02, a plain rate error).
+QUOTA_ERRORS = ("quota:%", "rate: Günlük token limit%")
+REQUEUE_MARK = "category:quota-requeued:{}"  # one requeue per scan result a day, even if the queue is slow
+
+
+def quota_paused(settings: Settings) -> bool:
+    """EVREN's daily limit is used up (ai_providers/quota.py): asking again before the reset is pointless."""
+    return quota.quota_gate(settings).paused_until() is not None
 
 
 def policy_from(settings: Settings) -> ConfidencePolicy:
@@ -127,8 +139,56 @@ def classify(self, scan_result_id: int) -> str | None:
         return None
     log.info("classified", extra={"scan_result_id": scan_result_id, "action": outcome.action, "reason": outcome.reason})
     if outcome.action == "retry":  # provider unavailable: the prediction row records the error; try again later
+        if (outcome.reason or "").startswith("quota") or quota_paused(settings):
+            return "deferred"  # the daily limit is used up: queue_quota_deferred asks again after the reset
         raise self.retry(countdown=300 * (self.request.retries + 1))
     return outcome.action
+
+
+def quota_deferred_scans(session: Session, *, days: int = 7) -> list[int]:
+    """Scans whose classification was refused (or not sent) because EVREN's daily limit was used up, where nothing
+    happened on the domain since: no newer prediction and no newer scan. Domains without a category first."""
+    since = datetime.now(UTC) - timedelta(days=days)
+    latest_pred = (select(AIPrediction.domain_id, func.max(AIPrediction.id).label("pid"))
+                   .where(AIPrediction.created_at >= since).group_by(AIPrediction.domain_id).subquery())
+    latest_scan = (select(ScanResult.domain_id, func.max(ScanResult.id).label("sid"))
+                   .where(ScanResult.domain_id.in_(select(latest_pred.c.domain_id)))
+                   .group_by(ScanResult.domain_id).subquery())
+    error = AIPrediction.validation_errors[0].astext
+    return list(session.scalars(
+        select(AIPrediction.scan_result_id)
+        .join(latest_pred, latest_pred.c.pid == AIPrediction.id)
+        .join(latest_scan, latest_scan.c.sid == AIPrediction.scan_result_id)
+        .join(Domain, Domain.id == AIPrediction.domain_id)
+        .where(AIPrediction.validation_status == ValidationStatus.PROVIDER_ERROR,
+               or_(*(error.like(p) for p in QUOTA_ERRORS)), Domain.is_active)
+        .order_by(Domain.primary_category_id.is_not(None), AIPrediction.id)))
+
+
+def queue_quota_deferred(session: Session, settings: Settings, *, days: int = 7, dry_run: bool = False) -> int:
+    """Queue the classification of quota_deferred_scans again (not while the pause lasts). Returns how many."""
+    if quota_paused(settings):
+        return 0
+    ids = quota_deferred_scans(session, days=days)
+    if dry_run:
+        return len(ids)
+    client = redis.Redis.from_url(settings.redis_url, socket_timeout=2, socket_connect_timeout=2)
+    queued = 0
+    for scan_result_id in ids:
+        if client.set(REQUEUE_MARK.format(scan_result_id), 1, nx=True, ex=20 * 3600):
+            classify.delay(scan_result_id)
+            queued += 1
+    return queued
+
+
+@celery_app.task(name="category.maintenance.requeue_quota_deferred", ignore_result=True)
+def requeue_quota_deferred() -> int:
+    """Shortly after EVREN's daily limit starts again: classify what the limit held back the day before."""
+    settings = get_settings()
+    with session_factory()() as session:
+        queued = queue_quota_deferred(session, settings)
+    log.info("requeued scans held back by the EVREN daily limit", extra={"queued": queued})
+    return queued
 
 
 def second_opinion_for_task(session: Session, task_id: int, settings: Settings, *, second: AIProvider,
@@ -167,6 +227,8 @@ def second_opinion(self, task_id: int) -> str | None:
         outcome = second_opinion_for_task(session, task_id, settings, second=second, store=S3Store(settings))
     log.info("second opinion", extra={"review_task_id": task_id, "outcome": outcome})
     if outcome == "error":  # provider unavailable; the task stays open, try again later
+        if quota_paused(settings):
+            return "deferred"  # daily limit used up: the review stays open for a person
         raise self.retry(countdown=300 * (self.request.retries + 1))
     return outcome
 
@@ -195,5 +257,7 @@ def name_only(self, domain_id: int) -> str:
         outcome = suggest_by_name(session, domain_id, settings, provider=get_provider(settings=settings))
     log.info("name-only suggestion", extra={"domain_id": domain_id, "action": outcome})
     if outcome == "retry":
+        if quota_paused(settings):
+            return "deferred"  # daily limit used up: asked again at the domain's next scan
         raise self.retry(countdown=300 * (self.request.retries + 1))
     return outcome

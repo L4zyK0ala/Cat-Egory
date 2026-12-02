@@ -69,6 +69,17 @@ release may contain breaking changes.
 - Yaş Mama's daily chart: the "new model" labels sit in their own strip above the plot, one row per crowded
   group, so labels of models a day apart no longer overlap each other or the lines.
 
+### EVREN daily token limit
+- Since 2026-12-01 EVREN refuses every request once the account's daily tokens (about 10M, all keys together)
+  are used up, until 00:00 UTC. Cat-Egory now pauses all EVREN calls until then instead of asking again: a
+  classification records one `quota` error and does not spend its retries, discovery waits, and at 00:15 UTC the
+  scans held back in the last 7 days are classified from their stored pages (also `backend.cli requeue-quota`).
+  Before, each refused page was asked four times in 30 minutes and then left without a category until its next
+  scan; about 2,000 domains were held back like this on 1–2 December and are queued by the first run.
+- `CATEGORY_AI_DAILY_TOKEN_CAP` counts EVREN's day (`CATEGORY_EVREN_QUOTA_RESET_UTC_HOUR`, 00:00 UTC) instead of
+  the Türkiye calendar day, so it lines up with the limit it protects; so does `category_ai_tokens_today`. New
+  metric `category_ai_quota_paused_seconds`.
+
 ### Deployment
 - `CATEGORY_TRUSTED_PROXIES` for the public API can now be set from `.env`, so a reverse proxy placed between
   cloudflared and the API (with a fixed address on the tunnel network) can pass on the visitor's IP. Unset, it stays

@@ -80,14 +80,21 @@ class DatabaseCollector(Collector):
                 "Re-scans in the last 24 h whose page had not changed, so the AI answer was kept without asking",
                 value=s.scalar(select(func.count()).select_from(ScanResult).where(
                     ScanResult.reused_prediction_id.is_not(None), ScanResult.created_at >= since)) or 0))
-            from common.timeutil import local_midnight
+            from ai_providers import quota
+            from common.timeutil import quota_day_start
 
             from .discovery import tokens_since
 
             settings = get_settings()
             families.append(GaugeMetricFamily(
-                "category_ai_tokens_today", "AI tokens (in + out) used today, Türkiye time",
-                value=tokens_since(s, local_midnight(datetime.now(UTC), settings.app_utc_offset_hours))))
+                "category_ai_tokens_today", "AI tokens (in + out) used this EVREN day (since its daily limit reset, "
+                                            "00:00 UTC by default)",
+                value=tokens_since(s, quota_day_start(datetime.now(UTC), settings.evren_quota_reset_utc_hour))))
+            until = quota.quota_gate(settings).paused_until()
+            families.append(GaugeMetricFamily(
+                "category_ai_quota_paused_seconds", "Seconds until EVREN calls resume after its daily token limit "
+                                                    "was used up (0 = not paused)",
+                value=(until - datetime.now(UTC)).total_seconds() if until else 0))
             families.append(GaugeMetricFamily("category_ai_daily_token_cap", "Daily AI token cap for discovery (0 = none)",
                                               value=settings.ai_daily_token_cap))
             newest = s.scalar(select(func.max(FeedRelease.generated_at)))

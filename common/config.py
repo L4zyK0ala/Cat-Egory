@@ -45,6 +45,10 @@ class Settings(BaseSettings):
         default=False,
         description="Send response_format={'type':'json_object'}. Off until the gateway is verified to support it.",
     )
+    evren_quota_reset_utc_hour: int = Field(
+        default=0, ge=0, le=23,
+        description="hour (UTC) at which EVREN's daily token limit starts again; 00:00 UTC = 03:00 Türkiye "
+                    "(seen 2026-12-01/02). After 'daily token limit' all EVREN calls pause until then")
 
     # classification
     taxonomy_path: str | None = None  # defaults to the bundled classification/taxonomy.yaml
@@ -245,10 +249,11 @@ class Settings(BaseSettings):
                                         "at a thin category (backend/app/discovery.py THIN_HINTS); 0 = off")
     discovery_thin_target: int = Field(default=150, ge=0, description="a category is thin while it has fewer domains "
                                        "than this")
-    ai_daily_token_cap: int = Field(default=0, ge=0, description="EVREN tokens (in + out) per day, Türkiye time, after "
-                                                                 "which discovery pauses; other work goes on. "
-                                                                 "0 = no cap. Set it to the share of the account's "
-                                                                 "daily quota Cat-Egory may use")
+    ai_daily_token_cap: int = Field(default=0, ge=0, description="EVREN tokens (in + out) per EVREN day (from "
+                                                                 "evren_quota_reset_utc_hour), after which discovery "
+                                                                 "pauses; other work goes on. 0 = no cap. Set it "
+                                                                 "below the account's daily limit, which every key "
+                                                                 "of the account (other apps too) shares")
     discovery_pause_after_infra_failures: int = Field(default=20, ge=1,
                                                       description="pause while the last hour has this many failures "
                                                                   "on our side (sandbox, storage, ...)")

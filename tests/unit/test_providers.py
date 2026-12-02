@@ -243,3 +243,47 @@ def test_registry():
     assert evren.name == "evren"
     with pytest.raises(ValueError):
         get_provider("nope", Settings(_env_file=None))
+
+
+# ----------------------------------------------------------------------------- daily token limit
+
+DAILY = "Günlük token limitiniz aşıldı (tüm API anahtarlarınızın toplamı)."
+BUSY = ("Model şu an yoğun; hesabınız bu modelde en fazla 1 eşzamanlı istek açabilir. Devam eden isteklerden biri "
+        "tamamlanınca tekrar deneyin.")
+
+
+@respx.mock
+def test_the_daily_limit_pauses_every_call_until_the_reset(quota_gate):
+    from datetime import UTC, datetime, timedelta
+
+    route = respx.post(URL).mock(return_value=httpx.Response(429, json={"error": {"message": DAILY}}))
+    first = _provider(quota_gate=quota_gate).classify(_input())
+    assert first.errors[0].startswith("quota:") and DAILY in first.errors[0]
+    now = datetime.now(UTC)
+    reset = now.replace(hour=0, minute=0, second=0, microsecond=0) + timedelta(days=1)
+    assert quota_gate.paused_until() == reset
+    # every client of the account (second model too) now stops without asking
+    second = _provider("deepseek-v4.1-flash", quota_gate=quota_gate).classify(_input())
+    assert second.errors[0].startswith("quota: daily token limit reached") and route.call_count == 1
+    quota_gate.until = now - timedelta(seconds=1)  # the reset came
+    respx.post(URL).mock(return_value=httpx.Response(200, json=_completion(_answer())))
+    assert _provider(quota_gate=quota_gate).classify(_input()).ok
+
+
+@respx.mock
+def test_the_concurrency_limit_is_a_short_wait_not_a_pause(quota_gate):
+    respx.post(URL).mock(return_value=httpx.Response(429, json={"error": {"message": BUSY}}))
+    result = _provider(quota_gate=quota_gate).classify(_input())
+    assert result.errors[0].startswith("rate:") and quota_gate.paused_until() is None
+
+
+def test_quota_day_follows_the_reset_hour():
+    from datetime import UTC, datetime
+
+    from common.timeutil import next_quota_reset, quota_day_start
+
+    before = datetime(2026, 12, 2, 23, 30, tzinfo=UTC)  # 02:30 Türkiye time on the 3rd: still EVREN's 2nd
+    assert quota_day_start(before, 0) == datetime(2026, 12, 2, tzinfo=UTC)
+    assert next_quota_reset(before, 0) == datetime(2026, 12, 3, tzinfo=UTC)
+    assert quota_day_start(datetime(2026, 12, 3, 0, 0, tzinfo=UTC), 0) == datetime(2026, 12, 3, tzinfo=UTC)
+    assert quota_day_start(datetime(2026, 12, 3, 1, 0, tzinfo=UTC), 3) == datetime(2026, 12, 2, 3, tzinfo=UTC)

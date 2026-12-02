@@ -5,6 +5,7 @@ from collections.abc import Callable
 
 from common.config import Settings, get_settings
 
+from . import quota as _quota
 from .base import AIProvider
 from .evren import EvrenProvider
 from .mock import MockProvider
@@ -34,6 +35,7 @@ def evren_provider(settings: Settings, model: str) -> EvrenProvider:
         max_output_tokens=settings.evren_max_output_tokens,
         json_mode=settings.evren_json_mode, max_text_chars=settings.max_text_chars,
         max_html_chars=settings.max_html_chars,
+        quota_gate=_quota.quota_gate(settings), quota_reset_utc_hour=settings.evren_quota_reset_utc_hour,
     )
 
 

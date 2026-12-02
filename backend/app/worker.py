@@ -66,6 +66,10 @@ celery_app.conf.update(
         "demand-rollup": {"task": "category.maintenance.demand_rollup",
                           "schedule": crontab(minute=20, hour=(0 - settings.app_utc_offset_hours) % 24),
                           "options": {"expires": 6 * 3600}},  # 00:20, just after the day ended
+        # just after EVREN's daily token limit starts again (ai_providers/quota.py)
+        "quota-requeue": {"task": "category.maintenance.requeue_quota_deferred",
+                          "schedule": crontab(minute=15, hour=settings.evren_quota_reset_utc_hour),
+                          "options": {"expires": 6 * 3600}},
         "daily-report": {"task": "category.maintenance.daily_report",
                          "schedule": crontab(minute=0, hour=(settings.daily_report_hour - settings.app_utc_offset_hours) % 24),
                          "options": {"expires": 3 * 3600}},
