@@ -111,24 +111,71 @@ function Mouse() {
   );
 }
 
+/** Kostüm at a gallop, facing right (flip the element to run left). */
+function Runner() {
+  return (
+    <svg className="kitty runner-cat" viewBox="0 0 260 170">
+      <Leg x1={92} y1={122} x2={98} y2={152} far className="leg-a" />
+      <Leg x1={150} y1={122} x2={156} y2={152} far className="leg-b" />
+      <Stub x1={58} y1={92} x2={36} y2={72} className="wag" />
+      <Body cx={118} cy={102} rx={66} ry={42} belly="M60 114c30 22 96 24 126 0v60H60z" />
+      {/* white chest under the chin */}
+      <path className="white" d="M164 86c14 4 20 20 18 34-10 6-22 6-30 0 0-14 4-28 12-34z" />
+      <Leg x1={74} y1={126} x2={68} y2={154} className="leg-b" />
+      <Leg x1={164} y1={126} x2={170} y2={154} className="leg-a" />
+      <g transform="translate(196 70) rotate(6)"><Head /></g>
+    </svg>
+  );
+}
+
+function Fly() {
+  return (
+    <g className="fly"><g transform="scale(1.5)">
+      <g transform="rotate(-25)"><ellipse className="wing" cx="-3" cy="-6" rx="6" ry="3.6" /></g>
+      <g transform="rotate(25)"><ellipse className="wing" cx="3" cy="-6" rx="6" ry="3.6" /></g>
+      <ellipse className="fly-body" cx="0" cy="0" rx="6" ry="4.2" />
+      <circle className="fly-eye" cx="5" cy="-1" r="1.8" />
+    </g></g>
+  );
+}
+
 /** Running after a mouse along the bottom of the box (used on the feeds page). */
 export function CatChase() {
   return (
     <div className="cat-scene chase" aria-hidden="true">
       <div className="chase-runner">
-        <svg className="kitty runner-cat" viewBox="0 0 260 170">
-          <Leg x1={92} y1={122} x2={98} y2={152} far className="leg-a" />
-          <Leg x1={150} y1={122} x2={156} y2={152} far className="leg-b" />
-          <Stub x1={58} y1={92} x2={36} y2={72} className="wag" />
-          <Body cx={118} cy={102} rx={66} ry={42} belly="M60 114c30 22 96 24 126 0v60H60z" />
-          {/* white chest under the chin */}
-          <path className="white" d="M164 86c14 4 20 20 18 34-10 6-22 6-30 0 0-14 4-28 12-34z" />
-          <Leg x1={74} y1={126} x2={68} y2={154} className="leg-b" />
-          <Leg x1={164} y1={126} x2={170} y2={154} className="leg-a" />
-          <g transform="translate(196 70) rotate(6)"><Head /></g>
-        </svg>
+        <Runner />
         <Mouse />
       </div>
+    </div>
+  );
+}
+
+/** An easter egg for the site's own domain page (/domain/cat-egory.org): Kostüm and his friends play round the
+ *  edges of the window. Along the bottom he chases the mouse to the right, then the red dot of a laser pointer leads
+ *  him back to the left; now and then he peeks in from the right edge; the fly from the radar page loops over the
+ *  top. A fixed layer under the header that never takes a click; not shown when the visitor prefers reduced motion,
+ *  nor in print (globals.css, "playground"). */
+export function CatPlayground() {
+  return (
+    <div className="cat-scene turf" aria-hidden="true">
+      <div className="turf-run turf-chase">
+        <Runner />
+        <Mouse />
+      </div>
+      <div className="turf-run turf-laser">
+        <span className="laser-dot" />
+        <div className="turf-flip"><Runner /></div>
+      </div>
+      <div className="turf-peek">
+        <svg className="kitty" viewBox="0 0 120 130">
+          {/* the shoulder runs on behind the edge of the window; a front paw rests on it */}
+          <ellipse className="fur" cx="104" cy="100" rx="36" ry="28" />
+          <g className="peek-head" transform="translate(64 58) rotate(-22)"><Head look={-3} /></g>
+          <ellipse className="paw" cx="80" cy="118" rx="13" ry="8" transform="rotate(-8 80 118)" />
+        </svg>
+      </div>
+      <svg className="kitty turf-fly" viewBox="-20 -20 40 40"><g className="turf-fly-path"><Fly /></g></svg>
     </div>
   );
 }
@@ -239,14 +286,7 @@ export function CatHunt() {
         <ellipse className="paw" cx="104" cy="198" rx="13" ry="8" />
         <Leg x1={112} y1={130} x2={160} y2={96} up className="swat" />
         <g className="watcher" transform="translate(84 76)"><g className="watch-inner"><g transform="rotate(6)"><Head look={2} /></g></g></g>
-        <g className="fly-path">
-          <g className="fly"><g transform="scale(1.5)">
-            <g transform="rotate(-25)"><ellipse className="wing" cx="-3" cy="-6" rx="6" ry="3.6" /></g>
-            <g transform="rotate(25)"><ellipse className="wing" cx="3" cy="-6" rx="6" ry="3.6" /></g>
-            <ellipse className="fly-body" cx="0" cy="0" rx="6" ry="4.2" />
-            <circle className="fly-eye" cx="5" cy="-1" r="1.8" />
-          </g></g>
-        </g>
+        <g className="fly-path"><Fly /></g>
       </svg>
     </div>
   );

@@ -416,6 +416,62 @@ details summary { cursor: pointer; font-size: 14px; }
   66% { transform: rotate(4deg); }
 }
 
+/* playground (CatPlayground): the easter egg on the site's own domain page. A fixed layer under the sticky header
+   (z-index 5); the characters stay off screen most of the time and only pass along the edges. One 24 s cycle for
+   the run along the bottom: to the right after the mouse (0-40 %), back to the left after the laser dot (50-90 %). */
+.turf { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .turf { display: block; position: fixed; inset: 0; z-index: 4; overflow: hidden; }
+}
+@media print { .turf { display: none !important; } }
+.turf-run { position: absolute; bottom: 0; left: 0; display: flex; align-items: flex-end; gap: 22px;
+  transform: translateX(-320px); }
+.turf .runner-cat { width: 104px; }
+.turf .mouse { width: 48px; margin-bottom: 2px; }
+.turf-flip { transform: scaleX(-1); }
+.laser-dot { width: 11px; height: 11px; margin-bottom: 6px; border-radius: 50%; background: #FF2D2D;
+  box-shadow: 0 0 6px 3px rgb(255 45 45 / .55); }
+.turf-peek { position: absolute; right: 0; top: 42vh; width: 86px; transform: translateX(110%); }
+.turf-fly { position: absolute; left: 0; top: 0; width: 34px; }
+.home-note { margin: -6px 0 8px; }
+@media (max-width: 600px) {
+  .turf .runner-cat { width: 80px; }
+  .turf .mouse { width: 38px; }
+  .turf-peek { width: 66px; top: 52vh; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .turf-chase { animation: turf-right 24s linear infinite; }
+  .turf-laser { animation: turf-left 24s linear infinite; }
+  .turf .runner-cat { animation: gallop-bob .36s ease-in-out infinite alternate; }
+  .turf .leg-a { animation: stride .36s ease-in-out infinite alternate; }
+  .turf .leg-b { animation: stride .36s ease-in-out infinite alternate-reverse; }
+  .turf .mouse-run { animation: gallop-bob .2s ease-in-out infinite alternate; }
+  .laser-dot { animation: laser-jitter .13s steps(2) infinite alternate; }
+  .turf-peek { animation: turf-peek 17s ease-in-out infinite; animation-delay: 6s; }
+  .turf .peek-head .iris, .turf .peek-head .glint { animation: peek-look 17s ease-in-out infinite; animation-delay: 6s; }
+  .turf-fly { animation: turf-fly 30s ease-in-out infinite; }
+  .turf .fly { animation: fly-jitter .18s ease-in-out infinite alternate; }
+  .turf .wing { transform-box: fill-box; transform-origin: 50% 100%; animation: buzz .05s linear infinite alternate; }
+}
+@keyframes turf-right { 0% { transform: translateX(-320px); } 40%, 100% { transform: translateX(calc(100vw + 40px)); } }
+@keyframes turf-left { 0%, 50% { transform: translateX(calc(100vw + 40px)); } 90%, 100% { transform: translateX(-320px); } }
+@keyframes laser-jitter { from { transform: translate(0, 0); } to { transform: translate(2px, -3px); } }
+@keyframes turf-peek {
+  0%, 8%, 100% { transform: translateX(110%); }
+  16%, 40% { transform: translateX(22%); }
+  44% { transform: translateX(110%); }
+}
+@keyframes peek-look { 0%, 22% { transform: translate(0, 0); } 26%, 34% { transform: translate(-1px, -2.5px); } 38%, 100% { transform: translate(0, 0); } }
+@keyframes turf-fly {
+  0%, 100% { transform: translate(-60px, 18vh); }
+  12% { transform: translate(24vw, 12vh); }
+  22% { transform: translate(38vw, 26vh); }
+  30% { transform: translate(30vw, 30vh); }
+  40% { transform: translate(56vw, 14vh); }
+  52% { transform: translate(78vw, 24vh); }
+  60%, 99% { transform: translate(calc(100vw + 60px), 16vh); }
+}
+
 /* ---------- admin navigation, command center, quick review and lightbox */
 .admin-nav { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 18px; padding: 6px 8px;
   border-radius: 18px; background: var(--beige); border: 1px solid var(--line); width: fit-content; max-width: 100%; }

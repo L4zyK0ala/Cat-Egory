@@ -6,8 +6,10 @@ import { api, ApiError, UNCACHED, publicApiUrl } from "@/lib/api";
 import type { Category, DomainInfo, HistoryItem, Risk, UrlLookup } from "@/lib/types";
 import SearchBox from "@/components/SearchBox";
 import ReportForm from "@/components/ReportForm";
+import { CatPlayground } from "@/components/CatScene";
 import { categoryName, formatWhen, type Locale, type T } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
+import { siteUrl } from "@/lib/site";
 
 export const dynamic = "force-dynamic";
 
@@ -215,11 +217,15 @@ export default async function DomainPage({ params, searchParams }: {
   const linkRisks = lookup ? flagged(locale, lookup.url_risk) : [];
   const main = info.categories.find((c) => c.primary);
   const mainSince = history.history.find((h) => h.primary && !h.valid_to && h.category === main?.id)?.valid_from ?? info.last_updated;
+  // our own domain: Kostüm and friends play round the page (an easter egg; the admin UI has no site URL)
+  const home = info.domain === (siteUrl()?.hostname ?? "cat-egory.org").replace(/^www\./, "");
   return (
     <>
+      {home && <CatPlayground />}
       <SearchBox initial={info.display_domain} />
       <div className="row"><h1>{info.display_domain}</h1>
         <span className={`badge ${info.classification_status}`}>{statusLabel(t, info.classification_status)}</span></div>
+      {home && <p className="cat-name home-note">{t("Home sweet home.", "Burası bizim evimiz.")}</p>}
       {info.display_domain !== info.domain && <div className="mono muted">{info.domain}</div>}
       {(risks.length > 0 || linkRisks.length > 0) &&
         <ThreatWarning t={t} locale={locale} risks={linkRisks.length ? linkRisks : risks} link={linkRisks.length > 0}
