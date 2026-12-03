@@ -3,7 +3,7 @@
 # (April 2025) was built with Go 1.23 and old golang.org/x modules. Same layout as upstream's image (scratch, one
 # static binary). Module versions below are the first fixed ones the CVE watch named; raise them when it asks.
 # x/crypto and x/text match what x/net v0.62.0 requires (go get refuses lower pins).
-FROM golang:1.27.3-alpine3.24 AS build
+FROM golang:1.27.4-alpine3.24 AS build
 RUN apk add --no-cache git
 WORKDIR /src
 RUN git init -q . && git fetch -q --depth 1 https://github.com/ncabatoff/process-exporter.git e52ab0a1c03d6baf8ed60154c254ecc0008549f3 \
