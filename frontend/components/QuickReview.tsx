@@ -97,6 +97,10 @@ function typing(target: EventTarget | null) {
   return !!el && (["INPUT", "TEXTAREA", "SELECT", "SUMMARY"].includes(el.tagName) || el.isContentEditable);
 }
 
+const BATCH = 50;
+const REFILL_AT = 15;  // cards left when the next page is fetched
+type ReviewPage = { items: Review[]; next_cursor: number | null };
+
 /** One review at a time, keyboard first: A approve, S choose a category, R reject, N skip, Z zoom screenshot. */
 function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue?: QueueKind }) {
   const t = useT();
@@ -123,19 +127,50 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   const next = items[1];
   const changed = current?.reason === "threat_page_changed";
 
+  // The queue comes in pages of BATCH, oldest first. When few cards are left the next page (after the last loaded
+  // card) is fetched in the background and appended, so the reviewer never has to reload the page. Skipped cards
+  // stay behind the cursor until the next full load.
+  const page = useRef<{ queue: QueueKind; after: number | null; end: boolean; busy: boolean }>(
+    { queue: initialQueue, after: null, end: false, busy: false });
+
   const load = useCallback(async () => {
+    page.current = { queue, after: null, end: false, busy: true };
     const [r, c, o] = await Promise.all([
-      call<{ items: Review[] }>(api, `/api/v1/admin/reviews?limit=50&queue=${queue}`),
+      call<ReviewPage>(api, `/api/v1/admin/reviews?limit=${BATCH}&queue=${queue}`),
       call<{ items: Cat[] }>(api, "/api/v1/categories", { auth: false }),
       call<{ reviews_categories: number; reviews_threats: number }>(api, "/api/v1/admin/overview"),
     ]);
-    if (r.ok) setItems(r.data.items); else setMsg({ ok: false, text: `${r.message} (${r.code})` });
+    if (page.current.queue !== queue) return;  // switched queues meanwhile
+    if (r.ok) {
+      setItems(r.data.items);
+      page.current = { queue, after: r.data.items.at(-1)?.id ?? null, end: r.data.next_cursor == null, busy: false };
+    } else {
+      page.current.busy = false;
+      setMsg({ ok: false, text: `${r.message} (${r.code})` });
+    }
     if (c.ok) setCats(c.data.items);
     if (o.ok) setCounts({ categories: o.data.reviews_categories, threats: o.data.reviews_threats });
     setLoaded(true);
   }, [api, queue]);
 
+  const more = useCallback(async () => {
+    const at = page.current;
+    if (at.busy || at.end || at.after == null) return;
+    at.busy = true;
+    const r = await call<ReviewPage>(api, `/api/v1/admin/reviews?limit=${BATCH}&queue=${at.queue}&cursor=${at.after}`);
+    if (page.current !== at) return;  // a full load or a queue switch replaced this page meanwhile
+    at.busy = false;
+    if (!r.ok) { at.end = true; return; }  // try again on the next full load
+    at.after = r.data.items.at(-1)?.id ?? at.after;
+    at.end = r.data.next_cursor == null;
+    setItems((xs) => {
+      const have = new Set(xs.map((x) => x.id));
+      return [...xs, ...r.data.items.filter((x) => !have.has(x.id))];
+    });
+  }, [api]);
+
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => { if (loaded && items.length <= REFILL_AT) void more(); }, [items.length, loaded, more]);
   useEffect(() => {
     setChoice("");
     setRisk([]);
