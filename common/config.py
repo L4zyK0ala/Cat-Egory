@@ -8,7 +8,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Literal
 
-from pydantic import Field, IPvAnyNetwork, SecretStr
+from pydantic import Field, IPvAnyNetwork, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -31,7 +31,7 @@ class Settings(BaseSettings):
     s3_secret_key: SecretStr | None = None
 
     # AI provider: "mock" until a real provider is configured and verified
-    ai_provider: Literal["mock", "evren"] = "mock"
+    ai_provider: Literal["mock", "evren", "openai"] = "mock"
     evren_base_url: str = "https://evren-llmapi.ssyz.org.tr"
     evren_api_key: SecretStr | None = Field(default=None, description="Bearer token for the EVREN LLM gateway")
     evren_model: str = "qwen3.8-flash-next"
@@ -49,6 +49,27 @@ class Settings(BaseSettings):
         default=0, ge=0, le=23,
         description="hour (UTC) at which EVREN's daily token limit starts again; 00:00 UTC = 03:00 Türkiye "
                     "(seen 2026-12-01/02). After 'daily token limit' all EVREN calls pause until then")
+
+    # Any OpenAI-compatible chat-completions API (ai_providers/openai_compat.py): OpenAI, or a local model behind
+    # Ollama, vLLM, LM Studio or llama.cpp. base_url includes the version path (".../v1").
+    openai_base_url: str = Field(default="https://api.openai.com/v1",
+                                 description="e.g. https://api.openai.com/v1, http://ollama:11434/v1")
+    openai_api_key: SecretStr | None = Field(default=None, description="Bearer token; local servers usually need none")
+    openai_model: str | None = Field(default=None, description="model name as the server knows it, e.g. gpt-4.1-mini, "
+                                                               "qwen3:14b")
+    openai_second_model: str | None = Field(
+        default=None, description="second model asked for a second opinion between 0.70 and the publish threshold")
+    openai_timeout_seconds: float = Field(default=120.0, gt=0, description="read timeout of one request")
+    openai_max_output_tokens: int = Field(default=3000, ge=200, description="answer token limit")
+    openai_json_mode: bool = Field(default=False, description="send response_format={'type':'json_object'}")
+    openai_supports_images: bool = Field(default=False, description="send the screenshot (vision models only)")
+    openai_temperature: float | None = Field(default=None, ge=0, le=2, description="sent only when set")
+
+    @field_validator("openai_temperature", "openai_model", "openai_second_model", mode="before")
+    @classmethod
+    def _empty_is_unset(cls, value):
+        """compose passes an unset variable as an empty string"""
+        return None if isinstance(value, str) and not value.strip() else value
 
     # classification
     taxonomy_path: str | None = None  # defaults to the bundled classification/taxonomy.yaml

@@ -199,10 +199,15 @@ Full guide: [OPERATIONS.md](documentation/OPERATIONS.md).
 - `CATEGORY_AI_PROVIDER=evren`: the [EVREN](https://evren.ssyz.org.tr/) LLM gateway (OpenAI-compatible), with
   your own key. Measured behaviour, timeouts and open terms-of-use questions:
   [EVREN_INTEGRATION.md](documentation/EVREN_INTEGRATION.md).
+- `CATEGORY_AI_PROVIDER=openai`: any OpenAI-compatible API, so OpenAI itself or a model on your own machine behind
+  [Ollama](https://ollama.com), vLLM, LM Studio or llama.cpp's server. Set `CATEGORY_OPENAI_BASE_URL` (with `/v1`),
+  `CATEGORY_OPENAI_MODEL` and, for OpenAI, `CATEGORY_OPENAI_API_KEY` (examples in `.env.example`; Ollama in Docker:
+  [OPERATIONS.md](documentation/OPERATIONS.md#ai-provider)). The publish thresholds were calibrated on EVREN's
+  models: check another model's answers on the accuracy page before relying on them.
 - `CATEGORY_AI_PROVIDER=mock` (default): an offline keyword matcher for development. It is **not** an AI; its
   confidence is capped at 0.60, so everything it answers goes to a person.
 
-Another model can be added by subclassing `ai_providers.base.AIProvider` and registering it in
+Another kind of API can be added by subclassing `ai_providers.base.AIProvider` and registering it in
 `ai_providers/registry.py`.
 
 ## Development
@@ -226,7 +231,7 @@ issue.
 backend/         FastAPI app, Celery tasks, admin CLI
 common/          settings, JSON logging, domain/URL normalisation
 database/        SQLAlchemy models, Alembic migrations, seed
-ai_providers/    provider interface, EVREN + mock adapters, prompt, output schema
+ai_providers/    provider interface, EVREN + OpenAI-compatible + mock adapters, prompt, output schema
 classification/  taxonomy (YAML), validation, confidence policy, evaluation set, Yaş Mama
 crawler/         Playwright crawler, SSRF guard, egress proxy
 threats/         detector, threat candidates and one-page scans, lifecycle
@@ -261,7 +266,8 @@ tests/           unit, integration and browser tests
 kaynak bir platformdur. Siteleri yalıtılmış gerçek bir tarayıcıyla ziyaret eder, yerli yapay zekâ platformu
 EVREN'in modelleriyle sürümlü bir kategori ağacına göre sınıflandırır. Her cevabı güven eşikleri, ikinci model ve
 insan incelemesiyle denetler; sonuçları açık veritabanı, REST API ve indirilebilir listeler (TXT, hosts,
-AdGuard / uBlock, DNS RPZ, CSV, JSON) olarak yayımlar.
+AdGuard / uBlock, DNS RPZ, CSV, JSON) olarak yayımlar. Kendi kurulumunuzda EVREN yerine OpenAI uyumlu
+herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile kendi makinenizde çalışan bir model.
 
 - **Kategoriler:** 60 içerik ve 8 güvenlik kategorisi. Yasal ve yasa dışı olanlar filtrelerin ihtiyaç duyduğu
   yerde ayrıdır: Kumar / Yasa Dışı Kumar, Yayın Platformları / Korsan İçerik.

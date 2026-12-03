@@ -9,6 +9,7 @@ from . import quota as _quota
 from .base import AIProvider
 from .evren import EvrenProvider
 from .mock import MockProvider
+from .openai_compat import OpenAICompatibleProvider
 
 Factory = Callable[[Settings], AIProvider]
 _FACTORIES: dict[str, Factory] = {}
@@ -44,6 +45,23 @@ def _evren(settings: Settings) -> AIProvider:
     return evren_provider(settings, settings.evren_model)
 
 
+def openai_provider(settings: Settings, model: str | None) -> OpenAICompatibleProvider:
+    """A client for any OpenAI-compatible API (OpenAI, Ollama, vLLM, LM Studio) for ``model``."""
+    return OpenAICompatibleProvider(
+        base_url=settings.openai_base_url, model=model,
+        api_key=settings.openai_api_key.get_secret_value() if settings.openai_api_key else None,
+        timeout=settings.openai_timeout_seconds, max_output_tokens=settings.openai_max_output_tokens,
+        json_mode=settings.openai_json_mode, supports_images=settings.openai_supports_images,
+        temperature=settings.openai_temperature, max_text_chars=settings.max_text_chars,
+        max_html_chars=settings.max_html_chars,
+    )
+
+
+@register("openai")
+def _openai(settings: Settings) -> AIProvider:
+    return openai_provider(settings, settings.openai_model)
+
+
 def available() -> list[str]:
     return sorted(_FACTORIES)
 
@@ -63,6 +81,9 @@ def get_second_opinion(settings: Settings | None = None) -> AIProvider | None:
     if settings.ai_provider == "evren" and settings.evren_second_model \
             and settings.evren_second_model != settings.evren_model:
         return evren_provider(settings, settings.evren_second_model)
+    if settings.ai_provider == "openai" and settings.openai_second_model \
+            and settings.openai_second_model != settings.openai_model:
+        return openai_provider(settings, settings.openai_second_model)
     return None
 
 

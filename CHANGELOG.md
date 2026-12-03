@@ -47,6 +47,11 @@ release may contain breaking changes.
   (`related_threats`). A hint for the reviewer only: nothing is flagged because of it.
 
 ### Classification
+- AI provider `openai`: any OpenAI-compatible chat-completions API, so OpenAI or a local model behind Ollama, vLLM,
+  LM Studio or llama.cpp (`CATEGORY_OPENAI_*` in `.env.example`; Ollama in Docker in OPERATIONS.md "AI provider").
+  It drops a reasoning model's `<think>` block before reading the JSON, switches to `max_completion_tokens` when a
+  newer OpenAI model asks for it, retries 429/5xx (honouring `Retry-After`), and supports a second-opinion model.
+  Until now Cat-Egory could only classify with EVREN, so it could not be self-hosted outside Türkiye.
 - **Yaş Mama Faz 3, the tiered cascade** (off by default, `CATEGORY_LOCAL_CASCADE`): for ordinary categories whose
   held-out precision at the ALONE threshold has passed the gate, a confident local answer is published without
   calling EVREN; everything else, and a fixed sample of the rest, still goes to EVREN. Settings and rules:

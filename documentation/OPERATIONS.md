@@ -164,7 +164,36 @@ $DC exec api python -m backend.cli deactivate-source-domains --source file-impor
 $DC exec api python -m backend.cli deactivate-source-domains --source file-import --yes   # do it
 ```
 
-After switching from the offline mock to a real model (`CATEGORY_AI_PROVIDER=evren`), re-classify what the mock
+### AI provider
+
+`CATEGORY_AI_PROVIDER` picks the model the workers ask: `evren` (the EVREN gateway, `documentation/EVREN_INTEGRATION.md`),
+`openai` (any OpenAI-compatible chat-completions API, `ai_providers/openai_compat.py`) or `mock` (offline keyword
+matcher, never published without a person). Only the classifying workers get the provider's settings and key.
+
+**A local model with Ollama.** Run Ollama on the stack's `egress` network so the workers reach it by name, pull a
+model, and point Cat-egory at it:
+
+```bash
+sudo docker run -d --name ollama --restart unless-stopped --network cat-egory_egress \
+    -v ollama:/root/.ollama ollama/ollama
+sudo docker exec ollama ollama pull qwen3:14b
+# .env: CATEGORY_AI_PROVIDER=openai, CATEGORY_OPENAI_BASE_URL=http://ollama:11434/v1, CATEGORY_OPENAI_MODEL=qwen3:14b
+sudo make up
+```
+
+A server on the host itself (Ollama installed with its own installer, LM Studio) is out of the containers' reach
+while the container guard runs (`make container-guard`), by design; allow it there or run the server in a container
+as above. OpenAI: `CATEGORY_OPENAI_BASE_URL=https://api.openai.com/v1` plus a key. Check the setup without a
+page: `$DC exec worker python -c "from ai_providers.registry import report; print(report(probe=True))"` (one tiny
+request).
+
+What differs between models: the publish thresholds (0.80, 0.90 in sensitive categories) were calibrated against
+people's decisions on EVREN's models. Another model's confidence can be spread differently, so watch the accuracy
+page and the review queue for a while after switching; raise `CATEGORY_CONFIDENCE_AUTO_APPROVE_ORDINARY` if too many
+wrong answers publish. Reasoning models are handled (their `<think>` block is dropped), but they are slower and use
+more tokens. Images go only to models marked as vision models (`CATEGORY_OPENAI_SUPPORTS_IMAGES=true`).
+
+After switching from the offline mock to a real model (`CATEGORY_AI_PROVIDER=evren` or `openai`), re-classify what the mock
 answered. Its open review tasks are closed (so nobody approves a keyword guess) and the domains are re-scanned at
 priority 3; human decisions are kept:
 
