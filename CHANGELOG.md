@@ -66,6 +66,9 @@ release may contain breaking changes.
   (`daily_categorized` in `GET /api/v1/stats`, Türkiye time).
 - Home page, daily scanning chart: newly categorised domains as a second (blue) line beside successful scans, with
   a legend (the dashed ends are today, still running), each line's busiest day and today's values beside the dots.
+- Header: a "Star on GitHub" link to the repository (icon only on mid-size screens, in the menu on phones). No star
+  count, so visitors' browsers never contact GitHub.
+- Dark theme: the language switch's unselected language was dark on dark (a site-wide button rule overrode it).
 
 ### Fixes
 - Lazer Pointer `page_proven_v5`: the ClickFix rule no longer flags pages that only talk about ClickFix. An article

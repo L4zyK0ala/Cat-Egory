@@ -12,7 +12,7 @@ export default function LanguageSwitch({ long = false }: { long?: boolean }) {
   return (
     <span className={`lang-switch ${long ? "long" : ""}`} role="group" aria-label="Language / Dil">
       {LOCALES.map((l) => (
-        <button key={l} type="button" aria-pressed={l === current} className={l === current ? "on" : ""}
+        <button key={l} type="button" aria-pressed={l === current} className={l === current ? "lang on" : "lang"}
                 onClick={() => {
                   document.cookie = `${LANG_COOKIE}=${l}; path=/; max-age=31536000; SameSite=Lax`;
                   router.refresh();

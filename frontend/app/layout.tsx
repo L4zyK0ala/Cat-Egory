@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import LanguageSwitch from "@/components/LanguageSwitch";
 import MainNav from "@/components/MainNav";
+import GitHubStar, { REPO_URL } from "@/components/GitHubStar";
 import MobileMenu from "@/components/MobileMenu";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { getT } from "@/lib/locale";
@@ -58,6 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="inner">
             <Link href={adminUi ? "/admin" : "/"} className="brand" aria-label={t("Cat-Egory home", "Cat-Egory ana sayfa")}><Brand />{adminUi && <span className="badge pending">admin</span>}</Link>
             {!adminUi && <MainNav links={links} label={t("Main", "Ana menü")} />}
+            {!adminUi && <span className="desktop-gh"><GitHubStar label={t("Star on GitHub", "GitHub'da yıldızla")} /></span>}
             <span className="desktop-lang"><LanguageSwitch /></span>
             {!adminUi && <MobileMenu links={links} footer={footer} />}
           </div>
@@ -74,7 +76,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
               <span>
                 {footer.map((l, i) => <span key={l.href}>{i > 0 && " · "}<Link href={l.href}>{l.label}</Link></span>)}
                 {" · "}
-                <a href="https://github.com/L4zyK0ala/Cat-Egory" target="_blank" rel="noopener noreferrer">GitHub</a>
+                <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
               </span>
             )}
           </div>
