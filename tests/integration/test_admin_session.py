@@ -89,7 +89,11 @@ def test_unknown_accounts_cost_as_much_as_wrong_passwords(client, monkeypatch):
 
 
 def enrol(engine, email="mod@example.org"):
-    """mfa-enroll as the CLI does it: returns the secret and the backup codes it showed."""
+    """mfa-enroll as the CLI does it: returns the secret and the backup codes it showed.
+
+    ``enrol.step`` is the TOTP step the enrolment confirmed (used up): computing it again later could land in the
+    next 30-second step, whose code is legitimately unused.
+    """
     from backend.app import mfa
     from backend.cli import mfa_enroll
 
@@ -97,7 +101,8 @@ def enrol(engine, email="mod@example.org"):
     with Session(engine) as s, s.begin():
         def ask(_):
             secret = shown[1].split(":", 1)[1].strip().replace(" ", "")
-            return mfa.code_at(secret, mfa.current_step())
+            enrol.step = mfa.current_step()
+            return mfa.code_at(secret, enrol.step)
         assert mfa_enroll(s, email, "test-app-secret", ask=ask, say=lambda line: shown.extend(line.split("\n")))
     secret = shown[1].split(":", 1)[1].strip().replace(" ", "")
     codes = [line.strip() for line in shown if line.startswith("  ") and line.count("-") == 2 and len(line.strip()) == 14]
@@ -123,7 +128,7 @@ def test_second_factor(engine, client, clean, monkeypatch):
     r = client.post(SIGN_IN, json=body)
     assert r.status_code == 401 and r.json()["error"]["code"] == "otp_required"
     assert client.post(SIGN_IN, json=body | {"otp": "000000"}).json()["error"]["code"] == "invalid_otp"
-    used = mfa.code_at(secret, mfa.current_step())  # enrolment used this step already
+    used = mfa.code_at(secret, enrol.step)  # enrolment used this step already (still within the drift window)
     assert client.post(SIGN_IN, json=body | {"otp": used}).json()["error"]["code"] == "invalid_otp"
     assert client.post(SIGN_IN, json=body | {"otp": codes[0]}).status_code == 201       # a backup code
     assert client.post(SIGN_IN, json=body | {"otp": codes[0]}).json()["error"]["code"] == "invalid_otp"

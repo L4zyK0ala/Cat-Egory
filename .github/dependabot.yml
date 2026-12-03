@@ -11,6 +11,9 @@ updates:
       # celery pins python-dateutil==2.9.0.post0 and botocore needs <3.0: 4.0 cannot be installed (2026-11-20)
       - dependency-name: python-dateutil
         update-types: [version-update:semver-major]
+      # kombu[redis] pins packaging exactly (5.7.0: ==26.3), so packaging moves only with kombu; bumping it alone
+      # made the whole group uninstallable (PR #12, 2026-11-30)
+      - dependency-name: packaging
     schedule: {interval: weekly, day: monday}
     open-pull-requests-limit: 3
     groups:
@@ -45,4 +48,7 @@ updates:
       - dependency-name: python   # images pin python 3.12.x; move to a new minor on purpose
         update-types: [version-update:semver-major, version-update:semver-minor]
       - dependency-name: node     # images pin Node 22 LTS
+        update-types: [version-update:semver-major]
+      # a new major cannot open the existing data directory: pg_upgrade or dump/restore, planned (PR #14, 19.0)
+      - dependency-name: postgres
         update-types: [version-update:semver-major]
