@@ -40,7 +40,7 @@ export default function MobileMenu({ links, footer }: { links: { href: string; l
             })}
           </nav>
           <div className="menu-lang"><span>{tr ? "Dil" : "Language"}</span><LanguageSwitch long /></div>
-          <div className="menu-gh"><GitHubStar label={tr ? "GitHub'da yıldızla" : "Star on GitHub"} /></div>
+          <div className="menu-gh"><GitHubStar label="GitHub" title={tr ? "Kaynak kodu GitHub'da" : "Source code on GitHub"} /></div>
           <div className="menu-foot">
             {footer.map((l) => <Link key={l.href} href={l.href} onClick={() => setOpen(false)}>{l.label}</Link>)}
           </div>

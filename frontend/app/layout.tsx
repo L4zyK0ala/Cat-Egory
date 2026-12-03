@@ -59,7 +59,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           <div className="inner">
             <Link href={adminUi ? "/admin" : "/"} className="brand" aria-label={t("Cat-Egory home", "Cat-Egory ana sayfa")}><Brand />{adminUi && <span className="badge pending">admin</span>}</Link>
             {!adminUi && <MainNav links={links} label={t("Main", "Ana menü")} />}
-            {!adminUi && <span className="desktop-gh"><GitHubStar label={t("Star on GitHub", "GitHub'da yıldızla")} /></span>}
+            {!adminUi && <span className="desktop-gh"><GitHubStar label="GitHub" title={t("Source code on GitHub", "Kaynak kodu GitHub'da")} /></span>}
             <span className="desktop-lang"><LanguageSwitch /></span>
             {!adminUi && <MobileMenu links={links} footer={footer} />}
           </div>

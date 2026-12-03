@@ -44,7 +44,8 @@ header.top {
 }
 header.top .inner, main, footer .inner { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
 @media (min-width: 720px) { header.top .inner, main, footer .inner { padding: 0 28px; } }
-@media (min-width: 720px) { header.top { position: sticky; top: 0; } }  /* on phones the wrapped nav would eat the screen */
+/* sticky everywhere: phones have one 56 px row with the menu button since the nav moved into MobileMenu */
+header.top { position: sticky; top: 0; }
 header.top .inner { display: flex; align-items: center; gap: 20px; min-height: 64px; flex-wrap: wrap; }
 header.top .brand { display: inline-flex; align-items: center; gap: 10px; color: var(--text); font: 700 1.2rem/1 var(--serif); }
 header.top .brand b { color: var(--red); }
