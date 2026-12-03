@@ -179,7 +179,9 @@ _CLICKFIX_RUN = re.compile(
     re.I,
 )
 _CLICKFIX_PASTE = re.compile(r"""(?:\bctrl\s*\+\s*v\b|\bcommand\s*\+\s*v\b|\byapıştır\w*\b|\bpaste\b)""", re.I)
-_SCRIPT = re.compile(r"""<script\b[^>]*>(.*?)</script\s*>""", re.I | re.S)
+# A script ends at "</script" followed by anything up to ">" (browsers accept "</script foo>"): stopping only at
+# "</script>" would read on into the page's text (CodeQL py/bad-tag-filter).
+_SCRIPT = re.compile(r"""<script\b[^>]*>(.*?)</script\b[^>]*>""", re.I | re.S)
 _CLIPBOARD_WRITE = re.compile(r"""navigator\.clipboard\.writeText\s*\(|execCommand\s*\(\s*['"]copy['"]""", re.I)
 _CLICKFIX_SHELL = re.compile(
     r"""(?:\bpowershell(?:\.exe)?\b|\bmshta(?:\.exe)?\b|\bcmd(?:\.exe)?\s*/c\b|\bcertutil\b|\bwscript\b|"""

