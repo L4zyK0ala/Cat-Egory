@@ -39,6 +39,7 @@ from database.models import (
 )
 from database.models import Screenshot as ScreenshotRow
 from database.session import get_session
+from threats.campaigns import RelatedIndex, related_threats
 from threats.guard import protected_owner
 from threats.records import withdraw
 
@@ -159,7 +160,7 @@ def _latest_scan(session: Session, domain_id: int) -> ScanResult | None:
                           .order_by(ScanResult.created_at.desc()).limit(1))
 
 
-def _review_out(session: Session, task: ReviewTask) -> ReviewOut:
+def _review_out(session: Session, task: ReviewTask, related: RelatedIndex | None = None) -> ReviewOut:
     domain = session.get(Domain, task.domain_id)
     scan = _latest_scan(session, domain.id)
     shot = session.scalar(select(ScreenshotRow.id).where(ScreenshotRow.scan_result_id == scan.id)) if scan else None
@@ -176,13 +177,7 @@ def _review_out(session: Session, task: ReviewTask) -> ReviewOut:
         sgb=sgb_out(sgb_listings(session, {domain.id}).get(domain.id)),
         vt=vt_out(vt_listings(session, {domain.id}).get(domain.id), domain.normalized_domain),
         feeds=_feeds(session, domain.normalized_domain), detector=_detector(session, domain.id),
-        related_threats=_related_threats(session, scan))
-
-
-def _related_threats(session: Session, scan: ScanResult | None) -> list[dict]:
-    from threats.campaigns import related_threats
-
-    return related_threats(session, scan)
+        related_threats=related_threats(session, scan, index=related))
 
 
 def _feeds(session: Session, host: str) -> list[FeedListingOut]:
@@ -213,7 +208,8 @@ def list_reviews(status: Literal["open", "done", "skipped"] = "open", limit: int
         stmt = stmt.where(ReviewTask.id > cursor)
     tasks = list(session.scalars(stmt))
     next_cursor = tasks[limit - 1].id if len(tasks) > limit else None
-    return ReviewPage(items=[_review_out(session, t) for t in tasks[:limit]], next_cursor=next_cursor)
+    related = RelatedIndex(session) if tasks else None  # once for the page, not once per card
+    return ReviewPage(items=[_review_out(session, t, related) for t in tasks[:limit]], next_cursor=next_cursor)
 
 
 class SampleIn(BaseModel):

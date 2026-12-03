@@ -104,8 +104,9 @@ def extract_ns_key(dns: dict | None) -> str | None:
     return ",".join(cleaned[:2])
 
 
-def _pivot_keys(scan: ScanResult) -> list[tuple[str, str]]:
-    """Return ``(kind, key)`` infrastructure/content pivot keys for a scan."""
+def _pivot_keys(scan) -> list[tuple[str, str]]:
+    """Return ``(kind, key)`` infrastructure/content pivot keys for a scan (a ScanResult, or a row with its
+    content_fingerprint, resolved_ips and dns)."""
     keys: list[tuple[str, str]] = []
     if scan.content_fingerprint:
         keys.append(("content", scan.content_fingerprint))
@@ -219,55 +220,71 @@ def threat_campaigns(
     return out[:limit]
 
 
-def related_threats(session: Session, scan: ScanResult | None, *, limit: int = 8) -> list[dict[str, Any]]:
-    """Confirmed active threat domains sharing content fingerprint, origin IP, or dedicated NS with ``scan``."""
-    if scan is None:
-        return []
-    keys = _pivot_keys(scan)
-    if not keys:
-        return []
-    target_by_kind: dict[str, set[str]] = {}
-    for kind, key in keys:
-        target_by_kind.setdefault(kind, set()).add(key)
+class RelatedIndex:
+    """Recent active own threats keyed by their pivots (content fingerprint, origin IP, dedicated NS), loaded once.
 
-    # Pull recent active own threats (bounded window for fast review rendering)
-    since = datetime.now(UTC) - timedelta(days=90)
-    rows = session.execute(
-        select(ThreatIntelligence.domain_id, Domain.normalized_domain, ThreatIntelligence.threat_type)
-        .join(Domain, Domain.id == ThreatIntelligence.domain_id)
-        .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
-        .where(
-            ThreatIntelligence.is_active,
-            ThreatIntelligence.first_seen >= since,
-            ThreatIntelligence.domain_id != scan.domain_id,
-            DataSource.slug.in_(OWN_THREAT_SOURCES),
-            domain_scoped(),
-            Domain.is_active,
-        )
-    ).all()
-    if not rows:
-        return []
+    The review queue shows related threats on every card; building this per card read the same threat domains and
+    their full scan rows again for each one (20 cards: ~45 s). Build it once per request and look cards up in it.
+    Only the pivot columns of the scans are read."""
 
-    by_domain: dict[int, dict[str, Any]] = {}
-    for did, name, ttype in rows:
-        g = by_domain.setdefault(did, {"domain": name, "types": set()})
-        g["types"].add(str(ttype))
-
-    scans = _latest_scans(session, set(by_domain))
-    matches: list[dict[str, Any]] = []
-    for did, s in scans.items():
-        shared_on: list[str] = []
-        for kind, key in _pivot_keys(s):
-            if key in target_by_kind.get(kind, ()):
-                shared_on.append(kind)
-        if shared_on:
-            matches.append(
-                {
-                    "domain": by_domain[did]["domain"],
-                    "defanged": defang(by_domain[did]["domain"]),
-                    "types": sorted(by_domain[did]["types"]),
-                    "shared_on": sorted(set(shared_on)),
-                }
+    def __init__(self, session: Session, *, days: int = 90) -> None:
+        since = datetime.now(UTC) - timedelta(days=days)
+        rows = session.execute(
+            select(ThreatIntelligence.domain_id, Domain.normalized_domain, ThreatIntelligence.threat_type)
+            .join(Domain, Domain.id == ThreatIntelligence.domain_id)
+            .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
+            .where(
+                ThreatIntelligence.is_active,
+                ThreatIntelligence.first_seen >= since,
+                DataSource.slug.in_(OWN_THREAT_SOURCES),
+                domain_scoped(),
+                Domain.is_active,
             )
-    matches.sort(key=lambda m: (0 if "content" in m["shared_on"] else 1, m["domain"]))
-    return matches[:limit]
+        ).all()
+        self.domains: dict[int, dict[str, Any]] = {}
+        for did, name, ttype in rows:
+            self.domains.setdefault(did, {"domain": name, "types": set()})["types"].add(str(ttype))
+        self.by_key: dict[tuple[str, str], set[int]] = {}
+        if not self.domains:
+            return
+        latest = (
+            select(func.max(ScanResult.id))
+            .where(ScanResult.domain_id.in_(self.domains), ScanResult.url_id.is_(None))
+            .group_by(ScanResult.domain_id)
+        )
+        pivots = session.execute(
+            select(ScanResult.domain_id, ScanResult.content_fingerprint, ScanResult.resolved_ips, ScanResult.dns)
+            .where(ScanResult.id.in_(latest))
+        ).all()
+        for row in pivots:
+            for key in _pivot_keys(row):
+                self.by_key.setdefault(key, set()).add(row.domain_id)
+
+    def related(self, scan: ScanResult | None, *, limit: int = 8) -> list[dict[str, Any]]:
+        if scan is None:
+            return []
+        shared: dict[int, set[str]] = {}
+        for kind, key in _pivot_keys(scan):
+            for did in self.by_key.get((kind, key), ()):
+                if did != scan.domain_id:
+                    shared.setdefault(did, set()).add(kind)
+        matches = [
+            {
+                "domain": self.domains[did]["domain"],
+                "defanged": defang(self.domains[did]["domain"]),
+                "types": sorted(self.domains[did]["types"]),
+                "shared_on": sorted(kinds),
+            }
+            for did, kinds in shared.items()
+        ]
+        matches.sort(key=lambda m: (0 if "content" in m["shared_on"] else 1, m["domain"]))
+        return matches[:limit]
+
+
+def related_threats(session: Session, scan: ScanResult | None, *, limit: int = 8,
+                    index: RelatedIndex | None = None) -> list[dict[str, Any]]:
+    """Confirmed active threat domains sharing content fingerprint, origin IP, or dedicated NS with ``scan``.
+    Pass ``index`` when checking many scans in one go."""
+    if scan is None or not _pivot_keys(scan):
+        return []
+    return (index or RelatedIndex(session)).related(scan, limit=limit)

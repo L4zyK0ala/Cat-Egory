@@ -75,6 +75,10 @@ release may contain breaking changes.
   on phones). It does not ask for stars, and shows no star count, so visitors' browsers never contact GitHub.
 - Dark theme: the language switch's unselected language was dark on dark (a site-wide button rule overrode it).
 - Phones: the header (with the menu button) now stays at the top while scrolling, as it does on wider screens.
+- The site's own domain page (`/domain/cat-egory.org`, or the operator's own domain) has an easter egg: Kostüm
+  chases the mouse along the bottom of the window, a laser pointer's red dot leads him back, he peeks in from the
+  right edge now and then and the radar page's fly loops over the top (`CatPlayground`). A fixed layer under the
+  header that never takes a click; hidden from assistive technology, without motion and in print.
 
 ### Fixes
 - Lazer Pointer `page_proven_v5`: the ClickFix rule no longer flags pages that only talk about ClickFix. An article
@@ -84,6 +88,9 @@ release may contain breaking changes.
 - Lazer Pointer: a script now ends at `</script` followed by anything up to `>` (`</script foo>`, as browsers read
   it). Stopping only at `</script>` let the ClickFix check read on into the page's text, so a code sample after a
   harmless copy button could look like a payload (CodeQL `py/bad-tag-filter`).
+- Admin review queue: the page took 45-80 s to load since related threats were added to the cards (it read every
+  recent own threat and its full scan row again for each of the 20 cards). The threats' pivots are now read once per
+  page (`RelatedIndex`, only the fingerprint, address and nameserver columns) and each card is looked up in them.
 
 ### Admin console
 - **Overview** (`/admin`): pending category and threat reviews, moderation, USOM queue, abuse report drafts, today's
