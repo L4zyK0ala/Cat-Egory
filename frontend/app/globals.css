@@ -508,6 +508,12 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 .scan-chart .note { fill: var(--text); font-size: 13px; }
 .scan-chart .hit { fill: transparent; }
 .scan-chart .hit:hover { fill: color-mix(in srgb, var(--red) 14%, transparent); }
+.scan-chart .cat .line { stroke: var(--series-b); }
+.scan-chart .cat .dot { fill: var(--series-b); }
+.scan-chart .cat .dot.today { fill: var(--panel); stroke: var(--series-b); }
+.scan-chart .hit.cat:hover { fill: color-mix(in srgb, var(--series-b) 14%, transparent); }
+.scan-panel .chart-legend { margin-bottom: 6px; }
+.key-running { background: repeating-linear-gradient(90deg, var(--muted) 0 4px, transparent 4px 7px); }
 .chart-note { margin: 0; font-size: 13px; }
 .scan-panel details summary { color: var(--muted); list-style: none; }
 .scan-panel details summary::-webkit-details-marker { display: none; }

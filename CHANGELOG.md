@@ -64,12 +64,17 @@ release may contain breaking changes.
 - Buttons keep readable text on hover across the site (light and dark), including the language switch and sub-tabs.
 - Home page, daily scanning table: a "Categorized" column, the sites that got their first category that day
   (`daily_categorized` in `GET /api/v1/stats`, Türkiye time).
+- Home page, daily scanning chart: newly categorised domains as a second (blue) line beside successful scans, with
+  a legend (the dashed ends are today, still running), each line's busiest day and today's values beside the dots.
 
 ### Fixes
 - Lazer Pointer `page_proven_v5`: the ClickFix rule no longer flags pages that only talk about ClickFix. An article
   with "Win + R", "Ctrl + V" and "powershell" in its text was judged `clickfix_malware`; now one of the page's own
   `<script>` blocks must write to the clipboard and carry the shell command itself (a code sample in `<pre>` or a
   copy button for other text does not count). The rule id stays `page_proven_v5`, so the gate's count is kept.
+- Lazer Pointer: a script now ends at `</script` followed by anything up to `>` (`</script foo>`, as browsers read
+  it). Stopping only at `</script>` let the ClickFix check read on into the page's text, so a code sample after a
+  harmless copy button could look like a payload (CodeQL `py/bad-tag-filter`).
 
 ### Admin console
 - **Overview** (`/admin`): pending category and threat reviews, moderation, USOM queue, abuse report drafts, today's
