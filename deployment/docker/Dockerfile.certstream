@@ -4,7 +4,7 @@
 # Runs from scratch: one static binary and the CA bundle (it reads CT logs over HTTPS), nothing else.
 # Module versions below are the first fixed ones the CVE watch named; raise them when it asks.
 # x/crypto and x/text match what x/net v0.62.0 requires (go get refuses lower pins).
-FROM golang:1.27.3-alpine3.24 AS build
+FROM golang:1.27.4-alpine3.24 AS build
 RUN apk add --no-cache git ca-certificates
 WORKDIR /src
 RUN git init -q . && git fetch -q --depth 1 https://github.com/d-Rickyy-b/certstream-server-go.git 6ae7d175ed0d4c95e58258fc7c735160dc35e7c2 \
