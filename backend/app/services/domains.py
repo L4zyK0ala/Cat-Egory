@@ -14,7 +14,7 @@ from sqlalchemy import func, literal_column, select, text
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from common.domains import DomainError, NormalizedDomain, normalize_domain
+from common.domains import DomainError, NormalizedDomain, behind_rewriting_proxy, normalize_domain
 from database.models import DataSource, Domain, DomainSourceRecord, JobStatus, ScanJob, ScanReason
 
 ScanMode = Literal["new", "all", "none"]
@@ -60,6 +60,10 @@ def normalize_rows(rows: list[tuple[int, str]]) -> tuple[list[NormalizedDomain],
             nd = normalize_domain(value)
         except DomainError as exc:
             errors.append(RowError(row, value[:253], exc.code, str(exc)))
+            continue
+        if behind_rewriting_proxy(nd):  # e.g. bank.com.tr.mcas.ms: the bank's pages through Microsoft's proxy
+            errors.append(RowError(row, value[:253], "proxy_copy",
+                                   f"another site seen through the {nd.registrable} proxy, not a site of its own"))
             continue
         if nd.ascii in seen:
             duplicates += 1

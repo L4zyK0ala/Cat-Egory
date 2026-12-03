@@ -91,6 +91,14 @@ release may contain breaking changes.
 - Admin review queue: the page took 45-80 s to load since related threats were added to the cards (it read every
   recent own threat and its full scan row again for each of the 20 cards). The threats' pivots are now read once per
   page (`RelatedIndex`, only the fingerprint, address and nameserver columns) and each card is looked up in them.
+- Admin review queue (quick mode): the next 50 cards are fetched in the background when 15 are left and added
+  to the end, so a long session no longer needs a page reload after every 50. Skipped cards come back on the next
+  full load.
+- Hosts seen through Microsoft Defender for Cloud Apps' rewriting proxy (`ziraatbank.com.tr.mcas.ms`, also
+  `admin-mcas`, `-gov` and `-df` variants) are no longer catalogued: they are other sites' pages under Microsoft's
+  name, and the certificate watch kept queuing them as look-alikes of the banks they carried. Intake refuses them
+  (`proxy_copy`), the certificate watch skips them, and migration 0019 hides the ones already catalogued, cancels
+  their queued scans and closes their open reviews. The proxies' own domains (`mcas.ms`, ...) stay ordinary domains.
 
 ### Admin console
 - **Overview** (`/admin`): pending category and threat reviews, moderation, USOM queue, abuse report drafts, today's

@@ -30,6 +30,16 @@ _SPECIAL_USE_SUFFIXES = (
     "example", "alt", "onion", "arpa", "home.arpa",
 )
 
+# Rewriting reverse proxies: a host under one of these serves another site's pages under a name of the proxy's own.
+# Microsoft Defender for Cloud Apps (formerly MCAS) session control turns outlook.office.com into
+# outlook.office.com.mcas.ms (admin-*: its portal hosts; -gov: the US government clouds; -df: Microsoft's internal
+# test environment). Such hosts are copies of other sites, not sites: they are never catalogued, scanned or flagged
+# (services/domains.normalize_rows). The registrable domains themselves are the service and can be catalogued.
+REWRITING_PROXY_DOMAINS = frozenset({
+    "mcas.ms", "admin-mcas.ms", "mcas-df.ms", "admin-mcas-df.ms",
+    "mcas-gov.ms", "admin-mcas-gov.ms", "mcas-gov.us", "admin-mcas-gov.us",
+})
+
 # Bundled PSL snapshot only (suffix_list_urls=()) -> deterministic, no outbound HTTP at runtime.
 _EXTRACT = tldextract.TLDExtract(suffix_list_urls=(), cache_dir=None, include_psl_private_domains=True)
 
@@ -144,3 +154,16 @@ def normalize_url(raw: str) -> NormalizedUrl:
     netloc = domain.ascii if port in (None, _DEFAULT_PORTS[scheme]) else f"{domain.ascii}:{port}"
     url = urlunsplit((scheme, netloc, parts.path or "/", parts.query, ""))
     return NormalizedUrl(url=url, domain=domain, sha256=hashlib.sha256(url.encode()).hexdigest())
+
+
+def behind_rewriting_proxy(nd: NormalizedDomain) -> bool:
+    """True for a host that is another site seen through a rewriting proxy (REWRITING_PROXY_DOMAINS)."""
+    return nd.registrable in REWRITING_PROXY_DOMAINS and nd.ascii != nd.registrable
+
+
+_PROXY_TAILS = tuple("." + d for d in REWRITING_PROXY_DOMAINS)
+
+
+def proxy_copy_name(raw: str) -> bool:
+    """Cheap string form of behind_rewriting_proxy for hot loops (the certificate stream): no normalising."""
+    return raw.strip().lower().rstrip(".").endswith(_PROXY_TAILS)

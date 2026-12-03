@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session
 
 from classification.engine import BRAND_WATCH_SOURCE
 from common.config import Settings, get_settings
+from common.domains import proxy_copy_name
 from common.logging import configure_logging
 from database.models import DataSource, Domain, DomainSourceRecord, ScanReason
 
@@ -109,6 +110,8 @@ def scan(names: list[str], watchlist: Watchlist, top: TopIndex | None = None) ->
     typos of the most popular domains. Pure CPU and fast (pre-filters), so it runs inside the stream loop."""
     hits = []
     for raw in names:
+        if proxy_copy_name(raw):  # a bank seen through Microsoft's proxy (x.com.tr.mcas.ms) only looks like one
+            continue
         if match := watchlist.match(raw):
             hits.append((match.name, match.brand.label))
         elif top is not None and (hit := top.check(raw)):
