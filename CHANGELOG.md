@@ -95,6 +95,12 @@ release may contain breaking changes.
 - `CATEGORY_TRUSTED_PROXIES` for the public API can now be set from `.env`, so a reverse proxy placed between
   cloudflared and the API (with a fixed address on the tunnel network) can pass on the visitor's IP. Unset, it stays
   the tunnel's address only; a value replaces that default rather than adding to it.
+- Per-container metrics: a Grafana "Containers" dashboard (every project's containers: state, health, restarts,
+  uptime, CPU and memory against their limits, OOM kills) and six warnings for Cat-egory's own containers (restart
+  loop, unhealthy, not running, OOM kill, memory near its limit, metrics stale). `deployment/scripts/container_metrics.py`
+  runs on the host as a root service (`make container-metrics`), reads `docker inspect` and each container's cgroup
+  every 30 seconds and writes node-exporter's textfile directory; no container gets the Docker socket, and the service
+  has no network or capabilities.
 
 ## [0.4.1] – 2026-11-29
 

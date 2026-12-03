@@ -61,7 +61,7 @@ Addresses (set `CATEGORY_PUBLIC_BIND` / `CATEGORY_ADMIN_BIND` in `.env`):
 | API + Swagger (public) | `:8110` on `CATEGORY_PUBLIC_BIND` (`/api/docs`) | lookups, categories, feeds, community reports only: no `/api/v1/admin/*`, no `/metrics` |
 | **Admin UI** | `:3012` on `CATEGORY_ADMIN_BIND` | admin console, review and moderation; talks to the admin API (`CATEGORY_ADMIN_API_URL`, `CATEGORY_ADMIN_CORS_ORIGINS`) |
 | **Admin API** | `:8111` on `CATEGORY_ADMIN_BIND` | everything incl. `/api/v1/admin/*` and `/metrics` (Prometheus scrapes this one) |
-| Grafana | `:3011` on `CATEGORY_ADMIN_BIND` | dashboards "Cat-egory overview" and "Server" (the host) are provisioned |
+| Grafana | `:3011` on `CATEGORY_ADMIN_BIND` | dashboards "Cat-egory overview", "Server" (the host) and "Containers" are provisioned |
 | Prometheus | `:9091` | alert rules in `deployment/prometheus/alerts.yml`; `severity: critical` ones go to Telegram through Alertmanager |
 
 **Public and admin are separate.** The admin pages and endpoints are not hidden behind a link: they do not
@@ -655,6 +655,19 @@ listening only on 10.250.62.1:9101, the gateway of the internal `hostmetrics` ne
 `deployment/prometheus/process-exporter.yml`). Alerts: **HostDiskFull** (system disk > 90 %, critical), disk > 80 %
 (system or backup disk), memory < 10 % available, host metrics not scraped, and a stale Docker cleanup (warnings).
 
+**Containers.** Grafana's **Containers** dashboard lists every container on the host (all projects; filter by
+project): state, health, restarts, uptime, CPU in cores and against its limit, memory (working set) and against its
+limit, OOM kills. The source is `deployment/scripts/container_metrics.py`, a root service on the host
+(`cat-egory-container-metrics.service`, installed by `make container-metrics`, which copies the script to
+`/usr/local/lib/cat-egory/`: run it again after changing the script; `make container-metrics-check` prints
+what it writes). It asks Docker for names, state and restart counts (`docker inspect`) and reads CPU and memory from
+each container's cgroup v2, every 30 seconds, into node-exporter's textfile directory (`containers.prom`). Not
+cAdvisor: no container gets the Docker socket. The service has no network, no capabilities and a read-only file
+system except the textfile directory. Alerts, warnings and Cat-egory's containers only (the outages they lead to
+already page): restart loop (3 in 15 minutes), unhealthy for 10 minutes (Docker does not restart unhealthy
+containers), not running for 10 minutes (`migrate` excluded), an OOM kill, memory above 90 % of the limit for 15
+minutes, and the metrics not written for 5 minutes.
+
 **Pinned Python packages.** The images install `requirements/constraints.txt`: the exact version of every package
 (taken with `pip freeze` from a crawler image that worked, so it also holds Playwright). Dependabot proposes updates to
 it weekly; CI builds the images from it, checks it for known vulnerabilities (`pip-audit`), scans the built images
@@ -763,6 +776,7 @@ Roll back a migration with `$DC run --rm migrate alembic downgrade -1` (take a b
       guard (`make container-guard`, section 5), in audit mode until its log is quiet, then enforce.
 - [ ] Off-host backups (`offsite-backup.sh`, set up per section 4); restore drill once.
 - [ ] Daily CVE watch installed (`make cve-timer`, section 5).
+- [ ] Container metrics service installed (`make container-metrics`, section 5).
 - [x] Alertmanager wired to Telegram (`CATEGORY_ALERT_TELEGRAM_CHAT_ID`; test message received 2026-11-09).
 - [ ] EVREN: terms questions answered (`EVREN_INTEGRATION.md`), live checklist done. (Project-specific key: done 2026-11-08.)
 - [ ] Legal review of the data licence (CC BY 4.0 for own data) and of each enabled source.

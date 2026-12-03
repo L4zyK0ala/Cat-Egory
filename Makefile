@@ -7,7 +7,7 @@ COMPOSE = docker compose -f deployment/docker-compose.yml $(if $(NOSANDBOX),-f d
 	$(if $(PUBLIC),-f deployment/docker-compose.public.yml) --env-file .env $(if $(PUBLIC),--profile public)
 PY ?= .venv/bin/python
 
-.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check container-guard
+.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check container-guard container-metrics container-metrics-check
 
 env:            ## create .env with random secrets
 	./deployment/scripts/generate-env.sh
@@ -81,6 +81,17 @@ cve-timer:      ## install the daily CVE watch (Trivy over the stack's images, n
 
 cve-check:      ## scan now and print what would be sent (sends and remembers nothing; needs sudo)
 	sudo python3 deployment/scripts/cve_watch.py --dry-run
+
+container-metrics: ## install the per-container metrics service (state, health, restarts, CPU, memory -> Grafana "Containers"; needs sudo)
+	sudo install -d -m 755 /var/lib/node_exporter/textfile
+	sudo install -D -m 755 deployment/scripts/container_metrics.py /usr/local/lib/cat-egory/container_metrics.py
+	sudo install -m 644 deployment/systemd/cat-egory-container-metrics.service /etc/systemd/system/cat-egory-container-metrics.service
+	sudo systemctl daemon-reload
+	sudo systemctl enable cat-egory-container-metrics.service
+	sudo systemctl restart cat-egory-container-metrics.service
+
+container-metrics-check: ## print the container metrics once (needs sudo)
+	sudo python3 -I deployment/scripts/container_metrics.py --print
 
 container-guard: ## install the container guard (iptables: containers vs host and home network; audit mode first; needs sudo)
 	sudo install -m 755 deployment/scripts/container-guard.sh /usr/local/sbin/container-guard.sh

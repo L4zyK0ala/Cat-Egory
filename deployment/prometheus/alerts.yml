@@ -175,3 +175,48 @@ groups:
         annotations:
           summary: "The weekly Docker cleanup has not succeeded for 8 days (systemctl status docker-cleanup.service)"
           telegram: "Haftalık Docker temizliği 8 gündür başarılı olmadı (systemctl status docker-cleanup.service)."
+      # --- containers (container_metrics.py, through node-exporter's textfile collector) -----------------------------
+      # Warnings only: the outages they lead to already page (SchedulerStopped, CrawlerOutage, ApiDown ...); these say
+      # which container. Only Cat-egory's containers; the dashboard shows every project's. Silent until the service
+      # runs (`make container-metrics`): the metrics exist from its first write on.
+      - alert: ContainerMetricsStale
+        expr: time() - category_container_metrics_last_success_timestamp_seconds > 300
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Container metrics have not been written for 5 minutes (systemctl status cat-egory-container-metrics)"
+          telegram: "Kapsayıcı metrikleri 5 dakikadır yazılmıyor (systemctl status cat-egory-container-metrics)."
+      - alert: ContainerRestartLoop
+        expr: increase(category_container_restarts{project="cat-egory"}[15m]) >= 3
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} restarted {{ $value | printf \"%.0f\" }} times in 15 minutes"
+          telegram: "{{ $labels.service }} kapsayıcısı 15 dakikada {{ $value | printf \"%.0f\" }} kez yeniden başladı. make logs ile bakın."
+      # Docker does not restart an unhealthy container: a stuck worker stays up and does nothing.
+      - alert: ContainerUnhealthy
+        expr: category_container_health_status{project="cat-egory",status="unhealthy"} == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} has been unhealthy for 10 minutes"
+          telegram: "{{ $labels.service }} kapsayıcısı 10 dakikadır sağlıksız (healthcheck). Yeniden başlatmak gerekebilir."
+      - alert: ContainerNotRunning
+        expr: category_container_state{project="cat-egory",service!="migrate",state!="running"} == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} has been {{ $labels.state }} for 10 minutes"
+          telegram: "{{ $labels.service }} kapsayıcısı 10 dakikadır çalışmıyor ({{ $labels.state }})."
+      - alert: ContainerOomKilled
+        expr: increase(category_container_oom_kills_total{project="cat-egory"}[30m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "The OOM killer ended a process in {{ $labels.service }} (memory limit reached)"
+          telegram: "{{ $labels.service }} kapsayıcısında bellek sınırı aşıldı, bir süreç sonlandırıldı."
+      - alert: ContainerMemoryNearLimit
+        expr: category_container_memory_working_set_bytes{project="cat-egory"} / category_container_memory_limit_bytes{project="cat-egory"} > 0.9
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: "{{ $labels.service }} uses more than 90 % of its memory limit"
+          telegram: "{{ $labels.service }} kapsayıcısı 15 dakikadır bellek sınırının %90'ından fazlasını kullanıyor."

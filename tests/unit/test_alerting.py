@@ -150,3 +150,34 @@ def test_the_guard_timer_is_installed_with_the_weekly_one():
     assert "OnUnitActiveSec=15min" in (systemd / "docker-cleanup-guard.timer").read_text()
     make = (ROOT.parent / "Makefile").read_text()
     assert "docker-cleanup-guard.timer" in make and "enable --now docker-cleanup.timer docker-cleanup-guard.timer" in make
+
+
+def test_container_metrics_run_without_network_or_capabilities():
+    """The service holds the Docker socket (root); everything else is taken away from it."""
+    unit = (ROOT / "systemd/cat-egory-container-metrics.service").read_text().splitlines()
+    for line in ("CapabilityBoundingSet=", "PrivateNetwork=yes", "RestrictAddressFamilies=AF_UNIX",
+                 "ProtectSystem=strict", "ReadWritePaths=/var/lib/node_exporter/textfile", "ProtectHome=read-only",
+                 "NoNewPrivileges=yes"):
+        assert line in unit, line
+    assert sum(line.startswith("ReadWritePaths=") for line in unit) == 1
+    compose = (ROOT / "docker-compose.yml").read_text()
+    assert "docker.sock" not in compose  # no container gets the socket; the host service reads Docker instead
+
+
+def test_container_alerts_are_warnings_about_our_containers():
+    container = [r for r in rules() if r["alert"].startswith("Container")]
+    assert {r["alert"] for r in container} == {"ContainerMetricsStale", "ContainerRestartLoop", "ContainerUnhealthy",
+                                               "ContainerNotRunning", "ContainerOomKilled", "ContainerMemoryNearLimit"}
+    for r in container:
+        assert r["labels"]["severity"] == "warning", r["alert"]
+        if r["alert"] != "ContainerMetricsStale":
+            assert 'project="cat-egory"' in r["expr"], r["alert"]  # other projects: dashboard only
+
+
+def test_container_metrics_runs_from_a_root_owned_copy():
+    """Without capabilities root cannot enter /home/<user> (mode 750), so the unit never points into the repository."""
+    unit = (ROOT / "systemd/cat-egory-container-metrics.service").read_text()
+    assert "ExecStart=/usr/bin/python3 -I /usr/local/lib/cat-egory/container_metrics.py" in unit
+    assert "@ROOT@" not in unit
+    make = (ROOT.parent / "Makefile").read_text()
+    assert "install -D -m 755 deployment/scripts/container_metrics.py /usr/local/lib/cat-egory/" in make

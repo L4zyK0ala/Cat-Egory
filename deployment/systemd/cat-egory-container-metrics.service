@@ -1,0 +1,39 @@
+# Installed by `make container-metrics`, with the script copied to /usr/local/lib/cat-egory/ (root-owned): without
+# capabilities root cannot enter a home directory that is not open to others, so it cannot run from the repository.
+# Root only for the Docker socket (root-owned); no capabilities, no network, the file system read-only except
+# node-exporter's textfile directory.
+[Unit]
+Description=Per-container CPU, memory, state and restart metrics for node-exporter's textfile collector
+Wants=docker.service
+After=docker.service
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/python3 -I /usr/local/lib/cat-egory/container_metrics.py --interval 30
+Restart=always
+RestartSec=30
+Nice=10
+IOSchedulingClass=idle
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/node_exporter/textfile
+ProtectHome=read-only
+PrivateTmp=yes
+PrivateDevices=yes
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+MemoryMax=128M
+
+[Install]
+WantedBy=multi-user.target
