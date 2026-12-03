@@ -101,6 +101,26 @@ release may contain breaking changes.
   runs on the host as a root service (`make container-metrics`), reads `docker inspect` and each container's cgroup
   every 30 seconds and writes node-exporter's textfile directory; no container gets the Docker socket, and the service
   has no network or capabilities.
+- certstream: Prometheus now reads its per-log certificate counts (job `certstream`, over the internal `ct`
+  network). The relay was found to download ~570 GB/day (~52 Mbit/s, almost all of the host's inbound traffic;
+  the documented 15 Mbit/s was wrong): that is the real CT volume, ~4,100 certificates/s at 1.6 KB each. Sectigo's
+  logs are now left out (every browser-trusted certificate is also in another operator's log): ~35 Mbit/s,
+  about 185 GB/day less.
+- Crawler exit through a VPS (`deployment/vps-exit/`, off until set up): egress-proxy moves into a `wg-exit`
+  container whose only way out is a WireGuard tunnel (with a preshared key) to a rented VPS, behind an nftables kill
+  switch, with DNS through the tunnel; the VPS forwards only tcp 80/443 to public addresses. `make wg-exit-selftest`
+  tests it end to end in network namespaces; `make wg-exit-vps VPS=…` sets up the VPS over SSH; `make wg-exit-check`
+  shows the address the crawler leaves from.
+- Images: Grafana 13.2.7, Alertmanager 0.35.1 and SeaweedFS 4.56 (the CVE watch's open HIGH findings: Go standard
+  library, x/net, OpenSSL, BusyBox); Redis 8.6.8-alpine is the same tag rebuilt on newer Alpine packages, so pull it.
+  Prometheus 3.16.0 keeps an x/net finding until 3.16.1 or 3.17.0 (only the 3.13 LTS line has the fix so far).
+- Settings that never reached the containers: the Yaş Mama cascade switch and its four thresholds,
+  `CATEGORY_LOCAL_CLASS_BALANCE` and `CATEGORY_EVREN_QUOTA_RESET_UTC_HOUR` were documented in `.env.example` but not
+  passed by compose (each service gets only the variables it names), so setting them changed nothing. They are passed
+  now, and a test fails when `.env.example` names a setting compose does not.
+- Backups: with the backup-disk copy configured, the system disk keeps the newest 3 sets instead of 14 (the copy
+  keeps 14). Each set is a full dump plus the whole object store, ~7 GB; the 14 local ones had taken ~100 GB and
+  were filling the system disk by ~6 GB a day.
 
 ## [0.4.1] – 2026-11-29
 

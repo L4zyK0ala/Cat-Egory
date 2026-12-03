@@ -1,0 +1,5 @@
+# The crawler's WireGuard exit (deployment/vps-exit/wg-exit.sh): wg, ip and nft on Alpine, nothing else.
+FROM alpine:3.24
+RUN apk upgrade --no-cache && apk add --no-cache wireguard-tools-wg iproute2 nftables
+COPY vps-exit/wg-exit.sh /usr/local/bin/wg-exit.sh
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/wg-exit.sh"]

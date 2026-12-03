@@ -181,3 +181,14 @@ def test_container_metrics_runs_from_a_root_owned_copy():
     assert "@ROOT@" not in unit
     make = (ROOT.parent / "Makefile").read_text()
     assert "install -D -m 755 deployment/scripts/container_metrics.py /usr/local/lib/cat-egory/" in make
+
+
+def test_every_documented_setting_reaches_the_containers():
+    """compose passes each service only the variables it lists, so a setting in .env.example that compose never
+    names is silently ignored (the cascade switch was, until 2026-12-03)."""
+    import re
+
+    example = (ROOT.parent / ".env.example").read_text()
+    keys = dict.fromkeys(re.findall(r"^#?\s*(CATEGORY_[A-Z0-9_]+)=", example, re.M))
+    compose = "".join(p.read_text() for p in ROOT.glob("docker-compose*.yml"))
+    assert [k for k in keys if k not in compose] == []

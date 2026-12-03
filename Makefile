@@ -3,11 +3,15 @@
 # With it comes docker-compose.public.yml: the public site and API leave the `edge` network (no route to the home
 # network or the internet; :3010 and :8110 stop answering on the LAN). The host itself: `make container-guard`.
 PUBLIC ?= $(shell grep -qsE '^CATEGORY_TUNNEL_TOKEN=.+' .env && echo 1)
+# The crawler's VPS exit (deployment/vps-exit/) is on once deployment/vps-exit/install.sh has written its settings.
+# /etc/cat-egory is root-only, so this is seen under `sudo make ...`; targets that call sudo inside set it themselves.
+VPSEXIT ?= $(shell test -e /etc/cat-egory/wg-exit/wg-exit.env && echo 1)
 COMPOSE = docker compose -f deployment/docker-compose.yml $(if $(NOSANDBOX),-f deployment/docker-compose.nosandbox.yml) \
-	$(if $(PUBLIC),-f deployment/docker-compose.public.yml) --env-file .env $(if $(PUBLIC),--profile public)
+	$(if $(PUBLIC),-f deployment/docker-compose.public.yml) $(if $(VPSEXIT),-f deployment/docker-compose.vps-exit.yml) \
+	--env-file .env $(if $(PUBLIC),--profile public)
 PY ?= .venv/bin/python
 
-.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check container-guard container-metrics container-metrics-check
+.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check container-guard container-metrics container-metrics-check wg-exit-selftest wg-exit-vps wg-exit-check
 
 env:            ## create .env with random secrets
 	./deployment/scripts/generate-env.sh
@@ -92,6 +96,19 @@ container-metrics: ## install the per-container metrics service (state, health, 
 
 container-metrics-check: ## print the container metrics once (needs sudo)
 	sudo python3 -I deployment/scripts/container_metrics.py --print
+
+wg-exit-selftest: ## test the crawler's VPS exit end to end in throw-away network namespaces (no VPS, no Docker; needs sudo)
+	sudo bash deployment/vps-exit/selftest.sh
+
+wg-exit-vps:    ## set up the exit VPS and connect it: make wg-exit-vps VPS=<ipv4> [VPS_USER=root] [SSH_FROM=<cidr>]
+	VPS="$(VPS)" VPS_USER="$(or $(VPS_USER),root)" VPS_PORT="$(or $(VPS_PORT),51820)" SSH_FROM="$(SSH_FROM)" \
+		bash deployment/vps-exit/install.sh
+
+wg-exit-check: VPSEXIT = 1
+wg-exit-check:  ## show the tunnel and the address the crawler's traffic leaves from (needs sudo)
+	sudo $(COMPOSE) exec -T wg-exit wg show wg0 < /dev/null
+	@echo "the crawler's traffic leaves from:"
+	@sudo $(COMPOSE) exec -T egress-proxy python -c "import urllib.request; print(urllib.request.urlopen('https://api.ipify.org', timeout=15).read().decode())" < /dev/null
 
 container-guard: ## install the container guard (iptables: containers vs host and home network; audit mode first; needs sudo)
 	sudo install -m 755 deployment/scripts/container-guard.sh /usr/local/sbin/container-guard.sh

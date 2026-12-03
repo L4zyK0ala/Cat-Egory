@@ -19,14 +19,32 @@ webserver:
   cert_key_path: ""
   compression_enabled: false
 
+# Certificates per log and operator (certstreamservergo_certs_by_log_total), for the CT log bandwidth review: the
+# relay downloads ~570 GB/day (2026-12-03). Served by the web server above on /metrics; Prometheus scrapes it over
+# the internal `ct` network.
 prometheus:
-  enabled: false
+  enabled: true
+  listen_addr: "0.0.0.0"
+  listen_port: 8080
+  metrics_url: "/metrics"
+  expose_system_metrics: false
+  real_ip: false
+  whitelist:
+    - "10.0.0.0/8"
+    - "172.16.0.0/12"
+    - "192.168.0.0/16"
 
 # No Kafka / NATS forwarding (the sample config enables Kafka by default).
 stream_processing: []
 
 general:
   disable_default_logs: false   # Google's log list (the logs Chrome trusts)
+  # Chrome and Apple require SCTs from at least two distinct log operators, so leaving out ONE operator loses no
+  # browser-trusted certificate. Sectigo is the largest (~1,000 of ~4,100 certificates/s, 2026-12-03): without it
+  # the relay downloads a third less (measured ~52 -> ~35 Mbit/s, ~185 GB/day saved). Never exclude a second operator: certificates logged only to
+  # those two would be missed.
+  excluded_logs:
+    - operator: "Sectigo"
   # Buffers hold whole certificates in memory: ctlog is per log (60+ logs), so 1000 each was ~65k certificates
   # and pushed the container into swap (2026-11-08). Full buffers slow the log readers down instead of dropping.
   buffer_sizes:

@@ -263,7 +263,8 @@ and reports through the community form; exact-link lookup in the UI.
 ## Isolation and safety
 
 - Pages are opened only by the sandboxed crawler (seccomp + AppArmor, egress proxy).
-- Before malware-distribution URLs are visited at scale: separate egress (VPS/VPN), so the home IP and the
-  database host are not exposed. Downloads are hashed, never executed outside a sandbox, never republished.
+- Separate egress: the crawler can leave through a rented VPS over WireGuard with a kill switch
+  (`deployment/vps-exit/`, OPERATIONS.md "Crawler exit through a VPS"), so the home IP and the database host are not
+  exposed. Needed before malware-distribution URLs are visited at scale. Downloads are hashed, never executed outside a sandbox, never republished.
 - Review capacity is the real limit (one reviewer today): keep hourly caps (`ct_watch_max_per_hour`) and raise
   them only with more reviewers.

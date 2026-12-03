@@ -1,0 +1,46 @@
+# The crawler's exit through a rented VPS (deployment/vps-exit/): the pages the crawler opens see the VPS address,
+# never the home one. The Makefile adds this file once /etc/cat-egory/wg-exit/wg-exit.env exists (written by
+# deployment/vps-exit/install.sh).
+#
+# egress-proxy moves into the network namespace of `wg-exit`, whose default route is a WireGuard tunnel to the VPS
+# and whose nftables kill switch lets nothing else out (deployment/vps-exit/wg-exit.sh). The crawler still finds the
+# proxy as `egress-proxy:3128` on the internal `crawl` network (an alias of wg-exit). Its DNS goes to unbound on the
+# VPS through the tunnel. Test the whole path without the VPS: `make wg-exit-selftest`.
+#
+# If wg-exit is recreated, egress-proxy must be too (it joined the old namespace): `make up` does both.
+services:
+  wg-exit:
+    build: {context: ., dockerfile: docker/Dockerfile.wg-exit}
+    image: cat-egory/wg-exit:dev
+    pull_policy: build   # never fetched from a registry under this name
+    env_file: [/etc/cat-egory/wg-exit/wg-exit.env]   # WG_EXIT_ENDPOINT, WG_EXIT_PEER_PUBLIC_KEY (not secret)
+    volumes:
+      - /etc/cat-egory/wg-exit/home.key:/run/wg-exit/home.key:ro
+      - /etc/cat-egory/wg-exit/psk:/run/wg-exit/psk:ro
+    dns: ["10.77.0.1"]   # unbound on the VPS, through the tunnel
+    sysctls: {net.ipv6.conf.all.disable_ipv6: 1}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN]   # its own namespace only: the WireGuard interface, routes, nftables
+    security_opt: ["no-new-privileges:true"]
+    networks:
+      crawl: {aliases: [egress-proxy]}
+      egress: {}
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/wg-exit.ok"]   # a handshake in the last 3 minutes
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    deploy: {resources: {limits: {cpus: "0.25", memory: 64m}}}
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options: {max-size: "20m", max-file: "5"}
+
+  egress-proxy:
+    network_mode: "service:wg-exit"
+    networks: !reset []
+    depends_on:
+      wg-exit: {condition: service_started}

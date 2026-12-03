@@ -28,6 +28,15 @@ x-backend: &backend
     # Yaş Mama, the local classifier, in shadow mode (classification/yasmama.py); beat reads it for the weekly training
     CATEGORY_LOCAL_SHADOW: ${CATEGORY_LOCAL_SHADOW:-false}
     CATEGORY_LOCAL_TRAIN_ON_AI_LABELS: ${CATEGORY_LOCAL_TRAIN_ON_AI_LABELS:-true}
+    CATEGORY_LOCAL_CLASS_BALANCE: ${CATEGORY_LOCAL_CLASS_BALANCE:-0.5}
+    # Faz 3 cascade (OPERATIONS.md "Faz 3: the tiered cascade"); the defaults are common/config.py's
+    CATEGORY_LOCAL_CASCADE: ${CATEGORY_LOCAL_CASCADE:-false}
+    CATEGORY_LOCAL_CASCADE_THRESHOLD: ${CATEGORY_LOCAL_CASCADE_THRESHOLD:-0.90}
+    CATEGORY_LOCAL_CASCADE_MIN_PRECISION: ${CATEGORY_LOCAL_CASCADE_MIN_PRECISION:-0.97}
+    CATEGORY_LOCAL_CASCADE_MIN_SAMPLES: ${CATEGORY_LOCAL_CASCADE_MIN_SAMPLES:-25}
+    CATEGORY_LOCAL_CASCADE_AUDIT_RATE: ${CATEGORY_LOCAL_CASCADE_AUDIT_RATE:-0.05}
+    # EVREN's token day starts at this UTC hour (the quota pause and the discovery cap follow it)
+    CATEGORY_EVREN_QUOTA_RESET_UTC_HOUR: ${CATEGORY_EVREN_QUOTA_RESET_UTC_HOUR:-0}
     CATEGORY_FINGERPRINT_SECRET: ${CATEGORY_FINGERPRINT_SECRET:?set CATEGORY_FINGERPRINT_SECRET in .env}
     CATEGORY_PUBLIC_RATE_LIMIT_PER_MINUTE: ${CATEGORY_PUBLIC_RATE_LIMIT_PER_MINUTE:-60}
     CATEGORY_ANONYMOUS_WRITE_LIMIT_PER_MINUTE: ${CATEGORY_ANONYMOUS_WRITE_LIMIT_PER_MINUTE:-10}
@@ -129,7 +138,7 @@ services:
   # 1 GB volumes, at most 100 (space is not preallocated). With -volume.max=0 SeaweedFS derives the count from
   # free disk / 30 GB, which can be fewer than the 7 volumes it grows for a new bucket -> PutObject InternalError.
   storage:
-    image: chrislusf/seaweedfs:4.55
+    image: chrislusf/seaweedfs:4.56
     entrypoint: ["/bin/sh", "-c"]
     command:
       - >-
@@ -459,7 +468,7 @@ services:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
       - promdata:/prometheus
-    networks: [core, edge, alerts, hostmetrics]
+    networks: [core, edge, alerts, hostmetrics, ct]   # ct: certstream's /metrics
     ports: ["${CATEGORY_ADMIN_BIND:-127.0.0.1}:${PROMETHEUS_PORT:-9091}:9090"]
     security_opt: ["no-new-privileges:true"]
     restart: unless-stopped
@@ -512,7 +521,7 @@ services:
   # Sends critical alerts to Telegram (silent until the token and chat id are set). Reaches only Prometheus and the
   # internet: no access to the database, Redis or the application.
   alertmanager:
-    image: prom/alertmanager:v0.35.0
+    image: prom/alertmanager:v0.35.1
     entrypoint: ["/bin/sh", "/etc/alertmanager/start.sh"]
     environment:
       ALERT_TELEGRAM_TOKEN: ${CATEGORY_ALERT_TELEGRAM_TOKEN:-}
@@ -528,7 +537,7 @@ services:
     logging: *logging
 
   grafana:
-    image: grafana/grafana:13.2.6
+    image: grafana/grafana:13.2.7
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD in .env}

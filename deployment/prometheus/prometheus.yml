@@ -29,6 +29,10 @@ scrape_configs:
     static_configs:
       - targets: ["10.250.62.1:9101"]
         labels: {instance: server}
+  # The CT relay: certificates per log and operator (deployment/certstream/config.yaml), on the internal ct network.
+  - job_name: certstream
+    static_configs:
+      - targets: ["certstream:8080"]
   - job_name: processes
     static_configs:
       - targets: ["process-exporter:9256"]

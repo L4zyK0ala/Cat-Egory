@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
 # Back up PostgreSQL (logical dump) and the object store volume. Run from the repository root:
 #   sudo ./deployment/scripts/backup.sh [backup-dir]       (default: ./backups, keeps the newest 14 of each)
+# With BACKUP_COPY_TO set (the nightly timer copies to the backup disk) the system disk keeps only the newest
+# KEEP_LOCAL (3) sets and the copy keeps KEEP (14): each set is a full dump plus the whole object store (~7 GB on
+# 2026-12-03), and 14 of them on the system disk as well had taken ~100 GB of it.
 # Restore: see deployment/scripts/restore.sh and documentation/OPERATIONS.md.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 DIR="${1:-./backups}"
 KEEP="${KEEP:-14}"
+KEEP_LOCAL="${KEEP_LOCAL:-$([ -n "${BACKUP_COPY_TO:-}" ] && echo 3 || echo "$KEEP")}"
 DC=(docker compose -f deployment/docker-compose.yml --env-file .env)
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 umask 077
@@ -38,7 +42,7 @@ prune() {  # newest $2 of each kind stay in $1
     ls -1t "$1"/"$prefix"* 2>/dev/null | tail -n +$(($2 + 1)) | xargs -r rm --
   done
 }
-prune "$DIR" "$KEEP"
+prune "$DIR" "$KEEP_LOCAL"
 
 copy_to() {  # copy this backup to $1 (on a mounted disk), verify it there, keep the newest $2
   local dest="$1" keep="$2"

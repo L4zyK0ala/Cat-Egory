@@ -385,8 +385,14 @@ $DC exec api python -m backend.cli apply-registry-rules --yes
 ### Certificate-transparency brand watch (phishing early warning)
 
 `certstream` (certstream-server-go v1.10.1, MIT, pinned by digest) reads the public CT logs Chrome trusts, classic
-and static-ct/tiled, and relays new certificate names over the internal `ct` network. **Bandwidth ~15 Mbit/s
-continuously (~150 GB/day); nothing is stored** — read-only file system, no volume, recovery/catch-up and Kafka
+and static-ct/tiled, and relays new certificate names over the internal `ct` network. **Bandwidth ~35 Mbit/s
+continuously (~375 GB/day), almost all of the host's inbound traffic; nothing is stored.** With every operator it
+was ~52 Mbit/s (~4,100 certificates/s at 1.6 KB each, measured 2026-12-03; the earlier estimate of 15 Mbit/s was
+wrong). Sectigo's logs are left out (`excluded_logs`): Chrome and Apple require logs of at least two operators for
+every certificate, so one operator can go without losing any; without Sectigo the relay reads ~3,100
+certificates/s and downloads a third less. Never
+exclude a second operator. Per-log rates: Prometheus job `certstream` (`certstreamservergo_certs_by_log_total`).
+Nothing on disk — read-only file system, no volume, recovery/catch-up and Kafka
 forwarding off (`deployment/certstream/config.yaml`). `ct-watch` (our image, no internet access) matches every name
 against `integrations/ct_watchlist.yaml` (look-alike folding: Turkish letters, Cyrillic/Greek look-alikes, 0/1/l,
 rn→m; official domains and .gov.tr/.edu.tr/… never match) and adds matches from the source `ct-brand-watch` with a
@@ -568,8 +574,10 @@ Nightly at 02:30 with a systemd timer (`make backup-timer`; check with `systemct
 and `journalctl -u cat-egory-backup.service`). A run that was missed while the host was off starts at the next boot.
 `make restore-test` verifies the checksums and restores the newest dump into a throwaway container with no network;
 the live stack is not touched; pass a directory to test a copy (`sudo ./deployment/scripts/restore-test.sh /mnt/yedek/cat-egory`).
-Each run is also copied and checksummed to the second disk (`BACKUP_COPY_TO`, required) and a USB stick
-(`BACKUP_COPY_OPTIONAL`, newest 3). Both are on this machine, so a fire or theft takes them all: set up the off-site
+Each run is also copied and checksummed to the second disk (`BACKUP_COPY_TO`, required, newest 14) and a USB stick
+(`BACKUP_COPY_OPTIONAL`, newest 3). With a copy set, `backups/` on the system disk keeps only the newest 3
+(`KEEP_LOCAL`): every set is a full dump plus the whole object store (~7 GB on 2026-12-03), and 14 there as well had
+taken ~100 GB of the system disk; older sets are restored from `/mnt/yedek/cat-egory`. Both are on this machine, so a fire or theft takes them all: set up the off-site
 copy below.
 The dump/restore round trip was tested against PostgreSQL 18; the object-store archive is a plain tarball of the SeaweedFS
 volume (restore by extracting into an empty `cat-egory_objectdata` volume while `storage` is stopped).
@@ -685,6 +693,30 @@ events are off in the crawler (Dockerfile), since its user may not use those key
 crawler container checks both. Older `.env` files need the three new values (32, 20 and 40 random letters and digits);
 `generate-env.sh` writes them for new installs. Residual risk: Celery keeps unacknowledged messages of every queue in
 one `unacked` hash, which the crawler's user must be able to use.
+
+**Crawler exit through a VPS** (`deployment/vps-exit/`). The pages the crawler opens (phishing kits, malware hosts)
+would otherwise see, log and block the home address, or answer it with something else. With the exit on, egress-proxy
+runs in the network namespace of a `wg-exit` container (`docker-compose.vps-exit.yml`): its default route is a
+WireGuard tunnel (preshared key on top) to a rented VPS, and an nftables kill switch drops everything else, so when the
+tunnel is down crawling fails instead of leaving from home. Its DNS goes to unbound on the VPS through the tunnel. The
+crawler still uses `egress-proxy:3128` (an alias of wg-exit on `crawl`); the SSRF checks are unchanged. The VPS
+(Ubuntu 24.04, `setup-vps.sh`) keeps no data and no application secret: WireGuard, nftables that forward only new
+tcp 80/443 from the tunnel to public addresses (never private, CGNAT, link-local/metadata), unbound for the tunnel
+peer, key-only SSH and unattended upgrades (reboot at 04:30 when needed).
+- **Test first, without the VPS:** `make wg-exit-selftest` (sudo) builds throw-away network namespaces, runs the
+  real `wg-exit.sh` and the VPS ruleset, and checks that the site sees the VPS address only, that other ports,
+  private addresses and UDP/DNS do not get out, that 3128 answers the crawl side only, and that nothing leaves when
+  the tunnel is gone.
+- **Set up:** an SSH key for the VPS (`ssh-keygen -t ed25519 -f ~/.ssh/vps_exit_ed25519`, its `.pub` added when the
+  VPS is ordered), then `make wg-exit-vps VPS=<ipv4> [VPS_USER=root] [SSH_FROM=<home ip>/32]`: it makes the keys in
+  `/etc/cat-egory/wg-exit/` (root, 0600), configures the VPS over SSH (the preshared key on standard input only) and
+  writes `wg-exit.env`. From then on `sudo make up` adds the overlay. `make wg-exit-check` shows the handshake and the
+  address the crawler leaves from (asks api.ipify.org through the proxy).
+- **Health:** wg-exit is healthy while the last handshake is under 3 minutes old (ContainerUnhealthy after 10
+  minutes; a dead tunnel also stops crawling, so CrawlerOutage pages). Recreating wg-exit needs egress-proxy
+  recreated too (`make up` does both).
+- **Turn off:** remove `/etc/cat-egory/wg-exit/wg-exit.env` and `sudo make up`: egress-proxy is back on the
+  `egress` network and leaves from home again.
 
 **Docker housekeeping.** Every rebuild leaves build cache behind; on 2026-11-17 it had reached ~130 GB and the system
 disk 85 %. `deployment/scripts/docker-cleanup.sh` keeps the build cache to 20 GB (most recently used layers) and
