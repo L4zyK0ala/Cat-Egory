@@ -44,8 +44,8 @@ download, check and correct its data, and every label says where it came from.
 | 📂 **Open data**<br>Categories you can download and build on, under CC BY 4.0. | 🧑‍⚖️ **Checked by people**<br>The AI reads first; unsure answers, look-alikes and threats go to a person. | 🏷️ **Every label has a source**<br>AI, reviewer, community, rule or a licensed source: always recorded. |
 
 > **Status: alpha.** The public instance runs at [cat-egory.org](https://cat-egory.org) on one machine, with real
-> crawling and real AI classification. On 29 November 2026 it knew about 68,000 domains, 15,300+ of them categorised
-> and 4,400+ checked by a person. Expect breaking changes.
+> crawling and real AI classification. On 4 December 2026 it knew about 72,000 domains, 19,700+ of them categorised
+> and 5,900+ checked by a person. Expect breaking changes.
 
 ## Contents
 
@@ -60,8 +60,10 @@ flowchart TD
     IN["Domains<br/>admin · import · community<br/>licensed sources · CT watch"] --> Q[Scan queue]
     Q --> BR["Sandboxed Chromium<br/>behind an SSRF-safe proxy"]
     BR --> PG["Page text · HTML<br/>screenshot"]
-    PG --> AI{"AI classification<br/>EVREN + validation"}
-    AI -- "confidence ≥ 0.80<br/>(≥ 0.90 sensitive)" --> PUB[("Open database")]
+    PG --> YM{"Yaş Mama<br/>local model"}
+    YM -- "proven category<br/>confidence ≥ 0.90" --> PUB[("Open database")]
+    YM -- "otherwise" --> AI{"AI classification<br/>EVREN + validation"}
+    AI -- "confidence ≥ 0.80<br/>(≥ 0.90 sensitive)" --> PUB
     AI -- "0.70 up to that" --> SM{"Second model<br/>agrees?"}
     SM -- yes --> PUB
     SM -- no --> HR["Human review"]
@@ -82,7 +84,9 @@ flowchart TD
 - **Provenance:** every label records who or what set it. Third-party data keeps its own licence and is never
   relicensed; screenshots and HTML of other people's sites are never published.
 - **A safe crawler:** Chromium runs with its own sandbox in a container without capabilities, on a network whose
-  only way out is an egress proxy that refuses private, loopback and metadata addresses at connect time.
+  only way out is an egress proxy that refuses private, loopback and metadata addresses at connect time. The proxy
+  itself leaves through a WireGuard tunnel to a separate exit server with a kill switch, so the sites it visits never
+  see the host's own connection, and each page's JavaScript heap is capped so a hostile page crashes alone.
 
 ## Features
 
@@ -94,11 +98,15 @@ flowchart TD
   thresholds come from a calibration against people's decisions.
 - EVREN's guard model looks for adult content the AI did not name; every hit goes to a person.
 - Automatic re-scans: daily for threats, weekly for changed or unreachable sites, monthly otherwise. An unchanged
-  page keeps its answer instead of asking the model again.
+  page keeps its answer instead of asking the model again, and an unsure answer on the same page waits days to weeks
+  before it is asked again.
 - Discovery: popular sites first ([Majestic Million](https://majestic.com/reports/majestic-million), CC BY 3.0),
   names visitors looked up before them, all under a daily AI-token cap.
 - 🧪 **Yaş Mama v2**, a calibrated local classifier (TF-IDF + LogisticRegression + Temperature Scaling) that learns
-  from published labels, runs in shadow mode next to the AI and publishes nothing yet.
+  from published labels. In a category it has proven on held-out pages (precision ≥ 97 % on 25 or more; ≥ 99 % on
+  100 or more for illegal gambling, adult content and piracy) it answers from 0.90 confidence without asking the AI,
+  and a share of those pages still goes to the AI as an audit. Verified domains, threats and look-alikes always go
+  to the AI.
 
 **Threats**
 
@@ -113,6 +121,8 @@ flowchart TD
   under CC0 1.0.
 - Confirmed threat pages open with a plain warning for the visitor: what not to enter, what to do if they already
   did, and where to report it. Listed addresses are never clickable links.
+- Campaigns: confirmed threats that share a page template, an origin server or dedicated name servers are grouped,
+  and a review card shows the confirmed threats related to the page under review.
 - Confirmed threats can be reported to USOM (Türkiye's national CERT) from the threats page, in batches.
 
 **Data and integrations**
@@ -120,14 +130,21 @@ flowchart TD
 - Public REST API: domain, URL, history, categories, stats, Threat Radar, bulk lookup and a change feed.
 - Block lists in TXT, hosts, AdGuard / uBlock, DNS RPZ, CSV and JSON, with ready-made profiles (`security`, `family`,
   `business`), diffs between versions, a multi-architecture `cat-egory-dns` container image on GHCR (`amd64` / `arm64`),
-  and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid.
+  and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid. A
+  [custom list builder](https://cat-egory.org/feeds) makes a list from any categories; the lists are also listed on
+  [FilterLists](https://filterlists.com/lists/2902).
+- 🛡️ **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: every visited hostname is hashed
+  and compared with the list inside the browser, so no address leaves the device. Security, family, business or a
+  custom list. [Chrome Web Store](https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh) ·
+  [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/obgniimbgalccobmoejfedhkbdceadhk);
+  Firefox Add-ons is reviewing it ([extension/](extension/README.md)).
 - Read-only developer API keys without an account (daily quota).
 - Community reports, category suggestions, votes and moderation; corrections from trusted contributors apply at
   once.
 
 **Running it**
 
-- Admin console: quick review with screenshots, moderation, confirmed threats, the detector's track record,
+- Admin console: quick review with screenshots (keyboard only, several categories per site, undo), moderation, confirmed threats, the detector's track record,
   demand trends (daily totals, never who asked) and a monthly infographic for social media.
 - Prometheus, Grafana and alert rules, Turkish alerts and a daily summary on Telegram.
 - Nightly backups with a restore test, and an encrypted off-site copy (restic, any S3 bucket).
@@ -279,7 +296,10 @@ herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile ke
   kontrolüyle ölçülen bir [doğruluk sayfası](https://cat-egory.org/accuracy) vardır.
 - **Güvenlik:** Yönetim paneli internete açılmaz ve iki aşamalı doğrulama (TOTP) ister; yedekler şifreli olarak
   makine dışına da kopyalanır. Doğrulanmış tehditler USOM'a bildirilebilir.
-- **Yaş Mama:** Yerel sınıflandırıcı şimdilik gölge modda yapay zekâyla karşılaştırılmaktadır.
+- **Yaş Mama:** Yerel sınıflandırıcı, kendini insan kararlarıyla kanıtladığı kategorilerde (şimdilik e-ticaret,
+  haber, yazılım) yapay zekâya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekâya gider.
+- **Cat-Egory Guard:** Chrome, Edge, Brave ve Firefox için tarayıcı eklentisi. Ziyaret edilen adresler tarayıcının
+  içinde karşılaştırılır, hiçbir adres cihazdan çıkmaz.
 
 Proje alfa aşamasındadır; tüm bileşenler tek makinede Docker üzerinde, gerçek tarama ve gerçek yapay zekâ
 sınıflandırmasıyla çalışır: [cat-egory.org](https://cat-egory.org).

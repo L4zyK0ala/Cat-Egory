@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 const BUSINESS = ["adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
                   "hate-and-discrimination", "proxy-services", "piracy"];
 const REPO = "https://github.com/L4zyK0ala/Cat-Egory";
-const RELEASE_TAG = "v0.4.1";
-const IMAGE_TAG = "0.4.1";
+const RELEASE_TAG = "v0.5.0";
+const IMAGE_TAG = "0.5.0";
 const UPDATER = `https://raw.githubusercontent.com/L4zyK0ala/Cat-Egory/${RELEASE_TAG}/dns/updater/cat-egory-dns-update`;
 
 export async function generateMetadata(): Promise<Metadata> {

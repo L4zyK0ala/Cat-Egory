@@ -50,13 +50,13 @@ docker run -d --name cat-egory-dns --restart unless-stopped \
   -e CATEGORY_PROFILE=profile-business \
   -e REQUIRE_INITIAL_FEED=yes \
   -v cat-egory-dns:/var/lib/cat-egory-dns \
-  ghcr.io/l4zyk0ala/cat-egory-dns:0.4.1
+  ghcr.io/l4zyk0ala/cat-egory-dns:0.5.0
 ```
 
 You can verify the build provenance of any published release image before running it:
 
 ```sh
-gh attestation verify oci://ghcr.io/l4zyk0ala/cat-egory-dns:0.4.1 --owner L4zyK0ala
+gh attestation verify oci://ghcr.io/l4zyk0ala/cat-egory-dns:0.5.0 --owner L4zyK0ala
 ```
 
 Or build it locally from this repository:

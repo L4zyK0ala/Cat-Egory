@@ -5,6 +5,8 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.5.0] – 2026-12-04
+
 ### Browser extension
 - **Cat-Egory Guard** (`extension/`, Manifest V3, 0.2.2) for Chrome, Edge, Brave and Firefox. Once an hour it
   downloads `guard.json` (below, `ETag`/304); every top-level navigation's hostname and its parent names are hashed in
@@ -377,7 +379,8 @@ confidence policy, second opinion and human review, REST API, web UI and block l
 DNS RPZ), community reports and moderation, Docker Compose deployment with Prometheus, Grafana and backups, and
 the shadow-mode local classifier Yaş Mama.
 
-[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.2.0...v0.3.0
