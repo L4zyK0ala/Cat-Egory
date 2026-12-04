@@ -195,3 +195,67 @@ def test_private_withdrawn_and_url_threats_are_excluded(engine, clean, client, a
     j = client.get("/api/v1/admin/infographic", headers=admin, params={"month": "2026-10"}).json()
     assert j["totals"]["published"] == 1  # secret.example.net excluded
     assert j["threats"]["new_domains"] == 0 and j["threats"]["own_domains"] == 0
+
+
+def test_what_spared_the_ai_and_what_the_detector_and_guard_did(engine, clean, client, admin):
+    """Answers given without the AI, failed calls apart, the detector's pages, campaigns, Guard and page crashes."""
+    import uuid
+
+    from classification.engine import REVIEW_SOURCE
+    from database.models import AIPrediction, DetectorVerdict, JobStatus, ScanJob, ScanReason, ScanResult
+    from tests.integration.test_classification import make_scan
+
+    at = OCTOBER
+    scans = {n: make_scan(engine, n) for n in ("kit-one.example.net", "kit-two.example.net", "news.example.com")}
+    with Session(engine) as s, s.begin():
+        ids = {n: s.scalar(select(Domain.id).where(Domain.normalized_domain == n)) for n in scans}
+        s.execute(update(Domain).values(first_seen=EARLIER))
+        s.execute(update(ScanResult).values(created_at=at))
+        for n in ("kit-one.example.net", "kit-two.example.net"):  # one phishing kit on two names: one campaign
+            s.get(ScanResult, scans[n]).content_fingerprint = "f" * 64
+            record_threats(s, s.get(Domain, ids[n]), ["phishing"], source_slug=REVIEW_SOURCE)
+        s.execute(update(ThreatIntelligence).values(first_seen=at))
+        for provider, status in (("evren", "valid"), ("evren", "provider_error"), ("evren", "invalid_json"),
+                                 ("yasmama", "valid"), ("yasmama", "valid")):
+            s.add(AIPrediction(domain_id=ids["news.example.com"], provider=provider, model=f"{provider}-model",
+                               prompt_version="x", taxonomy_version="3.0.0", validation_status=status,
+                               primary_category_id="news" if status == "valid" else None, created_at=at))
+        s.flush()
+        kept = s.get(ScanResult, scans["news.example.com"])  # the page had not changed: the answer was kept
+        kept.reused_prediction_id = s.scalar(select(AIPrediction.id).where(AIPrediction.provider == "evren")
+                                             .order_by(AIPrediction.id).limit(1))
+        for n, positive in (("kit-one.example.net", True), ("kit-two.example.net", True), ("news.example.com", False)):
+            s.add(DetectorVerdict(domain_id=ids[n], scan_result_id=scans[n], rule="page_proven_v5", positive=positive,
+                                  signals={}, created_at=at))
+        for status, code in ((JobStatus.SUCCEEDED, None), (JobStatus.FAILED, "timeout"),
+                             (JobStatus.FAILED, "page_crashed")):
+            s.add(ScanJob(id=uuid.uuid4(), domain_id=ids["news.example.com"], reason=ScanReason.MANUAL, status=status,
+                          error_code=code, finished_at=at))
+        s.add_all([FeedDownloadDaily(day=date(2026, 10, 9), feed="phishing.txt", downloads=4, callers=2),
+                   FeedDownloadDaily(day=date(2026, 10, 9), feed="guard-security.json", downloads=48, callers=3),
+                   FeedDownloadDaily(day=date(2026, 10, 9), feed="guard-family.json", downloads=24, callers=1),
+                   FeedDownloadDaily(day=date(2026, 10, 10), feed="guard-security.json", downloads=60, callers=6)])
+
+    j = client.get("/api/v1/admin/infographic", headers=admin, params={"month": "2026-10"}).json()
+    ai = j["ai"]
+    assert (ai["answers"], ai["valid"], ai["local_answers"], ai["provider_errors"]) == (5, 3, 2, 1)
+    assert (ai["ai_answers"], ai["ai_valid"], ai["kept_unchanged"]) == (2, 1, 1)
+    assert ai["models"] == ["evren-model"]  # the local classifier is not an AI model, a failed call names none
+    th = j["threats"]
+    assert (th["detector_pages"], th["detector_positive"]) == (3, 2)
+    assert (th["campaigns"], th["campaign_domains"], th["largest_campaign"]) == (1, 2, 2)
+    c = j["crawler"]
+    assert (c["failed"], c["blocked"], c["page_crashed"]) == (1, 1, 1)  # the crash is the page's, not ours
+    u = j["usage"]
+    assert (u["feed_downloads"], u["guard_requests"], u["guard_browsers"]) == (4, 132, 5)  # (3 + 1 + 6) / 2 days
+    assert {f["key"] for f in u["formats"]} == {"txt"} and j["demand"]["feed_downloads"] == 4
+
+
+def test_guard_and_custom_lists_are_counted(engine, clean, client, fake_redis):
+    assert client.get("/api/v1/feeds/guard.json", params={"profile": "family"}).status_code == 200
+    assert client.get("/api/v1/feeds/guard.json", params={"cats": "news"}).status_code == 200
+    assert client.get("/api/v1/feeds/custom.txt", params={"cats": "news"}).status_code == 200
+    assert client.get("/api/v1/feeds/guard.json", params={"profile": "nope"}).status_code == 422  # not counted
+    counted = {k.decode(): int(v) for key in fake_redis.keys("demand:*:feeds")
+               for k, v in fake_redis.hgetall(key).items()}
+    assert counted == {"guard-family.json": 1, "guard-custom.json": 1, "custom.txt": 1}

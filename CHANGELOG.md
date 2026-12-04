@@ -5,6 +5,19 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Admin console
+- Monthly infographic: a new card, **Proof on the page** (pages the detector judged and found proof on, campaigns of
+  the month's own threats). The AI card now shows what was answered without the AI (Yaş Mama's answers, unchanged
+  pages that kept their answer) and keeps failed calls (the daily token limit, timeouts) out of the valid-format
+  rate; the local classifier is no longer listed as an AI model. Pages that crash the browser count with the policy
+  refusals, not as technical errors. The usage card shows Cat-Egory Guard browsers a day, and the post text names
+  the savings, the campaigns and Guard.
+
+### Feeds
+- `guard.json` (as `guard-<profile>.json`, `custom` for a category set) and `custom.{fmt}` downloads are counted like
+  the other lists: daily totals and a distinct-caller sketch, never who asked. Until now the extension's syncs and
+  the list builder's lists were not counted at all.
+
 ## [0.5.0] – 2026-12-04
 
 ### Browser extension

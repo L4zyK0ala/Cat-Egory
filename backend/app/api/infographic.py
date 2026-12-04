@@ -29,6 +29,7 @@ from database.models import (
     ReviewStatus,
     ReviewTask,
     ScanJob,
+    ScanResult,
     SourceLicense,
     ThreatIntelligence,
 )
@@ -40,6 +41,7 @@ from threats.usom import brand_of
 from ..demand import local_day
 from ..deps import Principal, rate_limit, require
 from ..errors import ApiError
+from .feeds import GUARD_FEED_PREFIX
 
 router = APIRouter(prefix="/api/v1/admin/infographic", tags=["admin"], dependencies=[Depends(rate_limit("write"))])
 
@@ -67,6 +69,11 @@ class Threats(BaseModel):
     by_type: list[Count]
     brands: list[Count]  # brands the new threat domains imitate (by name, or by the brand their page claimed)
     suffixes: list[Count]
+    detector_pages: int = 0     # scanned pages our page-proof detector judged in the month (threats/detector.py)
+    detector_positive: int = 0  # of those, pages it found proof of a threat on
+    campaigns: int = 0          # groups of 2+ of the month's own threats sharing page text, origin IP or name servers
+    campaign_domains: int = 0   # threat domains in those groups
+    largest_campaign: int = 0
 
 
 class Demand(BaseModel):
@@ -97,9 +104,14 @@ class ThreatFlow(BaseModel):
 
 
 class AiQuality(BaseModel):
-    answers: int           # AI answers given in the month
+    answers: int           # answers recorded in the month: the AI's, Yaş Mama's (cascade) and failed calls
     valid: int             # of those, valid JSON with known categories (format, not correctness)
-    models: list[str]
+    models: list[str]      # the AI models that answered (not the local classifier)
+    ai_answers: int = 0    # replies the AI gave (failed calls and Yaş Mama's answers left out)
+    ai_valid: int = 0      # of those, valid (format, not correctness)
+    provider_errors: int = 0  # calls that got no answer: the daily token limit, timeouts, connection errors
+    local_answers: int = 0    # answered by Yaş Mama alone, without asking the AI (classification/yasmama.py)
+    kept_unchanged: int = 0   # re-scans of an unchanged page that kept the earlier answer without asking (unchanged.py)
     sample_n: int          # random verification sample decided in the month (published answers)
     sample_kept: int       # kept unchanged by the reviewer
     sample_low: float | None
@@ -118,6 +130,7 @@ class Crawler(BaseModel):
     failed: int            # technical failures (DNS, timeout, browser ...)
     blocked: int           # refused by policy (robots.txt, SSRF guard): not a technical failure
     unique_succeeded: int  # unique domains with a successful scan
+    page_crashed: int = 0  # pages that crashed the browser by themselves (counted with "blocked", not as our failure)
     retried: int           # jobs that needed more than one attempt
     recovered: int         # of those, succeeded in the end
     errors: list[Count]
@@ -125,10 +138,12 @@ class Crawler(BaseModel):
 
 
 class Usage(BaseModel):
-    feed_downloads: int    # requests, not installations
+    feed_downloads: int    # requests, not installations (the browser extension's syncs apart, below)
     feed_clients: int      # distinct callers summed over days (approximate)
     formats: list[Count]
     lists: list[Count]
+    guard_requests: int = 0    # Cat-Egory Guard syncs (guard-<profile>.json), hourly per browser, 304s included
+    guard_browsers: int = 0    # distinct callers a day, averaged over the days with any: roughly browsers (or networks)
     lookups: int           # public API / site lookups
     lookup_daily: list[Count]
 
@@ -234,7 +249,18 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
         if brand := brand_of(name, claimed.get(i), types=types_by_domain.get(i, ())):
             brands[brand] = brands.get(brand, 0) + 1
         suffixes["." + suffix] = suffixes.get("." + suffix, 0) + 1
+    from threats.campaigns import campaign_groups
+
+    groups = campaign_groups(session, start, end)
+    judged = (DetectorVerdict.created_at >= start, DetectorVerdict.created_at < end,
+              DetectorVerdict.scan_result_id.is_not(None))
     threats = Threats(
+        detector_pages=session.scalar(select(func.count(func.distinct(DetectorVerdict.scan_result_id)))
+                                      .where(*judged)) or 0,
+        detector_positive=session.scalar(select(func.count(func.distinct(DetectorVerdict.scan_result_id)))
+                                         .where(*judged, DetectorVerdict.positive)) or 0,
+        campaigns=len(groups), campaign_domains=sum(len(g) for g in groups),
+        largest_campaign=len(groups[0]) if groups else 0,
         new_domains=len(hit),
         own_domains=len({r.domain_id for r in rows if r.slug in OWN_SOURCES}),
         by_type=_top(((k, len(v)) for k, v in by_type.items()), limit=len(by_type) or 1),
@@ -246,7 +272,8 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
         lookups=session.scalar(select(func.coalesce(func.sum(DemandDaily.lookups), 0)).where(*in_month)) or 0,
         domains=session.scalar(select(func.count(func.distinct(DemandDaily.domain))).where(*in_month)) or 0,
         feed_downloads=session.scalar(select(func.coalesce(func.sum(FeedDownloadDaily.downloads), 0))
-                                      .where(FeedDownloadDaily.day >= first, FeedDownloadDaily.day < following)) or 0,
+                                      .where(FeedDownloadDaily.day >= first, FeedDownloadDaily.day < following,
+                                             ~FeedDownloadDaily.feed.startswith(GUARD_FEED_PREFIX))) or 0,
         by_category=_top(session.execute(
             select(Domain.primary_category_id, func.sum(DemandDaily.callers))
             .join(Domain, Domain.normalized_domain == DemandDaily.domain)
@@ -296,12 +323,23 @@ def threat_flow(session: Session, start: datetime, end: datetime, labels: int) -
 def ai_quality(session: Session, start: datetime, end: datetime) -> AiQuality:
     from ai_providers.schemas import ValidationStatus
     from classification.accuracy import HARD_REASONS, SAMPLE_REASON, wilson
+    from classification.yasmama import CASCADE_PROVIDER
 
     in_month = (AIPrediction.created_at >= start, AIPrediction.created_at < end)
-    answers = session.scalar(select(func.count(AIPrediction.id)).where(*in_month)) or 0
-    valid = session.scalar(select(func.count(AIPrediction.id))
-                           .where(*in_month, AIPrediction.validation_status == ValidationStatus.VALID)) or 0
-    models = sorted(m for (m,) in session.execute(select(func.distinct(AIPrediction.model)).where(*in_month)) if m)
+    by = {(provider == CASCADE_PROVIDER, status): int(n) for provider, status, n in session.execute(
+        select(AIPrediction.provider, AIPrediction.validation_status, func.count(AIPrediction.id))
+        .where(*in_month).group_by(AIPrediction.provider, AIPrediction.validation_status))}
+    answers = sum(by.values())
+    valid = sum(n for (_, status), n in by.items() if status == ValidationStatus.VALID)
+    local = sum(n for (is_local, _), n in by.items() if is_local)
+    errors = sum(n for (is_local, status), n in by.items() if not is_local and status == ValidationStatus.PROVIDER_ERROR)
+    ai_valid = sum(n for (is_local, status), n in by.items() if not is_local and status == ValidationStatus.VALID)
+    kept_unchanged = session.scalar(select(func.count(ScanResult.id)).where(
+        ScanResult.reused_prediction_id.is_not(None), ScanResult.url_id.is_(None),
+        ScanResult.created_at >= start, ScanResult.created_at < end)) or 0
+    models = sorted(m for (m,) in session.execute(select(func.distinct(AIPrediction.model)).where(
+        *in_month, AIPrediction.provider != CASCADE_PROVIDER,
+        AIPrediction.validation_status != ValidationStatus.PROVIDER_ERROR)) if m)
     decided = (select(ReviewTask.reason, ReviewTask.decided_at, AIPrediction.primary_category_id,
                       ReviewTask.decision_primary_id)
                .join(AIPrediction, AIPrediction.id == ReviewTask.ai_prediction_id)
@@ -316,7 +354,9 @@ def ai_quality(session: Session, start: datetime, end: datetime) -> AiQuality:
     interval = wilson(kept, len(sample))
     hard_kept = sum(r.primary_category_id == r.decision_primary_id for r in hard)
     hard_interval = wilson(hard_kept, len(hard))
-    return AiQuality(answers=answers, valid=valid, models=models, sample_n=len(sample), sample_kept=kept,
+    return AiQuality(answers=answers, valid=valid, models=models, ai_answers=answers - local - errors, ai_valid=ai_valid,
+                     provider_errors=errors, local_answers=local, kept_unchanged=kept_unchanged,
+                     sample_n=len(sample), sample_kept=kept,
                      sample_low=interval[0] if interval else None, sample_high=interval[1] if interval else None,
                      all_sample_n=len(every_sample),
                      all_sample_kept=sum(r.primary_category_id == r.decision_primary_id for r in every_sample),
@@ -340,8 +380,12 @@ def crawler(session: Session, start: datetime, end: datetime, offset: timedelta)
                             .group_by(local_day).order_by(local_day)).all()
     unique = session.scalar(select(func.count(func.distinct(ScanJob.domain_id)))
                             .where(*finished, ScanJob.status == JobStatus.SUCCEEDED)) or 0
+    # a page that crashed the browser by itself (crawler/browser.py JS_HEAP_MB) is the page's doing, not our failure
+    crashed = session.scalar(select(func.count()).select_from(ScanJob).where(
+        *finished, ScanJob.status == JobStatus.FAILED, ScanJob.error_code == "page_crashed")) or 0
     return Crawler(jobs=sum(by_status.values()), succeeded=by_status.get(JobStatus.SUCCEEDED, 0),
-                   failed=by_status.get(JobStatus.FAILED, 0), blocked=by_status.get(JobStatus.BLOCKED, 0),
+                   failed=by_status.get(JobStatus.FAILED, 0) - crashed,
+                   blocked=by_status.get(JobStatus.BLOCKED, 0) + crashed, page_crashed=crashed,
                    unique_succeeded=unique, retried=sum(n for _, n in retried),
                    recovered=sum(n for st, n in retried if st == JobStatus.SUCCEEDED),
                    errors=_top(errors, limit=5), daily=[Count(key=d.isoformat(), count=int(n)) for d, n in daily])
@@ -352,6 +396,12 @@ def usage(session: Session, first: date, following: date, demand: Demand) -> Usa
                                   func.sum(FeedDownloadDaily.callers))
                            .where(FeedDownloadDaily.day >= first, FeedDownloadDaily.day < following)
                            .group_by(FeedDownloadDaily.feed)).all()
+    guard = [r for r in rows if r[0].startswith(GUARD_FEED_PREFIX)]
+    rows = [r for r in rows if not r[0].startswith(GUARD_FEED_PREFIX)]
+    daily = session.execute(select(FeedDownloadDaily.day, func.sum(FeedDownloadDaily.callers))
+                            .where(FeedDownloadDaily.day >= first, FeedDownloadDaily.day < following,
+                                   FeedDownloadDaily.feed.startswith(GUARD_FEED_PREFIX))
+                            .group_by(FeedDownloadDaily.day)).all()
     formats: dict[str, int] = {}
     lists: dict[str, int] = {}
     for feed, downloads, _ in rows:
@@ -360,4 +410,6 @@ def usage(session: Session, first: date, following: date, demand: Demand) -> Usa
         lists[name or feed] = lists.get(name or feed, 0) + int(downloads)
     return Usage(feed_downloads=sum(int(d) for _, d, _ in rows), feed_clients=sum(int(c) for _, _, c in rows),
                  formats=_top(formats.items(), limit=6), lists=_top(lists.items(), limit=6),
+                 guard_requests=sum(int(d) for _, d, _ in guard),
+                 guard_browsers=round(sum(int(c) for _, c in daily) / len(daily)) if daily else 0,
                  lookups=demand.lookups, lookup_daily=demand.daily)

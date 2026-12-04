@@ -181,8 +181,11 @@ def custom_feed(
     cats: str = Query("", description="Comma-separated category IDs (e.g. adult-content,gambling,social-media)"),
     security: bool = Query(True, description="Include all confirmed CC0 security threats"),
     session: Session = Depends(get_session),
+    principal: Principal = Depends(get_principal),
+    client=Depends(get_redis),
 ) -> Response:
     body, etag = _render_custom(session, fmt, cats, security)
+    record_feed(client, request, principal, f"custom.{fmt}")  # a valid request only (bad ones raised above)
     headers = {
         "ETag": etag,
         "Cache-Control": "public, max-age=900",
@@ -211,6 +214,13 @@ _GUARD_PROFILES = {
     "family": FAMILY_CATEGORIES,
     "business": BUSINESS_CATEGORIES,
 }
+
+
+GUARD_FEED_PREFIX = "guard-"  # feed_downloads_daily names of the extension's syncs (the infographic keeps them apart)
+
+
+def guard_label(profile: str, cats: str) -> str:
+    return "custom" if cats.strip() else (profile.strip().lower() or "security")
 
 
 def _render_guard(session: Session, profile: str = "security", cats: str = "", security: bool = True) -> tuple[bytes, str]:
@@ -253,8 +263,12 @@ def guard_index(
     cats: str = Query("", description="Optional comma-separated custom categories (overrides profile)"),
     security: bool = Query(True, description="Include all confirmed CC0 security threats when cats is set"),
     session: Session = Depends(get_session),
+    principal: Principal = Depends(get_principal),
+    client=Depends(get_redis),
 ) -> Response:
     body, etag = _render_guard(session, profile=profile, cats=cats, security=security)
+    # The extension's hourly sync, counted like any list download (daily totals, never who): guard-<profile>.json
+    record_feed(client, request, principal, f"guard-{guard_label(profile, cats)}.json")
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900"}
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers=headers)

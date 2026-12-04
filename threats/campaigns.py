@@ -132,16 +132,9 @@ def _latest_scans(session: Session, domain_ids: set[int]) -> dict[int, ScanResul
     return {s.domain_id: s for s in rows}
 
 
-def threat_campaigns(
-    session: Session,
-    *,
-    days: int = 30,
-    min_size: int = 2,
-    limit: int = 30,
-) -> list[dict[str, Any]]:
-    """Cluster active confirmed own threats sharing content fingerprint, origin IP, or dedicated NS."""
-    since = datetime.now(UTC) - timedelta(days=days)
-    rows = session.execute(
+def _own_threats(session: Session, since: datetime, until: datetime | None = None):
+    """(domain_id, name, type, first_seen) of active confirmed own threats first seen in [since, until)."""
+    return session.execute(
         select(
             ThreatIntelligence.domain_id,
             Domain.normalized_domain,
@@ -153,11 +146,51 @@ def threat_campaigns(
         .where(
             ThreatIntelligence.is_active,
             ThreatIntelligence.first_seen >= since,
+            *((ThreatIntelligence.first_seen < until,) if until else ()),
             DataSource.slug.in_(OWN_THREAT_SOURCES),
             domain_scoped(),
             Domain.is_active,
         )
     ).all()
+
+
+def campaign_groups(session: Session, since: datetime, until: datetime, *, min_size: int = 2) -> list[set[int]]:
+    """The threats first seen in [since, until) merged into separate groups: two domains are in one group when
+    any chain of shared page text, origin IP or dedicated name servers links them (``threat_campaigns`` lists each
+    shared key apart, so one domain can appear in several). Largest first; for counts such as the infographic's."""
+    dids = {r[0] for r in _own_threats(session, since, until)}
+    if not dids:
+        return []
+    parent = {d: d for d in dids}
+
+    def root(d: int) -> int:
+        while parent[d] != d:
+            parent[d] = parent[parent[d]]
+            d = parent[d]
+        return d
+
+    clusters: dict[tuple[str, str], list[int]] = {}
+    for did, scan in _latest_scans(session, dids).items():
+        for pk in _pivot_keys(scan):
+            clusters.setdefault(pk, []).append(did)
+    for members in clusters.values():
+        for other in members[1:]:
+            parent[root(other)] = root(members[0])
+    groups: dict[int, set[int]] = {}
+    for d in dids:
+        groups.setdefault(root(d), set()).add(d)
+    return sorted((g for g in groups.values() if len(g) >= min_size), key=len, reverse=True)
+
+
+def threat_campaigns(
+    session: Session,
+    *,
+    days: int = 30,
+    min_size: int = 2,
+    limit: int = 30,
+) -> list[dict[str, Any]]:
+    """Cluster active confirmed own threats sharing content fingerprint, origin IP, or dedicated NS."""
+    rows = _own_threats(session, datetime.now(UTC) - timedelta(days=days))
     if not rows:
         return []
 

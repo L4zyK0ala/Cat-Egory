@@ -10,7 +10,9 @@ export type Data = {
   month: string; start: string; end: string; complete: boolean;
   totals: { published: number; new_published: number; verified: number; tr_published: number; categories_used: number };
   categories: Count[]; tr_categories: Count[];
-  threats: { new_domains: number; own_domains: number; by_type: Count[]; brands: Count[]; suffixes: Count[] };
+  threats: { new_domains: number; own_domains: number; by_type: Count[]; brands: Count[]; suffixes: Count[];
+             detector_pages?: number; detector_positive?: number; campaigns?: number; campaign_domains?: number;
+             largest_campaign?: number };
   demand: { lookups: number; domains: number; feed_downloads: number; by_category: Count[]; daily: Count[] };
   generated_at: string;
   funnel: { known: number; new_known: number; scanned: number; published: number; verified: number;
@@ -18,10 +20,12 @@ export type Data = {
   threat_flow: { candidates: number; decided: number; confirmed: number; labels: number };
   ai: { answers: number; valid: number; models: string[]; sample_n: number; sample_kept: number; sample_low: number | null;
         sample_high: number | null; all_sample_n: number; all_sample_kept: number; hard_n: number; hard_kept: number;
-        hard_low?: number | null; hard_high?: number | null };
+        hard_low?: number | null; hard_high?: number | null; ai_answers?: number; ai_valid?: number;
+        provider_errors?: number; local_answers?: number; kept_unchanged?: number };
   crawler: { jobs: number; succeeded: number; failed: number; blocked: number; unique_succeeded: number; retried: number;
-             recovered: number; errors: Count[]; daily: Count[] };
-  usage: { feed_downloads: number; feed_clients: number; formats: Count[]; lists: Count[]; lookups: number; lookup_daily: Count[] };
+             recovered: number; errors: Count[]; daily: Count[]; page_crashed?: number };
+  usage: { feed_downloads: number; feed_clients: number; formats: Count[]; lists: Count[]; lookups: number; lookup_daily: Count[];
+           guard_requests?: number; guard_browsers?: number };
 };
 export type Cat = { id: string; name: string };
 
@@ -242,6 +246,30 @@ function Threats({ d, c }: { d: Data; c: Ctx }) {
   </>);
 }
 
+function Proof({ d, c }: { d: Data; c: Ctx }) {
+  const { t, n, pct } = c;
+  const th = d.threats;
+  const pages = th.detector_pages ?? 0, positive = th.detector_positive ?? 0;
+  const groups = th.campaigns ?? 0, inGroups = th.campaign_domains ?? 0, largest = th.largest_campaign ?? 0;
+  const w = (W - 2 * PAD - 32) / 2, h = 236;
+  return (<>
+    <Title lines={t("Proof on,the page", "Kanıt,sayfada").split(",")}
+           sub={t("Our detector reads the page itself, not a list", "Dedektörümüz bir listeye değil, sayfanın kendisine bakar")} />
+    <Stat x={PAD} y={500} w={w} h={h} value={n(pages)} label={t("pages checked,by our detector", "sayfayı dedektörümüz,inceledi").split(",")} />
+    <Stat x={PAD + w + 32} y={500} w={w} h={h} value={n(positive)}
+          label={t(`with proof of a threat,${pages ? pct(positive, pages) : "–"} of pages`, `sayfada tehdit kanıtı,oran: ${pages ? pct(positive, pages) : "–"}`).split(",")} />
+    <Stat x={PAD} y={500 + h + 32} w={w} h={h} value={n(groups)} label={t("campaigns:,shared template or server", "kampanya: ortak,şablon ya da sunucu").split(",")} />
+    <Stat x={PAD + w + 32} y={500 + h + 32} w={w} h={h} value={n(inGroups)}
+          label={t(`threat domains in them,largest: ${n(largest)} domains`, `tehdit alan adı içinde,en büyüğü ${n(largest)} alan adı`).split(",")} />
+    <text x={PAD} y={500 + 2 * h + 32 + 80} fontFamily={SANS} fontSize="28" fill={C.muted}>
+      {t("A flag needs proof on the page (a password or card form, a known lure),",
+         "İşaret için sayfada kanıt gerekir (şifre ya da kart formu, bilinen bir tuzak);")}</text>
+    <text x={PAD} y={500 + 2 * h + 32 + 120} fontFamily={SANS} fontSize="28" fill={C.muted}>
+      {t("measured against people's decisions before it may flag by itself.",
+         "dedektör kendi başına işaretlemeden önce insan kararlarıyla ölçülür.")}</text>
+  </>);
+}
+
 function Funnel({ d, c }: { d: Data; c: Ctx }) {
   const { t, n, pct } = c;
   const f = d.funnel;
@@ -287,7 +315,15 @@ function AiQuality({ d, c }: { d: Data; c: Ctx }) {
   const sk = monthly ? a.sample_kept : a.all_sample_kept;
   const ci = (lo: number | null, hi: number | null) => (lo == null || hi == null ? ""
     : ` · ${t("95 % interval", "güven aralığı")} ${pct(Math.round(lo * 1000), 1000)}–${pct(Math.round(hi * 1000), 1000)}`);
-  const w = (W - 2 * PAD - 32) / 2, h = 330;
+  const w = (W - 2 * PAD - 32) / 2, h = 330, w3 = (W - 2 * PAD - 64) / 3;
+  const local = a.local_answers ?? 0, kept = a.kept_unchanged ?? 0, errors = a.provider_errors ?? 0;
+  const aiAnswers = a.ai_answers ?? a.answers, aiValid = a.ai_valid ?? a.valid;
+  const spared: [string, string[]][] = [
+    [n(local), t("by our local model,Yaş Mama", "yerel modelimiz,Yaş Mama cevapladı").split(",")],
+    [n(kept), t("unchanged pages,kept their answer", "değişmeyen sayfa,cevabını korudu").split(",")],
+    [local + kept + aiAnswers ? pct(local + kept, local + kept + aiAnswers) : "–",
+     t("of all answers,needed no AI call", "tüm cevaplarda,yapay zeka gerekmedi").split(",")],
+  ];
   const card = (x: number, value: string, lines: string[], foot: string) => (
     <g>
       <rect x={x} y={500} width={w} height={h} rx="24" fill={C.panel} stroke={C.line} strokeWidth="2" />
@@ -303,12 +339,20 @@ function AiQuality({ d, c }: { d: Data; c: Ctx }) {
           `n=${n(sn)}${monthly ? ci(a.sample_low, a.sample_high) : t(" · all months", " · tüm aylar")}`)}
     {card(PAD + w + 32, a.hard_n ? pct(a.hard_kept, a.hard_n) : "–", t("of hard cases,right first time", "zor vakada,ilk cevap doğru").split(","),
           `n=${n(a.hard_n)}${ci(a.hard_low ?? null, a.hard_high ?? null)}`)}
-    <text x={PAD} y={920} fontFamily={SANS} fontSize="26" fontWeight="700" fill={C.muted} letterSpacing="2">{t("VALID ANSWERS (FORMAT, NOT CORRECTNESS)", "GEÇERLİ YANIT (BİÇİM, DOĞRULUK DEĞİL)")}</text>
-    <rect x={PAD} y={945} width={W - 2 * PAD} height={30} rx="4" fill={C.beige} />
-    <rect x={PAD} y={945} width={Math.max(8, (a.valid / Math.max(1, a.answers)) * (W - 2 * PAD))} height={30} rx="4" fill={C.red} />
-    <text x={PAD} y={1020} fontFamily={SANS} fontSize="28" fill={C.text}>
-      {t(`${pct(a.valid, a.answers)} of ${n(a.answers)} AI answers this month`, `Bu ayki ${n(a.answers)} yapay zeka cevabında oran ${pct(a.valid, a.answers)}`)}</text>
-    <text x={PAD} y={1070} fontFamily={SANS} fontSize="24" fill={C.muted}>{t("Models", "Modeller")}: {a.models.join(", ") || "–"}</text>
+    <text x={PAD} y={900} fontFamily={SANS} fontSize="26" fontWeight="700" fill={C.muted} letterSpacing="2">
+      {t("ANSWERED WITHOUT ASKING THE AI", "YAPAY ZEKAYA SORMADAN CEVAPLANAN")}</text>
+    {spared.map(([v, l], i) => (
+      <g key={i}>
+        <text x={PAD + i * (w3 + 32)} y={968} fontFamily={SERIF} fontSize="56" fontWeight="700" fill={C.red}>{v}</text>
+        {l.map((line, j) => <text key={j} x={PAD + i * (w3 + 32)} y={1004 + j * 30} fontFamily={SANS} fontSize="24"
+                                   fill={C.text}>{line}</text>)}
+      </g>
+    ))}
+    <text x={PAD} y={1072} fontFamily={SANS} fontSize="24" fill={C.muted}>
+      {t(`AI: ${n(aiAnswers)} answers · ${pct(aiValid, aiAnswers)} in a valid format`,
+         `Yapay zeka: ${n(aiAnswers)} cevap · ${pct(aiValid, aiAnswers)} geçerli biçimde`)}
+      {errors > 0 && t(` · ${n(errors)} calls unanswered`, ` · ${n(errors)} çağrı cevapsız`)}</text>
+    <text x={PAD} y={1104} fontFamily={SANS} fontSize="24" fill={C.muted}>{t("Models", "Modeller")}: {a.models.join(", ") || "–"}</text>
   </>);
 }
 
@@ -389,22 +433,27 @@ function Crawler({ d, c }: { d: Data; c: Ctx }) {
 function Usage({ d, c }: { d: Data; c: Ctx }) {
   const { t, n, pct } = c;
   const u = d.usage;
-  const w = (W - 2 * PAD - 32) / 2;
+  const w = (W - 2 * PAD - 64) / 3;
   const formats = u.formats.slice(0, 6);
+  const stats: [string, string[]][] = [
+    [n(u.feed_downloads), t("block-list,download requests", "engelleme listesi,indirme isteği").split(",")],
+    [n(u.lookups), t("site and API,lookups", "site ve API,sorgusu").split(",")],
+    [n(u.guard_browsers ?? 0), t("Guard browsers,a day (approx.)", "Guard kullanan,tarayıcı/gün (yaklaşık)").split(",")],
+  ];
   return (<>
     <Title lines={t("Where is the,data used?", "Veri nerede,kullanılıyor?").split(",")} />
-    {([[n(u.feed_downloads), t("block-list download requests", "engelleme listesi indirme isteği")],
-       [n(u.lookups), t("site and API lookups", "site ve API sorgusu")]] as [string, string][]).map(([v, l], i) => (
-      <g key={l}>
-        <text x={PAD + i * (w + 32)} y={470} fontFamily={SERIF} fontSize="64" fontWeight="700" fill={C.red}>{v}</text>
-        <text x={PAD + i * (w + 32)} y={512} fontFamily={SANS} fontSize="28" fill={C.muted}>{l}</text>
+    {stats.map(([v, l], i) => (
+      <g key={i}>
+        <text x={PAD + i * (w + 32)} y={460} fontFamily={SERIF} fontSize="64" fontWeight="700" fill={C.red}>{v}</text>
+        {l.map((line, j) => <text key={j} x={PAD + i * (w + 32)} y={500 + j * 32} fontFamily={SANS} fontSize="26"
+                                   fill={C.muted}>{line}</text>)}
       </g>
     ))}
     <text x={PAD} y={600} fontFamily={SANS} fontSize="26" fontWeight="700" fill={C.muted} letterSpacing="2">{t("DOWNLOADS BY FORMAT", "FORMATA GÖRE İNDİRME")}</text>
     {formats.length === 0 ? <Empty y={660} text={t("No downloads this month.", "Bu ay indirme yok.")} /> :
       <Bars y={660} rowH={74} items={formats} label={(k) => (k === "other" ? t("Other", "Diğer") : `.${k}`)}
             value={(it) => `${pct(it.count, u.feed_downloads)}  ·  ${n(it.count)}`} />}
-    {u.lists.length > 0 && <text x={PAD} y={1120} fontFamily={SANS} fontSize="26" fill={C.muted}>
+    {u.lists.length > 0 && <text x={PAD} y={1068} fontFamily={SANS} fontSize="26" fill={C.muted}>
       {t("Most downloaded: ", "En çok indirilen: ")}
       <tspan fill={C.text} fontWeight="700">{u.lists.filter((l) => l.key !== "other").slice(0, 3).map((l) => l.key).join("  ·  ")}</tspan></text>}
   </>);
@@ -441,12 +490,14 @@ const NOTES: Record<string, Note> = {
   tr: (d, c) => c.t("Main category of published .tr domains, status when made.", "Yayımlanmış .tr alan adlarının ana kategorisi, üretim anındaki durum."),
   threats: (d, c) => c.t("One domain can carry several types, so labels outnumber domains. Review flow: candidates a person decides on.",
                          "Bir alan adı birden çok tür taşıyabilir, bu yüzden etiket sayısı alan adından fazladır. İnceleme akışı: insanın karar verdiği adaylar."),
-  ai: (d, c) => c.t("Kept: published answers sampled at random, left unchanged by a reviewer. Hard cases: unsure answers and ones the second model disputed, compared with the reviewer's category. Intervals: Wilson 95 %. Valid: format only.",
-                    "Kabul: rastgele örneklenen yayımlanmış cevaplardan insanın değiştirmediği oran. Zor vaka: modelin emin olmadığı ya da ikinci modelin itiraz ettiği cevap, inceleyicinin seçtiği kategoriyle karşılaştırılır. Aralıklar: Wilson %95. Geçerli: yalnızca biçim."),
-  crawler: (d, c) => c.t("Jobs: whole-site scans finished in the month (one domain can be scanned several times); domains: each counted once. Technical success: succeeded ÷ (succeeded + technical errors). Chart: unique domains scanned successfully per day.",
-                         "İş: ay içinde biten tam site taramaları (bir alan adı birkaç kez taranabilir); alan adı: her biri bir kez. Teknik başarı: başarılı ÷ (başarılı + teknik hata). Grafik: günde başarıyla taranan farklı alan adı."),
-  usage: (d, c) => c.t("Download and lookup counts are requests, not installations or users; nothing records who asked.",
-                       "İndirme ve sorgu sayıları istektir, kurulum ya da kullanıcı sayısı değildir; kimin sorduğu kaydedilmez."),
+  ai: (d, c) => c.t("Kept: random published answers a reviewer left as they were. Hard cases: unsure or disputed answers. Wilson 95 %. Valid: format only. Unanswered: daily limit or network.",
+                    "Kabul: rastgele yayımlanmış cevaplarda insanın değiştirmediği oran. Zor vaka: emin olunmayan ya da itiraz edilen cevap. Wilson %95. Cevapsız: günlük limit ya da ağ."),
+  proof: (d, c) => c.t("Pages: scanned pages our detector judged this month. Campaigns: this month's own threats linked by the same page text, origin server or name servers.",
+                       "Sayfa: bu ay dedektörün değerlendirdiği taranmış sayfa. Kampanya: bu ayın kendi tehditlerinden aynı sayfa metni, sunucu ya da ad sunucusuyla bağlananlar."),
+  crawler: (d, c) => c.t("Jobs: whole-site scans finished in the month; domains counted once. Technical success: succeeded ÷ (succeeded + technical errors). Policy: robots.txt, our safety rules, pages that crashed the browser.",
+                         "İş: ay içinde biten tam site taramaları; alan adı bir kez sayılır. Teknik başarı: başarılı ÷ (başarılı + teknik hata). Politika: robots.txt, güvenlik kuralları, tarayıcıyı çökerten sayfa."),
+  usage: (d, c) => c.t("Downloads and lookups are requests, not users; nothing records who asked. Guard: distinct callers of the extension's hourly list sync a day, averaged.",
+                       "İndirme ve sorgu sayıları istektir, kullanıcı değildir; kimin sorduğu kaydedilmez. Guard: eklentinin saatlik liste güncellemesini yapan farklı istemci, günlük ortalama."),
 };
 
 export const SLIDES = [
@@ -454,6 +505,7 @@ export const SLIDES = [
   { id: "funnel", en: "Discovery", tr: "Keşif hunisi", Body: Funnel },
   { id: "tr", en: ".tr categories", tr: ".tr kategorileri", Body: TrCategories },
   { id: "threats", en: "Threats", tr: "Tehditler", Body: Threats },
+  { id: "proof", en: "Proof on the page", tr: "Sayfada kanıt", Body: Proof },
   { id: "ai", en: "AI quality", tr: "YZ kalitesi", Body: AiQuality },
   { id: "crawler", en: "Crawler", tr: "Tarama", Body: Crawler },
   { id: "usage", en: "Feeds and API", tr: "Liste ve API", Body: Usage },
@@ -508,6 +560,12 @@ function postText(d: Data, c: Ctx): string {
                                    `• Bu ay ${n(d.threats.new_domains)} alan adı tehdit olarak kaydedildi${brand ? `; en çok taklit edilen marka: ${brand.key}` : ""}.`)] : []),
     ...(a.all_sample_n ? [t(`• Of ${n(a.all_sample_n)} published AI answers checked by people at random, ${pct(a.all_sample_kept, a.all_sample_n)} were kept unchanged.`,
                             `• İnsan denetimine alınan, rastgele seçilmiş ${n(a.all_sample_n)} yayımlanmış cevapta değiştirilmeden kabul oranı ${pct(a.all_sample_kept, a.all_sample_n)}.`)] : []),
+    ...((a.local_answers ?? 0) + (a.kept_unchanged ?? 0) ? [t(`• ${n(a.local_answers ?? 0)} answers came from our own local model and ${n(a.kept_unchanged ?? 0)} unchanged pages kept their answer, without asking the AI.`,
+                                                           `• ${n(a.local_answers ?? 0)} cevabı kendi yerel modelimiz verdi, ${n(a.kept_unchanged ?? 0)} değişmeyen sayfa cevabını korudu; yapay zekaya sorulmadı.`)] : []),
+    ...(d.threats.campaigns ? [t(`• ${n(d.threats.campaign_domains ?? 0)} threat domains belonged to ${n(d.threats.campaigns)} campaigns sharing a page template or server.`,
+                                 `• ${n(d.threats.campaign_domains ?? 0)} tehdit alan adı, ortak şablon ya da sunucu kullanan ${n(d.threats.campaigns)} kampanyaya bağlıydı.`)] : []),
+    ...(d.usage.guard_browsers ? [t(`• Our browser extension Cat-Egory Guard is used by about ${n(d.usage.guard_browsers)} browsers a day.`,
+                                    `• Tarayıcı eklentimiz Cat-Egory Guard'ı günde yaklaşık ${n(d.usage.guard_browsers)} tarayıcı kullanıyor.`)] : []),
     ...(d.crawler.unique_succeeded ? [t(`• ${n(d.crawler.unique_succeeded)} domains were scanned successfully this month.`,
                                         `• Bu ay ${n(d.crawler.unique_succeeded)} alan adı başarıyla tarandı.`)] : []),
     "",
