@@ -50,6 +50,10 @@ release may contain breaking changes.
   Türkiye-related candidates quietly ran out. Each sync of a candidate list now records a digest of the whole list
   and when its content last changed (`changed_at` in the `source.sync` audit row); Prometheus exposes
   `category_threat_list_unchanged_seconds{source}` and the `ThreatListUnchanged` warning fires after 7 days.
+- The crawler's Chromium caps each page's JavaScript heap at 512 MB (`--js-flags=--max-old-space-size`). A page that
+  ate memory (renderers of ~1.9 GB) filled the crawler's 2 GB limit and the kernel killed Chromium processes, those of
+  the other scan running beside it too (15 OOM kills by 2026-12-03). Such a page now crashes on its own and the scan
+  ends as `page_crashed`, which is not retried: the same page would crash again.
 - Worldwide candidates come only from hosts a list first named within `CATEGORY_THREAT_FEED_GLOBAL_MAX_AGE_HOURS`
   (72; 0 = any age). At 24 an hour the picker used up OpenPhish's daily new names and fell back to the frozen
   Phishing.Database copy, whose pages are mostly gone.

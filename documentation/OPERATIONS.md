@@ -751,6 +751,12 @@ already page): restart loop (3 in 15 minutes), unhealthy for 10 minutes (Docker 
 containers), not running for 10 minutes (`migrate` excluded), an OOM kill, memory above 90 % of the limit for 15
 minutes, and the metrics not written for 5 minutes.
 
+OOM kills in the crawler are Chromium renderers of pages that eat memory. Each page's JavaScript heap is capped at
+512 MB (`JS_HEAP_MB`, crawler/browser.py), so such a page crashes on its own (`page_crashed`, not retried) before the
+container's 2 GB limit is reached; what is left is memory outside the heap (images, WebAssembly). To see which pages:
+`SELECT d.normalized_domain, j.finished_at FROM scan_jobs j JOIN domains d ON d.id = j.domain_id WHERE j.error_code
+IN ('page_crashed', 'browser_crashed') ORDER BY j.finished_at DESC LIMIT 20;`
+
 **Pinned Python packages.** The images install `requirements/constraints.txt`: the exact version of every package
 (taken with `pip freeze` from a crawler image that worked, so it also holds Playwright). Dependabot proposes updates to
 it weekly; CI builds the images from it, checks it for known vulnerabilities (`pip-audit`), scans the built images

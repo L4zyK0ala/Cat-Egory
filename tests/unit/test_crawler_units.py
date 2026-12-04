@@ -106,6 +106,17 @@ def test_classify_error():
     assert classify_error("net::ERR_TUNNEL_CONNECTION_FAILED") == "connection_failed"
     assert classify_error("Download is starting") == "download_refused"
     assert classify_error("Timeout 20000ms exceeded") == "timeout"
+    assert classify_error("Page.goto: Page crashed") == "page_crashed"
+    assert classify_error("Page.evaluate: Target crashed") == "page_crashed"
+    assert classify_error("Target page, context or browser has been closed") == "browser_crashed"
+
+
+def test_a_memory_hungry_page_crashes_alone():
+    from crawler.browser import CHROME_ARGS, JS_HEAP_MB
+    from crawler.result import RETRYABLE
+
+    assert f"--js-flags=--max-old-space-size={JS_HEAP_MB}" in CHROME_ARGS and JS_HEAP_MB <= 512
+    assert "page_crashed" not in RETRYABLE and "browser_crashed" in RETRYABLE  # the page would crash it again
 
 
 def test_storage_failure_is_reported_and_retryable():

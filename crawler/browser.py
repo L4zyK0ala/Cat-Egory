@@ -26,6 +26,7 @@ from .ssrf import BlockedError, check_url
 
 log = logging.getLogger("category.crawler")
 
+JS_HEAP_MB = 512  # per renderer (V8 old space)
 CHROME_ARGS = [
     "--disable-quic",
     "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
@@ -37,6 +38,10 @@ CHROME_ARGS = [
     "--no-pings",
     "--no-first-run",
     "--disable-features=DnsOverHttps,InterestFeedContentSuggestions,Translate,MediaRouter",
+    # A page whose JavaScript eats memory (a memory bomb, a miner) crashes on its own at this heap size, as
+    # page_crashed, instead of filling the crawler's 2 GB limit until the kernel kills Chromium processes of the
+    # other scan too (15 OOM kills of ~1.9 GB renderers by 2026-12-03). Ordinary pages stay far below it.
+    f"--js-flags=--max-old-space-size={JS_HEAP_MB}",
 ]
 KEPT_HEADERS = {"server", "content-type", "content-language", "content-length", "x-powered-by", "location",
                 "strict-transport-security", "x-frame-options", "via", "cf-ray"}
@@ -104,6 +109,8 @@ def classify_error(message: str) -> str:
         return "aborted"  # e.g. the URL triggered a download, which we refuse
     if "ERR_TOO_MANY_REDIRECTS" in m:
         return "too_many_redirects"
+    if "PAGE CRASHED" in m or "TARGET CRASHED" in m:
+        return "page_crashed"  # the page took its renderer down (JS_HEAP_MB): the same page will do it again
     if "TARGET" in m and "CLOSED" in m:
         return "browser_crashed"
     return "navigation_error"
