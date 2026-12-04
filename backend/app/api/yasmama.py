@@ -132,6 +132,7 @@ def yasmama(days: int = Query(30, ge=1, le=90), _: Principal = Depends(require("
             metrics,
             min_precision=settings.local_cascade_min_precision,
             min_samples=settings.local_cascade_min_samples,
+            sensitive=settings.local_cascade_sensitive,
         )
     )
     since_dt = datetime.now(UTC) - timedelta(days=days)

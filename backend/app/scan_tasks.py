@@ -339,6 +339,29 @@ def keep_unchanged_answer(session: Session, scan_result_id: int, job_id: str, se
     return True
 
 
+def wait_for_change(session: Session, scan_result_id: int, job_id: str, settings: Settings) -> bool:
+    """True when the model was unsure about this very page last time, or called this watched look-alike parked
+    (classification/unchanged.py ``repeat_wait``): it is not asked again, and the next check moves out."""
+    from classification.unchanged import repeat_wait
+
+    from .classify_tasks import policy_from
+
+    scan = session.get(ScanResult, scan_result_id)
+    domain = session.get(Domain, scan.domain_id)
+    now = datetime.now(UTC)
+    waited = repeat_wait(session, scan, session.get(ScanJob, uuid.UUID(job_id)), domain, policy=policy_from(settings),
+                         every_days=settings.reclassify_unchanged_days,
+                         lookalike_recheck_days=settings.lookalike_recheck_days, now=now)
+    if waited is None:
+        return False
+    answer, days = waited
+    scan.reused_prediction_id = answer.id
+    domain.next_scan = now + timedelta(days=days)
+    log.info("page unchanged since an answer that published nothing; not asked again",
+             extra={"domain": domain.normalized_domain, "ai_prediction_id": answer.id, "next_check_days": days})
+    return True
+
+
 @celery_app.task(name="category.scan.persist", ignore_result=True)
 def persist(result: dict, job_id: str, fast: bool = False) -> str:
     settings = get_settings()
@@ -358,6 +381,8 @@ def persist(result: dict, job_id: str, fast: bool = False) -> str:
                     every_days=settings.threat_reclassify_days, now=datetime.now(UTC)):
                 scan_result_id = None
             if scan_result_id is not None and keep_unchanged_answer(session, scan_result_id, job_id, settings):
+                scan_result_id = None
+            if scan_result_id is not None and wait_for_change(session, scan_result_id, job_id, settings):
                 scan_result_id = None
         elif outcome == "blocked" and result.get("blocked_reason") == "robots_disallowed":
             from classification.engine import name_suggestion_due

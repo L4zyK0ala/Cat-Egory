@@ -404,3 +404,50 @@ def test_the_cascade_neither_trains_on_nor_grades_its_own_answers(engine, clean)
     with Session(engine) as s, s.begin():
         snapshot(s, CASCADE)
     assert examples(engine)["cascade.example.com"] == ("news", "human")
+
+
+def test_the_cascade_answers_sensitive_and_mirror_pages_only_under_their_rules(engine, clean, monkeypatch):
+    from database.models import DataSource, DomainSourceRecord
+
+    store = trained(engine)
+    graduate(engine)
+    with Session(engine) as s, s.begin():  # held-out figures that pass the strict gate for illegal-gambling
+        row = s.scalar(select(LocalModel).where(LocalModel.is_current))
+        row.metrics = {**row.metrics, "categories": {**row.metrics["categories"], "illegal-gambling": {
+            "pages": 200, "guessed": 150, "correct": 150, "alone_guessed": 150, "alone_correct": 150,
+            "strict_guessed": 120, "strict_correct": 120}}}
+
+    class Sure:  # the toy model is never 0.97 sure: a stand-in with a fixed guess
+        version = "fake"
+        guess = [("illegal-gambling", 0.995), ("gaming", 0.005)]
+
+        def predict(self, pages):
+            return [self.guess for _ in pages]
+
+    monkeypatch.setattr(yasmama, "current", lambda session, store: Sure())
+    monkeypatch.setattr(yasmama, "SENSITIVE_AUDIT_RATE", 0.0)
+
+    def ask(name, source=None, settings=CASCADE, guess=None):
+        Sure.guess = guess or [("illegal-gambling", 0.995), ("gaming", 0.005)]
+        scan_id = make_scan(engine, name, text="deneme bonusu canlı bahis giriş", title="Bahis")
+        if source:
+            with Session(engine) as s, s.begin():
+                d = s.scalar(select(Domain).where(Domain.normalized_domain == name))
+                s.add(DomainSourceRecord(domain_id=d.id,
+                                         source_id=s.scalar(select(DataSource.id).where(DataSource.slug == source))))
+        ai = Scripted(primary_category="illegal-gambling")
+        with Session(engine) as s, s.begin():
+            classify_tasks.classify_scan(s, scan_id, settings, provider=ai, store=store)
+        return ai.calls
+
+    assert ask("betxyz741.com") == 0                              # sure, graduated: answered locally
+    assert ask("betxyz742.com", source="ct-mirror-watch") == 0   # a numbered mirror: what that watch looks for
+    assert ask("betxyz743.com", source="ct-mirror-watch", guess=[("news", 0.99)]) == 1  # anything else: EVREN
+    assert ask("betxyz744.com", source="ct-brand-watch") == 1    # a brand look-alike: never locally
+    assert ask("nesine-giris1.com") == 1                          # a licensed brand's name
+    assert ask("betxyz745.com", guess=[("illegal-gambling", 0.98), ("gambling", 0.02)]) == 1  # leans to legal
+    assert ask("betxyz746.com", guess=[("illegal-gambling", 0.96), ("gaming", 0.04)]) == 1   # below 0.97
+    assert ask("betxyz747.com", settings=CASCADE.model_copy(update={"local_cascade_sensitive": []})) == 1
+    with Session(engine) as s:
+        d = s.scalar(select(Domain).where(Domain.normalized_domain == "betxyz741.com"))
+        assert d.primary_category_id == "illegal-gambling"

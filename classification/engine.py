@@ -401,7 +401,10 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
         return outcome
 
     if decision == Decision.REANALYZE:
-        _mark_reanalyze(domain, reanalyze_days)
+        from .unchanged import unsure_wait
+
+        # the same unsure answer every day buys nothing: wait longer after each one in a row (1, 3, 7, 30 days)
+        _mark_reanalyze(domain, unsure_wait(session, domain.id, policy, reanalyze_days))
         outcome.action, outcome.reason = "reanalyze", "low_confidence"
         return outcome
 

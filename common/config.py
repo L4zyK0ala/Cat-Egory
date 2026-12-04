@@ -118,6 +118,10 @@ class Settings(BaseSettings):
         default=25, ge=5, description="minimum held-out predictions at ALONE required for a category to graduate")
     local_cascade_audit_rate: float = Field(
         default=0.05, ge=0.0, le=1.0, description="fraction of eligible cascade pages still sent to AI for drift checks")
+    local_cascade_sensitive: list[str] = Field(
+        default=["illegal-gambling", "adult-content", "piracy"],
+        description="sensitive categories the cascade may also answer, under a stricter gate (classification/yasmama.py "
+                    "SENSITIVE_*: 0.97 sure, held-out precision 0.99 on 100 pages, 10 % audit); [] = none")
     reclassify_unchanged_days: int = Field(
         default=180, ge=0, description="a scheduled re-scan whose page has not changed keeps the AI answer instead of "
         "asking the model again, until the answer is this many days old (0 = always ask)")

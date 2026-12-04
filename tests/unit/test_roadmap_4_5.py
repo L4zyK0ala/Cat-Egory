@@ -60,3 +60,40 @@ def test_extension_manifest_is_valid_mv3() -> None:
     assert manifest["host_permissions"] == ["https://api.cat-egory.org/*"]
     assert "webNavigation" in manifest["permissions"]
     assert "storage" in manifest["permissions"]
+
+
+def test_sensitive_categories_graduate_only_when_listed_and_under_the_strict_gate() -> None:
+    def cat(guessed: int, correct: int) -> dict:
+        return {"pages": 500, "guessed": 400, "correct": 390, "alone_guessed": 300, "alone_correct": 300,
+                "strict_guessed": guessed, "strict_correct": correct}
+
+    metrics = {"categories": {
+        "illegal-gambling": cat(374, 373),   # 99.7 % on 374 -> graduates when listed
+        "adult-content": cat(150, 147),      # 98 % < 99 % -> not
+        "piracy": cat(60, 60),               # 60 < 100 guesses -> not
+        "finance": cat(500, 500),            # sensitive but not listed -> not
+    }}
+    listed = ["illegal-gambling", "adult-content", "piracy"]
+    assert graduated_categories(metrics, sensitive=listed) == {"illegal-gambling"}
+    assert graduated_categories(metrics) == set()
+    # a model trained before the strict figures existed: nothing sensitive graduates
+    old = {"categories": {"illegal-gambling": {"pages": 500, "alone_guessed": 300, "alone_correct": 300}}}
+    assert graduated_categories(old, sensitive=listed) == set()
+
+
+def test_sensitive_answers_keep_legal_gambling_and_licensed_brands_with_evren() -> None:
+    from classification.yasmama import SENSITIVE_AUDIT_RATE, licensed_name, sensitive_answer_allowed
+
+    scan_id = next(i for i in range(1, 1000) if not _audit_sample(i, SENSITIVE_AUDIT_RATE))
+    audited = next(i for i in range(1, 1000) if _audit_sample(i, SENSITIVE_AUDIT_RATE))
+    sure = [("illegal-gambling", 0.995), ("gaming", 0.004)]
+    assert sensitive_answer_allowed("illegal-gambling", 0.995, sure, "betxyz742.com", scan_id)
+    assert not sensitive_answer_allowed("illegal-gambling", 0.96, sure, "betxyz742.com", scan_id)  # below 0.97
+    assert not sensitive_answer_allowed("illegal-gambling", 0.995, sure, "betxyz742.com", audited)  # audit sample
+    leaning = [("illegal-gambling", 0.98), ("gambling", 0.015)]
+    assert not sensitive_answer_allowed("illegal-gambling", 0.98, leaning, "betxyz742.com", scan_id)
+    assert not sensitive_answer_allowed("illegal-gambling", 0.995, sure, "nesine.com", scan_id)
+    assert licensed_name("www.bilyoner.com") and licensed_name("misli-giris.net") and not licensed_name("betxyz.com")
+    # the legal-gambling checks are for illegal-gambling only
+    assert sensitive_answer_allowed("adult-content", 0.99, [("adult-content", 0.99), ("gambling", 0.01)],
+                                    "example.xxx", scan_id)

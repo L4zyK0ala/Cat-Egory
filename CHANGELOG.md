@@ -120,6 +120,22 @@ release may contain breaking changes.
   the Türkiye calendar day, so it lines up with the limit it protects; so does `category_ai_tokens_today`. New
   metric `category_ai_quota_paused_seconds`.
 
+- Fewer EVREN calls for answers that publish nothing. In the week to 2026-12-04 a domain the model was unsure about
+  (confidence below 0.50) was asked again every day about the same page, and a parked look-alike under watch every
+  week: about a fifth of all tokens. A scheduled re-scan that finds the same page (text fingerprint, title, final
+  host) no longer asks: an unsure page waits twice the answer's age (3 to 30 days), a parked look-alike keeps its
+  weekly check without the call, and any change to the page asks at once. When the page did change, unsure answers
+  in a row now wait 1, 3, 7, then 30 days instead of 1 day each time.
+- The Yaş Mama cascade may also answer `illegal-gambling`, `adult-content` and `piracy`
+  (`CATEGORY_LOCAL_CASCADE_SENSITIVE`), which together took about a fifth of EVREN's tokens, under a stricter gate
+  than ordinary categories: held-out precision of at least 0.99 on 100 or more guesses at confidence 0.97, the
+  same 0.97 for each answer, 10 % of such pages still sent to EVREN, and an `illegal-gambling` guess goes to EVREN
+  when the name holds a licensed betting or lottery brand or the guess leans at all towards legal `gambling`.
+  Shadow guesses at 0.97 or more agreed with EVREN on 373 of 374 illegal-gambling pages. Numbered mirrors from
+  `ct-mirror-watch` may now be answered by the cascade, but only as `illegal-gambling`, `piracy` or
+  `parked-domains`. Models trained before this release carry no 0.97 figures, so the sensitive categories start
+  with the next training.
+
 ### Deployment
 - `CATEGORY_TRUSTED_PROXIES` for the public API can now be set from `.env`, so a reverse proxy placed between
   cloudflared and the API (with a fixed address on the tunnel network) can pass on the visitor's IP. Unset, it stays

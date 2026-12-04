@@ -134,7 +134,8 @@ Re-scan interval, chosen after every scan (settings `CATEGORY_SCAN_INTERVAL_*`):
 | Situation | Next scan |
 |---|---|
 | active threat record | 1 day |
-| low-confidence / invalid classification | 1 day (`CATEGORY_REANALYZE_DAYS`) |
+| low-confidence classification | 1, 3, 7, then 30 days after 1, 2, 3, 4+ unsure answers in a row (the first step is `CATEGORY_REANALYZE_DAYS`) |
+| invalid classification | 1 day (`CATEGORY_REANALYZE_DAYS`) |
 | page title or final host changed since the previous scan | 7 days |
 | unreachable (DNS / connection / robots unavailable) | 7 days |
 | classified, unchanged | 30 days |
@@ -152,6 +153,19 @@ an active threat, look-alike candidates and domains waiting for re-analysis alwa
 number shows as `category_ai_answers_kept_24h` and in the daily summary ("Sayfası değişmediği için sorulmayan").
 The setting is a code default and is not passed through compose; add it to the `worker` environment to change it.
 Scans made by a crawler older than this feature carry no fingerprint and always reach the model.
+
+**Answers that published nothing are not repeated.** The same comparison (same fingerprint, title and final host as
+the page behind the newest valid answer, a scheduled scan, no active threat, no injection signs, an answer younger
+than `CATEGORY_RECLASSIFY_UNCHANGED_DAYS`) also stops two loops that used to ask the model about a page it had
+already answered (`repeat_wait` in `classification/unchanged.py`, called from `backend/app/scan_tasks.py`):
+
+- the model was unsure (below `CATEGORY_CONFIDENCE_HUMAN_REVIEW`, no risk claimed): the next check waits twice the
+  answer's age, 3 to 30 days, instead of asking again tomorrow;
+- a look-alike the model called parked and that is being watched (not sent to a person): the weekly check
+  (`CATEGORY_LOOKALIKE_RECHECK_DAYS`) goes on without asking; a changed page asks at once.
+
+These scans record the earlier answer in `reused_prediction_id` as well, so they count in
+`category_ai_answers_kept_24h`.
 
 Classification runs right after every successful crawl (`category.classify.scan`). Domains crawled before the
 classifier existed are classified on their next scan (Admin → queue → *Rescan*). Feeds can be rebuilt at once
@@ -318,18 +332,26 @@ With `CATEGORY_LOCAL_CASCADE=true` Yaş Mama answers some pages itself instead o
 (`cascade_classify` in `classification/yasmama.py`, called from `backend/app/classify_tasks.py`). A category
 **graduates** when the current model's held-out pages show, at the ALONE threshold, at least
 `CATEGORY_LOCAL_CASCADE_MIN_SAMPLES` (25) guesses with a precision of at least `CATEGORY_LOCAL_CASCADE_MIN_PRECISION`
-(0.97). Sensitive categories (`classification/confidence.SENSITIVE`) never graduate. Graduation is recomputed from
-the current model's metrics, so a weekly model that falls below the gate takes the category back to EVREN.
+(0.97). Sensitive categories (`classification/confidence.SENSITIVE`) graduate only when listed in
+`CATEGORY_LOCAL_CASCADE_SENSITIVE` (default `["illegal-gambling","adult-content","piracy"]`, `[]` for none), and then
+under a stricter gate (`SENSITIVE_*` in `classification/yasmama.py`): at least 100 held-out guesses at confidence
+0.97 with a precision of at least 0.99. Models trained before this gate existed carry no such figures, so sensitive
+categories wait for the next training. Graduation is recomputed from the current model's metrics, so a weekly model
+that falls below the gate takes the category back to EVREN.
 
 A page is answered locally only if all of these hold; otherwise EVREN is asked as before:
 
 - the domain is not human-verified, has no active threat record, and did not come from a threat or look-alike watch
-  (`ct-brand-watch`, `ct-mirror-watch`, `octryx`, `phishing-candidates`);
+  (`ct-brand-watch`, `octryx`, `phishing-candidates`); a numbered mirror from `ct-mirror-watch` may be answered
+  only as `illegal-gambling`, `piracy` or `parked-domains`, what that watch looks for;
 - the page was fetched, has text, and shows no prompt-injection signs;
 - the scan is not in the audit sample: a fixed `CATEGORY_LOCAL_CASCADE_AUDIT_RATE` (0.05) of eligible scans, chosen
   by a hash of the scan id, still goes to EVREN so drift stays visible;
 - the model's top category has graduated and its calibrated confidence is at least `CATEGORY_LOCAL_CASCADE_THRESHOLD`
-  (0.90).
+  (0.90);
+- for a sensitive category also: confidence at least 0.97, outside a larger audit sample (10 %), and for
+  `illegal-gambling` neither a licensed betting or lottery brand in the name (`LICENSED_BETTING`: nesine, bilyoner,
+  misli, iddaa, ...) nor any lean (1 % or more) of the guess towards legal `gambling`.
 
 The local answer then goes through the same decision code as an EVREN answer (confidence policy, review queue,
 publication): it is stored as an AI prediction with provider `yasmama` and prompt version `yasmama-cascade-v1`,

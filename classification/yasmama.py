@@ -37,6 +37,7 @@ import sys
 import time
 import warnings
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta, timezone
 from urllib.parse import urlsplit
@@ -601,6 +602,9 @@ def evaluate(model: Weights, examples: list[TrainingExample]) -> dict:
     hits = Counter(e.label for e, g in zip(examples, guesses, strict=True) if e.label == g[0][0])
     alone_pred = Counter(g[0][0] for g in guesses if g[0][1] >= ALONE)
     alone_hits = Counter(e.label for e, g in zip(examples, guesses, strict=True) if g[0][1] >= ALONE and e.label == g[0][0])
+    strict_pred = Counter(g[0][0] for g in guesses if g[0][1] >= SENSITIVE_THRESHOLD)
+    strict_hits = Counter(e.label for e, g in zip(examples, guesses, strict=True)
+                          if g[0][1] >= SENSITIVE_THRESHOLD and e.label == g[0][0])
     for category, n in sorted(actual.items()):
         if n >= MIN_PER_CATEGORY_REPORT:
             out["categories"][category] = {
@@ -609,6 +613,8 @@ def evaluate(model: Weights, examples: list[TrainingExample]) -> dict:
                 "correct": hits[category],
                 "alone_guessed": alone_pred[category],
                 "alone_correct": alone_hits[category],
+                "strict_guessed": strict_pred[category],
+                "strict_correct": strict_hits[category],
             }
     # Every category counts the same here, so a model that only gets the big ones right scores low.
     recalls = [c["correct"] / c["pages"] for c in out["categories"].values()]
@@ -711,7 +717,25 @@ def shadow(session: Session, scan: ScanResult, ai_prediction_id: int | None, sto
 # --------------------------------------------------------------------------- Faz 3: tiered cascade
 
 CASCADE_PROVIDER = "yasmama"  # AIPrediction.provider of answers the cascade published instead of the AI
-CASCADE_BLOCKED_SOURCES = frozenset({"ct-brand-watch", "ct-mirror-watch", "octryx", "phishing-candidates"})
+CASCADE_BLOCKED_SOURCES = frozenset({"ct-brand-watch", "octryx", "phishing-candidates"})
+# Numbered mirrors of illegal-gambling / piracy sites (integrations/mirror_watch.py) are not brand copies: the cascade
+# may answer them, but only with what the watch looks for (or "parked": most new mirrors are not up yet).
+MIRROR_SOURCE = "ct-mirror-watch"
+MIRROR_CASCADE = frozenset({"illegal-gambling", "piracy", "parked-domains"})
+
+# Sensitive categories (classification/confidence.SENSITIVE) the cascade may answer when listed in
+# CATEGORY_LOCAL_CASCADE_SENSITIVE: a stricter gate than for ordinary ones, because a wrong label blocks a site.
+SENSITIVE_THRESHOLD = 0.97     # the local confidence needed, and the one held-out precision is measured at
+SENSITIVE_MIN_PRECISION = 0.99
+SENSITIVE_MIN_SAMPLES = 100
+SENSITIVE_AUDIT_RATE = 0.10    # share of such pages still sent to EVREN
+# Licensed Turkish betting and lottery brands (Spor Toto, Milli Piyango, TJK and their dealers): "gambling", never
+# "illegal-gambling". A page under one of these names, or a guess that leans at all towards legal gambling, goes
+# to EVREN.
+LICENSED_BETTING = ("nesine", "bilyoner", "misli", "iddaa", "tuttur", "oley", "birebin", "hipodrom", "sportoto",
+                    "millipiyango", "altiliganyan", "ekuri", "tjk")
+LEGAL_GAMBLING = "gambling"
+LEGAL_LEAN = 0.01  # the share of the guess on legal gambling above which an illegal-gambling page goes to EVREN
 
 
 def graduated_categories(
@@ -719,21 +743,46 @@ def graduated_categories(
     *,
     min_precision: float = 0.97,
     min_samples: int = 25,
+    sensitive: Iterable[str] = (),
 ) -> set[str]:
-    """Ordinary (non-sensitive) categories whose held-out precision at ``ALONE`` meets the graduation gate."""
+    """Categories the cascade may answer: ordinary ones whose held-out precision at ``ALONE`` meets the gate, and
+    the listed ``sensitive`` ones whose held-out precision at ``SENSITIVE_THRESHOLD`` meets the stricter one."""
     from classification.confidence import SENSITIVE
 
     if not metrics:
         return set()
+    allowed = set(sensitive) & SENSITIVE
     graduated: set[str] = set()
     for cat, stats in (metrics.get("categories") or {}).items():
         if cat in SENSITIVE:
+            if cat not in allowed:
+                continue
+            guessed = int(stats.get("strict_guessed") or 0)  # models trained before this release: none
+            correct = int(stats.get("strict_correct") or 0)
+            if guessed >= SENSITIVE_MIN_SAMPLES and (correct / guessed) >= SENSITIVE_MIN_PRECISION:
+                graduated.add(cat)
             continue
         guessed = int(stats.get("alone_guessed") or 0)
         correct = int(stats.get("alone_correct") or 0)
         if guessed >= min_samples and (correct / guessed) >= min_precision:
             graduated.add(cat)
     return graduated
+
+
+def licensed_name(name: str) -> bool:
+    """A licensed betting or lottery brand in the domain name (or something passing for one)."""
+    return any(brand in name for brand in LICENSED_BETTING)
+
+
+def sensitive_answer_allowed(cat: str, conf: float, top: list[tuple[str, float]], name: str, scan_id: int) -> bool:
+    """The extra checks for a sensitive category (after graduation): sure enough, not leaning towards legal
+    gambling, not a licensed brand's name, and not in the larger audit sample."""
+    if conf < SENSITIVE_THRESHOLD or _audit_sample(scan_id, SENSITIVE_AUDIT_RATE):
+        return False
+    if cat == "illegal-gambling" and (licensed_name(name)
+                                      or any(c == LEGAL_GAMBLING and p >= LEGAL_LEAN for c, p in top)):
+        return False
+    return True
 
 
 def _audit_sample(scan_id: int, rate: float) -> bool:
@@ -782,13 +831,13 @@ def cascade_classify(
     )
     if has_threat is not None:
         return None
-    watch_src = session.scalar(
+    watch_src = set(session.scalars(
         select(DataSource.slug)
         .join(DomainSourceRecord, DomainSourceRecord.source_id == DataSource.id)
-        .where(DomainSourceRecord.domain_id == domain.id, DataSource.slug.in_(CASCADE_BLOCKED_SOURCES))
-        .limit(1)
-    )
-    if watch_src is not None:
+        .where(DomainSourceRecord.domain_id == domain.id,
+               DataSource.slug.in_(CASCADE_BLOCKED_SOURCES | {MIRROR_SOURCE}))
+    ))
+    if watch_src & CASCADE_BLOCKED_SOURCES:
         return None
     row = session.scalar(select(LocalModel).where(LocalModel.is_current))
     if row is None or row.object_key is None:
@@ -797,7 +846,10 @@ def cascade_classify(
         row.metrics,
         min_precision=settings.local_cascade_min_precision,
         min_samples=settings.local_cascade_min_samples,
+        sensitive=settings.local_cascade_sensitive,
     )
+    if MIRROR_SOURCE in watch_src:
+        graduated &= MIRROR_CASCADE
     if not graduated:
         return None
     if _audit_sample(scan.id, settings.local_cascade_audit_rate):
@@ -826,6 +878,8 @@ def cascade_classify(
     top = model.predict([page])[0]
     cat, conf = top[0][0], round(float(top[0][1]), 3)
     if cat not in graduated or conf < settings.local_cascade_threshold:
+        return None
+    if cat in SENSITIVE and not sensitive_answer_allowed(cat, conf, top, domain.normalized_domain, scan.id):
         return None
     latency_ms = max(1, int((time.monotonic() - started) * 1000))
     output = ClassificationOutput(
@@ -905,11 +959,14 @@ def report(session: Session, settings: Settings, now: datetime | None = None, da
         out.append("")
     if m.get("categories"):
         out += [f"## Per category (held-out, ≥ {MIN_PER_CATEGORY_REPORT} pages)", "",
-                f"| category | pages | recall | precision | ≥ {ALONE} precision |", "|---|---|---|---|---|"]
+                f"| category | pages | recall | precision | ≥ {ALONE} precision | ≥ {SENSITIVE_THRESHOLD} precision |",
+                "|---|---|---|---|---|---|"]
         for c, v in sorted(m["categories"].items()):
             alone_p = _pct(v.get("alone_correct", 0), v.get("alone_guessed", 0))
+            strict_p = _pct(v.get("strict_correct", 0), v.get("strict_guessed", 0))
             out.append(f"| {c} | {v['pages']} | {_pct(v['correct'], v['pages'])} | "
-                       f"{_pct(v['correct'], v['guessed'])} | {alone_p} ({v.get('alone_guessed', 0)}) |")
+                       f"{_pct(v['correct'], v['guessed'])} | {alone_p} ({v.get('alone_guessed', 0)}) | "
+                       f"{strict_p} ({v.get('strict_guessed', 0)}) |")
         out.append("")
     if m.get("too_small"):
         out += [f"Too few pages to learn (< {settings.local_min_examples}): " + ", ".join(m["too_small"]), ""]
