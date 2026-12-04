@@ -48,6 +48,15 @@ groups:
         annotations:
           summary: "The feed build has not succeeded for 3 hours"
           telegram: "Listeler 3 saattir derlenemedi. worker kayıtlarına bakın."
+      # A list that syncs without error but never changes: its publisher stopped updating it (Phishing.Database
+      # froze on 2026-10-02 and we noticed two months later). Turn the source off, or wait for it to come back.
+      - alert: ThreatListUnchanged
+        expr: category_threat_list_unchanged_seconds > 7 * 86400
+        for: 6h
+        labels: {severity: warning}
+        annotations:
+          summary: "Threat list {{ $labels.source }} has not changed for 7 days; its publisher may have stopped"
+          telegram: "{{ $labels.source }} tehdit listesi 7 gündür hiç değişmedi; yayıncısı güncellemeyi bırakmış olabilir."
       - alert: AiInvalidAnswers
         expr: sum(category_ai_predictions_24h{status!="valid"}) / clamp_min(sum(category_ai_predictions_24h), 1) > 0.2
         for: 1h

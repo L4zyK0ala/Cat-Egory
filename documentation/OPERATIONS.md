@@ -618,6 +618,16 @@ that page is scanned (`CATEGORY_THREAT_PAGE_SCANS`, on). `phishing-database-link
 like the others. Phishing.Database is ~390,000 names (11 MB, synced daily); the table keeps them all so the detector
 can say which of its positives a list also names.
 
+**A list that stops changing.** A sync can succeed every day while the publisher no longer updates the file:
+Phishing.Database's GitHub lists froze on 2026-10-02, and its ~1,900 Türkiye-related names were all picked by
+2026-11-26, after which the Türkiye share of the candidates stayed at 0. Each sync now records a digest of the whole
+list and when it last changed (`changed_at` in the `source.sync` audit row); `category_threat_list_unchanged_seconds`
+shows it per enabled list synced in the last 3 days, and the `ThreatListUnchanged` warning (Prometheus only, not
+Telegram) fires after 7 days. Then check the publisher; while it is frozen, either leave it (worldwide picks skip
+hosts first seen more than `CATEGORY_THREAT_FEED_GLOBAL_MAX_AGE_HOURS`, 72, ago) or turn the source off
+(`UPDATE data_sources SET enabled = false WHERE slug = '…';` in psql; `integrations.cli approve` turns it on again).
+A disabled list is neither synced nor picked from; its entries stay for the review card's "listed by" either way.
+
 After changing the detector's rule (`threats/detector.py`, THREATS.md), measure the change on the pages already
 judged before trusting it — read-only, nothing is stored or flagged:
 

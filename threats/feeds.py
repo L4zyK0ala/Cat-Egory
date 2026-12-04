@@ -19,20 +19,26 @@ verdicts often may not be republished, and they are sometimes wrong. Instead:
 
 A link the list gives (``url``) is kept for the reviewer and for the one-page scan, never published: it can carry a
 victim's address (the scan drops the query string).
+
+A list can sync without error for months while its publisher no longer updates it (Phishing.Database stopped on
+2026-10-02): ``sync`` therefore notes when the list's content last changed (``changed_at`` in the ``source.sync``
+audit row), Prometheus alerts after a week without a change (``category_threat_list_unchanged_seconds``), and
+worldwide candidates are picked only among hosts first seen within ``threat_feed_global_max_age_hours``.
 """
 from __future__ import annotations
 
+import hashlib
 import logging
 import math
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from common.config import Settings
 from common.domains import DomainError, normalize_domain
-from database.models import DataSource, Domain, ScanReason, ThreatFeedEntry, ThreatIntelligence
+from database.models import AuditLog, DataSource, Domain, ScanReason, ThreatFeedEntry, ThreatIntelligence
 
 from .guard import protected_owner
 from .records import domain_scoped
@@ -74,6 +80,9 @@ def sync(session: Session, source: DataSource, rows: list[tuple[int, str]], *, n
         if host not in hosts or (hosts[host] is None and "://" in value):
             hosts[host] = value[:2000] if "://" in value else None
     names = list(hosts)
+    of_source = ThreatFeedEntry.source_id == source.id
+    known = session.scalar(select(func.count()).select_from(ThreatFeedEntry).where(of_source)) or 0
+    newest = session.scalar(select(func.max(ThreatFeedEntry.first_seen)).where(of_source))
     kept = 0
     for start in range(0, len(names), _CHUNK):
         values = []
@@ -94,8 +103,33 @@ def sync(session: Session, source: DataSource, rows: list[tuple[int, str]], *, n
     gone = session.execute(update(ThreatFeedEntry).where(
         ThreatFeedEntry.source_id == source.id, ThreatFeedEntry.is_listed, ThreatFeedEntry.last_seen < now)
         .values(is_listed=False)).rowcount or 0
+    added = (session.scalar(select(func.count()).select_from(ThreatFeedEntry).where(of_source)) or 0) - known
+    digest = _digest(hosts)
+    changed_at = _changed_at(session, source, digest, now, moved=bool(added or gone), newest=newest)
     return {"entries": len(rows), "hosts": kept, "invalid": invalid, "delisted": gone,
-            "related": sum(1 for h in names if h.endswith(".tr"))}
+            "related": sum(1 for h in names if h.endswith(".tr")), "new": added, "digest": digest,
+            "changed_at": changed_at.isoformat()}
+
+
+def _digest(hosts: dict[str, str | None]) -> str:
+    """The whole list as the publisher gave it (every valid host and its link, before ``watched_only``)."""
+    h = hashlib.sha256()
+    for host in sorted(hosts):
+        h.update(f"{host}\t{hosts[host] or ''}\n".encode())
+    return h.hexdigest()
+
+
+def _changed_at(session: Session, source: DataSource, digest: str, now: datetime, *, moved: bool,
+                newest: datetime | None) -> datetime:
+    """When the list's content last changed: now if it differs from the previous sync, else the previous answer.
+    Before the first digest was kept, a host we had not seen (or one the list dropped) is the change; without one,
+    the newest host's first sighting stands in for it."""
+    previous = session.scalar(select(AuditLog.after).where(
+        AuditLog.action == "source.sync", AuditLog.target_type == "data_source", AuditLog.target_id == source.slug)
+        .order_by(AuditLog.occurred_at.desc(), AuditLog.id.desc()).limit(1)) or {}
+    if previous.get("digest") and previous.get("changed_at"):
+        return now if previous["digest"] != digest else datetime.fromisoformat(previous["changed_at"])
+    return now if moved or newest is None else newest
 
 
 def phishing_slugs() -> list[str]:
@@ -107,7 +141,8 @@ def phishing_slugs() -> list[str]:
 
 def pick(session: Session, settings: Settings, *, now: datetime | None = None, runs_per_hour: int = 4) -> list[str]:
     """Queue this run's share of ``threat_feed_candidates_per_hour`` (Türkiye-related) and of
-    ``threat_feed_global_per_hour`` (worldwide phishing). Returns the hosts queued."""
+    ``threat_feed_global_per_hour`` (worldwide phishing, first seen within ``threat_feed_global_max_age_hours``).
+    Returns the hosts queued."""
     now = now or datetime.now(UTC)
     flagged = select(ThreatIntelligence.id).join(Domain, Domain.id == ThreatIntelligence.domain_id).where(
         Domain.normalized_domain == ThreatFeedEntry.host, ThreatIntelligence.is_active, domain_scoped())
@@ -122,10 +157,13 @@ def pick(session: Session, settings: Settings, *, now: datetime | None = None, r
             .order_by(ThreatFeedEntry.relevance.desc(), ThreatFeedEntry.last_seen.desc(), ThreatFeedEntry.id))
     want = math.ceil(settings.threat_feed_global_per_hour / runs_per_hour)
     if want > 0:
-        queued += _queue(session, settings, now, want, base.where(
-            ThreatFeedEntry.relevance == 0, DataSource.slug.in_(phishing_slugs()),
-            or_(ThreatFeedEntry.brand.is_not(None), ThreatFeedEntry.url.is_not(None)))
-            .order_by(ThreatFeedEntry.first_seen.desc(), ThreatFeedEntry.id.desc()))
+        worldwide = base.where(ThreatFeedEntry.relevance == 0, DataSource.slug.in_(phishing_slugs()),
+                               or_(ThreatFeedEntry.brand.is_not(None), ThreatFeedEntry.url.is_not(None)))
+        if settings.threat_feed_global_max_age_hours > 0:  # an old listing's page is long gone: a wasted scan
+            worldwide = worldwide.where(
+                ThreatFeedEntry.first_seen >= now - timedelta(hours=settings.threat_feed_global_max_age_hours))
+        queued += _queue(session, settings, now, want,
+                         worldwide.order_by(ThreatFeedEntry.first_seen.desc(), ThreatFeedEntry.id.desc()))
     return queued
 
 

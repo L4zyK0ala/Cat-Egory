@@ -45,6 +45,14 @@ release may contain breaking changes.
   (`reviews:write`).
 - Review cards list up to eight confirmed threats on the same infrastructure or template as the reviewed page
   (`related_threats`). A hint for the reviewer only: nothing is flagged because of it.
+- Threat lists that stop changing are noticed. Phishing.Database has not updated its GitHub lists since 2026-10-02
+  (its site is down), yet our daily sync kept succeeding, so for two months it re-read a frozen copy and the
+  Türkiye-related candidates quietly ran out. Each sync of a candidate list now records a digest of the whole list
+  and when its content last changed (`changed_at` in the `source.sync` audit row); Prometheus exposes
+  `category_threat_list_unchanged_seconds{source}` and the `ThreatListUnchanged` warning fires after 7 days.
+- Worldwide candidates come only from hosts a list first named within `CATEGORY_THREAT_FEED_GLOBAL_MAX_AGE_HOURS`
+  (72; 0 = any age). At 24 an hour the picker used up OpenPhish's daily new names and fell back to the frozen
+  Phishing.Database copy, whose pages are mostly gone.
 
 ### Classification
 - AI provider `openai`: any OpenAI-compatible chat-completions API, so OpenAI or a local model behind Ollama, vLLM,

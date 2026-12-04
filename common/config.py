@@ -245,6 +245,10 @@ class Settings(BaseSettings):
                                              "global brand in the name, or a link a list gives) queued per hour, "
                                              "newest first, judged without the AI; a person sees one only when its "
                                              "page asks for a secret or a phone number; 0 = off")
+    threat_feed_global_max_age_hours: int = Field(default=72, ge=0, description="worldwide candidates only among "
+                                                  "hosts a list first named this recently (an old listing's page is "
+                                                  "usually gone; a list its publisher stopped updating would else feed "
+                                                  "stale hosts); 0 = any age")
     threat_page_scans: bool = Field(default=True, description="scan the exact page a phishing list names (its link, "
                                     "query string dropped) instead of the host's home page")
     # Our own page-proof detector (threats/detector.py): measured in shadow mode, flags only when allowed AND proven.

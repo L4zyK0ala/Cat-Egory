@@ -102,6 +102,8 @@ without the AI model, so they cost no tokens (`threats/pages.py`):
 * `CATEGORY_THREAT_FEED_GLOBAL_PER_HOUR` (12): other hosts from phishing lists (never malware lists: a malware link
   is a download) that resemble a watched worldwide brand or come with the page's link. Their pages are judged by the
   detector alone; a person sees one only when the page asks for a secret or a phone number.
+  Only hosts a list first named within `CATEGORY_THREAT_FEED_GLOBAL_MAX_AGE_HOURS` (72; 0 = any age) are picked:
+  an older listing's page is usually gone, and a list its publisher stopped updating would feed nothing but those.
 * **One-page scans** (`CATEGORY_THREAT_PAGE_SCANS`, on): where a phishing list gives the page's link (OpenPhish,
   `phishing-database-links`), that page is scanned — query string and fragment dropped, as they often carry a
   victim's address or token — not the host's home page; robots.txt is asked about that path. Such a scan

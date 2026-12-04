@@ -17,7 +17,9 @@ from sqlalchemy import func, select
 from common.config import get_settings
 from database.models import (
     AIPrediction,
+    AuditLog,
     CommunitySubmission,
+    DataSource,
     Domain,
     FeedRelease,
     JobStatus,
@@ -97,6 +99,7 @@ class DatabaseCollector(Collector):
                 value=(until - datetime.now(UTC)).total_seconds() if until else 0))
             families.append(GaugeMetricFamily("category_ai_daily_token_cap", "Daily AI token cap for discovery (0 = none)",
                                               value=settings.ai_daily_token_cap))
+            families.append(_threat_lists_unchanged(s))
             newest = s.scalar(select(func.max(FeedRelease.generated_at)))
             families.append(GaugeMetricFamily("category_feed_age_seconds", "Seconds since the newest feed release",
                                               value=(datetime.now(UTC) - newest).total_seconds() if newest else -1))
@@ -112,6 +115,24 @@ class DatabaseCollector(Collector):
                 return iter([up])
         return iter([*self._cache, GaugeMetricFamily("category_db_metrics_up", "1 if database metrics could be collected",
                                                      value=1)])
+
+
+def _threat_lists_unchanged(s) -> GaugeMetricFamily:
+    """Per enabled candidate list synced in the last 3 days: seconds since its content last changed
+    (threats/feeds.py ``_changed_at``). A list that fails to sync is not here: that is a different problem."""
+    now = datetime.now(UTC)
+    g = GaugeMetricFamily("category_threat_list_unchanged_seconds",
+                          "Seconds since a threat candidate list last changed (enabled lists synced in the last 3 days)",
+                          labels=["source"])
+    enabled = select(DataSource.slug).where(DataSource.enabled)
+    rows = s.execute(select(AuditLog.target_id, AuditLog.after).where(
+        AuditLog.action == "source.sync", AuditLog.target_type == "data_source", AuditLog.target_id.in_(enabled),
+        AuditLog.occurred_at >= now - timedelta(days=3), AuditLog.after.has_key("changed_at"))
+        .order_by(AuditLog.occurred_at, AuditLog.id))  # a few syncs a day per list: the last one wins
+    latest = {slug: after["changed_at"] for slug, after in rows}
+    for slug, changed_at in sorted(latest.items()):
+        g.add_metric([slug], (now - datetime.fromisoformat(changed_at)).total_seconds())
+    return g
 
 
 class HeartbeatCollector(Collector):

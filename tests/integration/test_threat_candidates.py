@@ -4,7 +4,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from classification.engine import REVIEW_SOURCE, record_threats
@@ -120,6 +120,62 @@ def test_a_picked_host_always_goes_to_the_threat_queue(engine, clean):
     out = run(engine, scan, Scripted(primary_category="news", confidence=0.99))
     assert (out.action, out.reason) == ("review", "feed_listed:test-phish")
     assert ("feed_listed:test-phish", "open") in reviews(engine)
+
+
+def test_a_list_its_publisher_stopped_updating_is_noticed(engine, clean):
+    from backend.app.metrics import _threat_lists_unchanged
+    from database.models import AuditLog
+
+    def changed_at():
+        with Session(engine) as s:
+            after = s.scalar(select(AuditLog.after).where(AuditLog.action == "source.sync")
+                             .order_by(AuditLog.id.desc()).limit(1))
+        return datetime.fromisoformat(after["changed_at"]), after["new"]
+
+    def sync(data):
+        with Session(engine) as s, s.begin():
+            sources.sync(s, "test-phish", data=data, entry=LIST)
+        return changed_at()
+
+    with Session(engine) as s, s.begin():
+        approved(s, "test-phish", LIST)
+    first, new = sync(b"garantibbva-giris.com\nrandom-shop.xyz\n")
+    assert new == 2
+    assert sync(b"random-shop.xyz\ngarantibbva-giris.com\n") == (first, 0)  # the same list, in another order
+    later, new = sync(b"random-shop.xyz\n")  # a name dropped is a change too
+    assert later > first and new == 0
+
+    with Session(engine) as s, s.begin():  # rows from before the digest was kept: the newest host stands in
+        s.execute(update(ThreatFeedEntry).values(first_seen=datetime.now(UTC) - timedelta(days=60)))
+        for row in s.scalars(select(AuditLog).where(AuditLog.action == "source.sync")):
+            row.after = {k: v for k, v in row.after.items() if k not in ("digest", "changed_at")}
+    old, _ = sync(b"random-shop.xyz\n")
+    assert datetime.now(UTC) - old > timedelta(days=59)
+    with Session(engine) as s:
+        (sample,) = _threat_lists_unchanged(s).samples
+    assert sample.labels == {"source": "test-phish"} and sample.value > 59 * 86400
+    with Session(engine) as s, s.begin():  # a source turned off is no longer watched
+        s.execute(update(DataSource).where(DataSource.slug == "test-phish").values(enabled=False))
+    with Session(engine) as s:
+        assert _threat_lists_unchanged(s).samples == []
+
+
+def test_worldwide_candidates_come_only_from_fresh_listings(engine, clean, monkeypatch):
+    links = URLS | {"name": "Test phish links"}
+    monkeypatch.setattr(feeds, "phishing_slugs", lambda: ["test-links"])
+    with Session(engine) as s, s.begin():
+        approved(s, "test-links", links)
+        sources.sync(s, "test-links", entry=links,
+                     data=b"https://paypal-secure-login.com/signin/\nhttps://garden-club.org/login.php\n")
+        s.execute(update(ThreatFeedEntry).where(ThreatFeedEntry.host == "garden-club.org")
+                  .values(first_seen=datetime.now(UTC) - timedelta(hours=73)))  # a frozen list's old entry
+    worldwide = Settings(_env_file=None, threat_feed_candidates_per_hour=0, threat_feed_global_per_hour=40)
+    with Session(engine) as s, s.begin():
+        assert feeds.pick(s, worldwide) == ["paypal-secure-login.com"]
+    with Session(engine) as s, s.begin():
+        assert feeds.pick(s, worldwide) == []
+    with Session(engine) as s, s.begin():
+        assert feeds.pick(s, worldwide.model_copy(update={"threat_feed_global_max_age_hours": 0})) == ["garden-club.org"]
 
 
 # ----------------------------------------------------------------------------- phase 2: the detector
