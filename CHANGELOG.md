@@ -106,6 +106,12 @@ release may contain breaking changes.
   is grouped and shows live counts next to the queues; the key bar has a sign-out button.
 - Quick review: click the screenshot for a full-size view (Escape closes it), and a risk box with a
   "phishing + look-alike" preset and a clear button, open by default for threat and look-alike cases.
+- Quick review: secondary categories. The model's secondaries show as removable chips and `E` adds more (up to 5);
+  approve and set both save what the card shows. Before, setting a category always cleared the secondaries.
+- Quick review: **undo** (`U`, or the Undo button next to the last decision's message), up to the last 10 decisions
+  in a row. `POST /api/v1/admin/reviews/{id}/undo` puts back the categories, threat flags (added, re-flagged or
+  withdrawn), status and verified evidence the decision changed and opens the task again; it is refused when the
+  domain changed since, for another person's decision, after 24 hours, and for decisions made before this release.
 - Yaş Mama's daily chart: the "new model" labels sit in their own strip above the plot, one row per crowded
   group, so labels of models a day apart no longer overlap each other or the lines.
 

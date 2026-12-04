@@ -258,6 +258,14 @@ kbd { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 6px; border: 
 .quick-title { margin: 6px 0 14px; }
 .chip.quick-main { font-size: 1rem; padding: 6px 12px; }
 .quick-picker { flex: 1 1 260px; min-width: 0; }
+.quick-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
+.quick-secondary .chip { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
+.quick-secondary form { flex: 1 1 140px; min-width: 0; }
+.quick-extra { width: 100%; min-width: 0; padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
+.chip-x { all: unset; cursor: pointer; padding: 0 2px; line-height: 1; font-size: 15px; color: var(--muted); }
+.chip-x:hover, .chip-x:focus-visible { color: var(--red); }
+.chip-x:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; border-radius: 3px; }
+.quick-status { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
 ul.evidence { margin: 0; padding-left: 18px; font-size: 14px; }
 ul.evidence .mono { color: var(--muted); margin-right: 6px; }
 details summary { cursor: pointer; font-size: 14px; }

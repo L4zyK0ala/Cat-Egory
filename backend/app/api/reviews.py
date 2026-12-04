@@ -46,6 +46,7 @@ from threats.records import withdraw
 from .. import audit
 from ..deps import Principal, rate_limit, require
 from ..errors import ApiError
+from ..services.review_undo import Change, UndoRefused, undo
 from .feeds import read_object
 from .sgb_view import SgbOut, sgb_listings, sgb_out
 from .vt_view import VtOut, vt_listings, vt_out
@@ -289,6 +290,7 @@ def decide_review(task_id: int, body: DecisionIn, request: Request,
     taxonomy = default_taxonomy()
     before = {"primary": domain.primary_category_id, "secondary": domain.secondary_categories,
               "status": str(domain.classification_status)}
+    change = Change.start(session, domain, task.ai_prediction_id)  # what it changes, so it can be taken back
     risk_ids = set(taxonomy.assignable_ids("risk"))
     bad_risk = [r for r in body.risk if r not in risk_ids]
     if bad_risk:
@@ -341,8 +343,32 @@ def decide_review(task_id: int, body: DecisionIn, request: Request,
     task.decision_note = body.note
     audit.record(session, action="review.decide", target_type="domain", target_id=domain.normalized_domain,
                  before=before, after={"action": body.action, "primary": primary, "secondary": secondary,
-                                       "risk": body.risk, "task_id": task.id, "withdrawn": withdrawn},
+                                       "risk": body.risk, "task_id": task.id, "withdrawn": withdrawn,
+                                       "undo": change.finish(session, domain, task.ai_prediction_id)},
                  principal=principal, request_id=getattr(request.state, "request_id", None))
+    session.commit()
+    return _review_out(session, task)
+
+
+@router.post("/reviews/{task_id}/undo", response_model=ReviewOut,
+             summary="Take back a review decision (the person who made it, within 24 hours)")
+def undo_review(task_id: int, request: Request, principal: Principal = Depends(require("reviews:write")),
+                session: Session = Depends(get_session)) -> ReviewOut:
+    """Puts back the categories, threat records and status the decision changed and opens the task again. Refused
+    (409) when the domain changed after the decision, for someone else's decision, after 24 hours, and for
+    decisions made before this was possible."""
+    task = session.get(ReviewTask, task_id, with_for_update=True)
+    if task is None:
+        raise ApiError(404, "not_found", "review task not found")
+    decided = {"primary": task.decision_primary_id, "secondary": task.decision_secondary_ids}
+    try:
+        undone = undo(session, task, user_id=principal.user_id)
+    except UndoRefused as exc:
+        raise ApiError(409, exc.code, exc.message) from exc
+    audit.record(session, action="review.undo", target_type="domain",
+                 target_id=session.get(Domain, task.domain_id).normalized_domain, before=decided,
+                 after={"task_id": task.id, **undone}, principal=principal,
+                 request_id=getattr(request.state, "request_id", None))
     session.commit()
     return _review_out(session, task)
 

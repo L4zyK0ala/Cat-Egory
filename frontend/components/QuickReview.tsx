@@ -101,7 +101,12 @@ const BATCH = 50;
 const REFILL_AT = 15;  // cards left when the next page is fetched
 type ReviewPage = { items: Review[]; next_cursor: number | null };
 
-/** One review at a time, keyboard first: A approve, S choose a category, R reject, N skip, Z zoom screenshot. */
+const MAX_SECONDARY = 5;
+const UNDO_DEPTH = 10;  // decisions that can be taken back in a row (U), newest first
+type Decided = { card: Review; queue: QueueKind };
+
+/** One review at a time, keyboard first: A approve, S choose a category, E add a secondary one, R reject, N skip,
+ *  U take back the last decision, Z zoom screenshot. */
 function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue?: QueueKind }) {
   const t = useT();
   const locale = useLocale();
@@ -113,12 +118,16 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [choice, setChoice] = useState("");
+  const [secondary, setSecondary] = useState<string[]>([]);
+  const [extra, setExtra] = useState("");
+  const [decided, setDecided] = useState<Decided[]>([]);
   const [risk, setRisk] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueKind>(initialQueue);
   const picker = useRef<HTMLInputElement>(null);
+  const extraPicker = useRef<HTMLInputElement>(null);
 
   const content = useMemo(() => cats.filter((c) => c.kind === "content" && !c.is_group), [cats]);
   const risks = useMemo(() => cats.filter((c) => c.kind === "risk" && !c.is_group), [cats]);
@@ -173,11 +182,13 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   useEffect(() => { if (loaded && items.length <= REFILL_AT) void more(); }, [items.length, loaded, more]);
   useEffect(() => {
     setChoice("");
+    setSecondary(current?.prediction?.secondary_categories ?? []);
+    setExtra("");
     setRisk([]);
     setNote("");
     setCopied(false);
     setZoomSrc(null);
-  }, [current?.id]);
+  }, [current?.id]);  // eslint-disable-line react-hooks/exhaustive-deps -- reset per card, not per refetch
 
   const advance = useCallback(() => setItems((xs) => xs.slice(1)), []);
 
@@ -198,6 +209,22 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
     } catch { /* ignore */ }
   }, [api, current, zoomSrc]);
 
+  /** The content category a typed text names (its id, English or Turkish name, any case), or undefined. */
+  const resolve = useCallback((text: string) => {
+    const folds = (v: string) => { const n = v.normalize("NFC").trim(); return [n.toLocaleLowerCase(intl(locale)), n.toLowerCase()]; };
+    const [typedLocal, typedPlain] = folds(text);
+    const same = (v: string) => { const [l, pl] = folds(v); return l === typedLocal || pl === typedPlain; };
+    return content.find((c) => same(c.id) || same(c.name) || same(name(c.id)))?.id;
+  }, [content, locale, name]);
+
+  const addSecondary = useCallback(() => {
+    const id = resolve(extra);
+    if (!id) { setMsg({ ok: false, text: t("Choose a category from the list.", "Listeden bir kategori seçin.") }); return; }
+    setSecondary((xs) => (xs.includes(id) || xs.length >= MAX_SECONDARY ? xs : [...xs, id]));
+    setExtra("");
+    setMsg(null);
+  }, [extra, resolve, t]);
+
   const decide = useCallback(async (requested: Action, preset?: string) => {
     if (!current || busy) return;
     let action = requested;
@@ -211,16 +238,20 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
     }
     let primary: string | undefined = preset;
     if (action === "set" && !primary) {
-      const folds = (s: string) => { const v = s.normalize("NFC").trim(); return [v.toLocaleLowerCase(intl(locale)), v.toLowerCase()]; };
-      const [typedLocal, typedPlain] = folds(choice);
-      const same = (s: string) => { const [l, p] = folds(s); return l === typedLocal || p === typedPlain; };
-      primary = content.find((c) => same(c.id) || same(c.name) || same(name(c.id)))?.id;
+      primary = resolve(choice);
       if (!primary) { setMsg({ ok: false, text: t("Choose a category from the list first (press S).", "Önce listeden bir kategori seçin (S tuşu).") }); picker.current?.focus(); return; }
+    }
+    // Approving with other secondary categories than the model's: the model's main category, these secondaries.
+    const modelSecondary = current.prediction?.secondary_categories ?? [];
+    if (action === "approve" && current.prediction?.primary_category
+        && (secondary.length !== modelSecondary.length || secondary.some((c) => !modelSecondary.includes(c)))) {
+      action = "set";
+      primary = current.prediction.primary_category;
     }
     setBusy(true);
     const body = {
       action,
-      ...(primary ? { primary, secondary: [] } : {}),
+      ...(primary ? { primary, secondary: secondary.filter((c) => c !== primary) } : {}),
       risk: action === "reject" || action === "withdraw" ? [] : risk,
       note: note.trim() || null,
     };
@@ -232,13 +263,41 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
                                            : t("threat confirmed", "tehdit onaylandı")) : action === "set" ? t(`set to ${name(primary!)}`, `${name(primary!)} olarak atandı`)
         : action === "withdraw" ? t("threat flag withdrawn", "tehdit işareti kaldırıldı")
         : changed ? t("flag kept", "işaret bırakıldı") : t("rejected", "reddedildi");
-      setMsg({ ok: true, text: `${current.domain}: ${verb}${action === "withdraw" ? "" : flags}` });
+      const extras = action === "set" && secondary.some((c) => c !== primary)
+        ? ` + ${secondary.filter((c) => c !== primary).map(name).join(", ")}` : "";
+      setMsg({ ok: true, text: `${current.domain}: ${verb}${extras}${action === "withdraw" ? "" : flags}` });
+      if (res.ok) setDecided((xs) => [{ card: current, queue }, ...xs].slice(0, UNDO_DEPTH));
       setDone((d) => d + 1);
       setCounts((c) => (c ? { ...c, [queue]: Math.max(0, c[queue] - 1) } : c));
       picker.current?.blur();
       advance();
     } else setMsg({ ok: false, text: `${res.message} (${res.code})` });
-  }, [advance, api, busy, changed, choice, content, current, locale, name, note, queue, risk, t]);
+  }, [advance, api, busy, changed, choice, current, name, note, queue, resolve, risk, secondary, t]);
+
+  /** Take back the newest decision of this session: the domain goes back as it was and its card to the front. */
+  const undoLast = useCallback(async () => {
+    const last = decided[0];
+    if (!last || busy) return;
+    setBusy(true);
+    const r = await call<Review>(api, `/api/v1/admin/reviews/${last.card.id}/undo`, { method: "POST" });
+    setBusy(false);
+    setDecided((xs) => xs.slice(1));  // refused or not, it cannot be taken back again from here
+    if (!r.ok) {
+      const why: Record<string, string> = {
+        changed_since: t("the domain changed after the decision; decide it again from its card.",
+                         "karardan sonra alan adı değişti; kartından yeniden karar verin."),
+        too_old: t("older than 24 hours.", "24 saatten eski."),
+        not_yours: t("someone else decided it.", "kararı başkası vermiş."),
+        no_record: t("decided before this was possible.", "bu özellikten önce verilmiş."),
+      };
+      setMsg({ ok: false, text: `${last.card.domain}: ${t("could not take it back", "geri alınamadı")} — ${why[r.code] ?? `${r.message} (${r.code})`}` });
+      return;
+    }
+    if (last.queue === queue) setItems((xs) => [last.card, ...xs.filter((x) => x.id !== last.card.id)]);
+    setDone((d) => Math.max(0, d - 1));
+    setCounts((c) => (c ? { ...c, [last.queue]: c[last.queue] + 1 } : c));
+    setMsg({ ok: true, text: `${last.card.domain}: ${t("decision taken back", "karar geri alındı")}` });
+  }, [api, busy, decided, queue, t]);
 
   const sample = useCallback(async (byCategory = false) => {
     const r = await call<{ created: number }>(api, "/api/v1/admin/reviews/sample",
@@ -251,18 +310,21 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" && zoomSrc) { setZoomSrc(null); return; }
-      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target) || !current) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || typing(e.target)) return;
       const k = e.key.toLowerCase();
+      if (k === "u" && decided.length > 0) { e.preventDefault(); void undoLast(); return; }
+      if (!current) return;
       if (k === "a") { e.preventDefault(); void decide("approve"); }
       else if (k === "r") { e.preventDefault(); void decide("reject"); }
       else if (k === "w" && changed) { e.preventDefault(); void decide("withdraw"); }
       else if (k === "n") { e.preventDefault(); advance(); setMsg(null); }
       else if (k === "s") { e.preventDefault(); picker.current?.focus(); }
+      else if (k === "e") { e.preventDefault(); extraPicker.current?.focus(); }
       else if (k === "z" && current.has_screenshot) { e.preventDefault(); void openZoomForCurrent(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [advance, changed, current, decide, openZoomForCurrent, zoomSrc]);
+  }, [advance, changed, current, decide, decided.length, openZoomForCurrent, undoLast, zoomSrc]);
 
   async function copyDomain(d: string) {
     try { await navigator.clipboard.writeText(d); setCopied(true); setTimeout(() => setCopied(false), 1500); }
@@ -300,12 +362,24 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
       <div className="quick-keys muted">
         <span><kbd>A</kbd> {t("approve", "onayla")}</span>
         <span><kbd>S</kbd> {t("category", "kategori")}</span>
+        <span><kbd>E</kbd> {t("secondary", "ikincil")}</span>
         <span><kbd>R</kbd> {t("reject", "reddet")}</span>
         <span><kbd>N</kbd> {t("skip", "atla")}</span>
+        <span><kbd>U</kbd> {t("undo", "geri al")}</span>
         <span><kbd>Z</kbd> {t("zoom", "büyüt")}</span>
       </div>
 
-      {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
+      {(msg || decided.length > 0) && (
+        <div className={`notice ${msg && !msg.ok ? "error" : "ok"} quick-status`} role="status">
+          <span>{msg?.text}</span>
+          {decided.length > 0 && (
+            <button type="button" className="secondary btn-sm" disabled={busy} onClick={() => void undoLast()}
+                    title={t(`Take back the decision on ${decided[0].card.domain}`, `${decided[0].card.domain} kararını geri al`)}>
+              {t("Undo", "Geri Al")} <kbd>U</kbd>
+            </button>
+          )}
+        </div>
+      )}
       {!current ? (
         <div className="panel"><p style={{ margin: 0 }}>{queue === "threats" ? t("No threat candidates waiting. Parked look-alikes are watched automatically and come back here when their page changes.",
                                                   "Bekleyen tehdit adayı yok. Park edilmiş taklitler otomatik izlenir, sayfaları değişince buraya geri gelir.")
@@ -386,6 +460,26 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
                        onKeyDown={(e) => { if (e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
                 <datalist id="quick-cats">{content.map((c) => <option key={c.id} value={name(c.id)}>{c.id}</option>)}</datalist>
               </form>
+
+              <div className="quick-secondary">
+                <span className="muted">{t("Secondary", "İkincil")}:</span>
+                {secondary.length === 0 && <span className="muted">–</span>}
+                {secondary.map((c) => (
+                  <span key={c} className="chip">
+                    {name(c)}
+                    <button type="button" className="chip-x" aria-label={t(`Remove ${name(c)}`, `${name(c)} kaldır`)}
+                            onClick={() => setSecondary((xs) => xs.filter((x) => x !== c))}>×</button>
+                  </span>
+                ))}
+                {secondary.length < MAX_SECONDARY && (
+                  <form onSubmit={(e) => { e.preventDefault(); addSecondary(); }}>
+                    <input ref={extraPicker} list="quick-cats" value={extra} onChange={(e) => setExtra(e.target.value)}
+                           placeholder={t("E — add", "E — ekle")} aria-label={t("Add a secondary category", "İkincil kategori ekle")}
+                           className="quick-extra"
+                           onKeyDown={(e) => { if (e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
+                  </form>
+                )}
+              </div>
 
               {changed && <div className="notice">{t("This site is flagged as a threat, and its page is clearly different from the previous scan. If the dangerous content is gone, withdraw the flag; phishing kits also show harmless pages to some visitors, so keep it when in doubt.",
                                                      "Bu site tehdit olarak işaretli ve sayfası önceki taramadan belirgin biçimde farklı. Tehlikeli içerik kalktıysa işareti kaldırın; oltalama kitleri bazı ziyaretçilere zararsız sayfa da gösterir, emin değilseniz işaret kalsın.")}</div>}

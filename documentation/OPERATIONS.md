@@ -418,6 +418,20 @@ The site address printed on the cards is `CATEGORY_PUBLIC_SITE_URL` (also passed
 `lookalike_of:<site>`) and model threat claims (`risk_claim`); everything else is a category review. Quick Review
 has a selector, the dashboard counts them apart (`pending_reviews`, `pending_threat_candidates`).
 
+**Secondary categories.** A card shows the model's secondary categories as removable chips; `E` adds one (up to 5).
+Approve saves the model's main category with the chips shown (an `approve` when they are the model's own, a `set`
+otherwise); Set Category (`S`) saves the chosen main category with them.
+
+**Taking a decision back** (`POST /api/v1/admin/reviews/{id}/undo`, `U` or the Undo button in Quick Review, up to the
+last 10 decisions of the session, newest first). Every decision records what it changed in its `review.decide`
+audit row (`after.undo`: category rows closed and opened, the domain's fields before and after, threat records added
+or re-flagged or withdrawn, evidence marked verified; `backend/app/services/review_undo.py`). Undo puts that back,
+deletes the rows the decision added (so a mistaken threat flag no longer counts as a person's verdict for the
+detector), opens the task again and writes `review.undo`. Refused (409) for someone else's decision
+(`not_yours`), after 24 hours (`too_old`), when anything touched the domain since (`changed_since`: other category
+rows, fields, those threat records, or another review of the domain opened or decided) and for decisions made before
+2026-12-04 (`no_record`). Feeds follow at the next hourly build.
+
 ### Registry allocation rules (.gov.tr, .edu.tr, …)
 
 Some Turkish suffixes are only allocated to one kind of holder after a document check (TRABİS, "belgeli alan
