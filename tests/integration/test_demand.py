@@ -130,7 +130,7 @@ def test_finished_days_move_to_postgres_and_leave_redis(engine, clean, fake_redi
     visit(fake_redis, "today-example.com", "a")  # today is not finished: stays in Redis
 
     settings = get_settings()
-    stats = demand.run(sessionmaker(engine), fake_redis, settings)
+    stats = demand.run(sessionmaker(engine), fake_redis, settings, now=NOW)  # NOW, not the clock: CI may cross midnight
     assert stats["days"] == 1 and stats["names"] == 2 and stats["feeds"] == 1
     with Session(engine) as s:
         rows = {r.domain: (r.known, r.lookups, r.callers) for r in s.scalars(select(DemandDaily))}
@@ -139,7 +139,7 @@ def test_finished_days_move_to_postgres_and_leave_redis(engine, clean, fake_redi
     day = demand.local_day(yesterday, settings)
     assert not fake_redis.exists(f"demand:{day}:n", f"demand:{day}:c:new-example.com", f"demand:{day}:feeds")
     assert counts(fake_redis) == {"today-example.com": 1}
-    assert demand.run(sessionmaker(engine), fake_redis, settings)["days"] == 0  # nothing left to do
+    assert demand.run(sessionmaker(engine), fake_redis, settings, now=NOW)["days"] == 0  # nothing left to do
 
 
 def test_old_daily_rows_are_deleted(engine, clean, fake_redis):
