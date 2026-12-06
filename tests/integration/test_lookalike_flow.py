@@ -245,9 +245,19 @@ def test_a_registrable_already_judged_harmless_is_not_queued_again(engine, top_s
         names, _ = cli.triage_lookalikes(s, dry_run=True)
     assert "kursy.teb.pl" in names
 
-    # a threat flag anywhere under it brings it back to people
+    # a threat flag anywhere under it brings it back to people; a flag taken back does not
+    from sqlalchemy import update
+
     from classification.engine import record_threats
     with Session(engine) as s, s.begin():
-        record_threats(s, s.merge(domain(engine, "moodle.teb.pl")), ["phishing"])
+        record_threats(s, s.merge(domain(engine, "moodle.teb.pl")), ["suspicious"])
     with Session(engine) as s:
         assert not harmless_registrable(s, "teb.pl") and s.scalar(select(ThreatIntelligence.id)) is not None
+    with Session(engine) as s, s.begin():
+        s.execute(update(ThreatIntelligence).values(is_active=False))  # withdrawn by a person
+    with Session(engine) as s:
+        assert harmless_registrable(s, "teb.pl")
+    with Session(engine) as s, s.begin():  # the site was a threat and expired: that still counts
+        s.execute(update(ThreatIntelligence).values(raw={"expired_at": "2026-12-06T00:00:00+00:00"}))
+    with Session(engine) as s:
+        assert not harmless_registrable(s, "teb.pl")

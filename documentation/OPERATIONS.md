@@ -498,8 +498,8 @@ yet, so a flag waits for a person when the page changes. Older open reviews:
 (TEB) matched every subdomain of teb.pl, a Polish school group, and each one went to review. Once a person has
 decided `HARMLESS_AFTER` (3) certificate-log look-alikes under one registrable name and none of them was flagged,
 new names under it are not queued again (`classification.engine.harmless_registrable`; checked before the hourly
-budget is used), and `triage-lookalikes` closes the open ones. Any threat record under that name brings it back to
-people. Shared hosting platforms missing from the public suffix list (`temporary.site`, `mybluehost.me`, …:
+budget is used), and `triage-lookalikes` closes the open ones. A threat record under that name, active or
+expired, brings it back to people; a withdrawn one does not (a person took it back). Shared hosting platforms missing from the public suffix list (`temporary.site`, `mybluehost.me`, …:
 `SHARED_HOSTING`) are never judged as a whole, as every subdomain there is a different customer's site. Liveness: heartbeat `ct-watch.stream`, alert
 `CtWatchStopped`. To pause it: `$DC stop certstream ct-watch`.
 

@@ -320,11 +320,13 @@ HARMLESS_AFTER = 3  # certificate-log look-alikes under one registrable name, al
 def harmless_registrable(session: Session, registrable: str | None) -> bool:
     """Has a person already looked at ``HARMLESS_AFTER`` look-alikes under ``registrable`` (teb.pl: a Polish school
     group whose every subdomain matched the "teb" token) and never flagged any of them? Then new names under it are
-    not queued again. A threat record of any kind under it, or a shared hosting platform, keeps it in the queue."""
+    not queued again. A threat record under it keeps it in the queue, active or expired (the site was a threat and
+    went away), but not a withdrawn one: a person took that flag back. Shared hosting platforms never qualify."""
     if not registrable or registrable in SHARED_HOSTING:
         return False
     under = select(Domain.id).where(Domain.registrable_domain == registrable)
-    if session.scalar(select(ThreatIntelligence.id).where(ThreatIntelligence.domain_id.in_(under)).limit(1)):
+    standing = or_(ThreatIntelligence.is_active, ThreatIntelligence.raw.has_key("expired_at"))
+    if session.scalar(select(ThreatIntelligence.id).where(ThreatIntelligence.domain_id.in_(under), standing).limit(1)):
         return False
     decided = session.scalar(select(func.count(func.distinct(ReviewTask.domain_id))).where(
         ReviewTask.domain_id.in_(under), ReviewTask.status == ReviewStatus.DONE,

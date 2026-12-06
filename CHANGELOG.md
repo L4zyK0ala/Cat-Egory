@@ -7,8 +7,8 @@ release may contain breaking changes.
 
 ### Threats
 - Certificate-log look-alikes under a registrable name a person already judged harmless (3 decided, none flagged)
-  are no longer queued: "teb" matched every subdomain of the Polish school group teb.pl. Any threat record under the
-  name lifts it; shared hosting missing from the public suffix list (temporary.site, mybluehost.me, …) is never
+  are no longer queued: "teb" matched every subdomain of the Polish school group teb.pl. An active or expired
+  threat record under the name lifts it (a withdrawn one does not); shared hosting missing from the public suffix list (temporary.site, mybluehost.me, …) is never
   judged as a whole. `triage-lookalikes --yes` closes the open ones.
 - A certificate-log look-alike whose page the model calls parked is watched (re-checked weekly) instead of reviewed,
   however sure the model is; before, it needed 0.90 or a second model from 0.70. Reviewers kept "parked" on all
