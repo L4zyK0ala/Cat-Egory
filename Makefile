@@ -11,13 +11,15 @@ COMPOSE = docker compose -f deployment/docker-compose.yml $(if $(NOSANDBOX),-f d
 	--env-file .env $(if $(PUBLIC),--profile public)
 PY ?= .venv/bin/python
 
-.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check container-guard container-metrics container-metrics-check wg-exit-selftest wg-exit-vps wg-exit-check
+.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check patch-timer patch-check container-guard container-metrics container-metrics-check wg-exit-selftest wg-exit-vps wg-exit-check
 
 env:            ## create .env with random secrets
 	./deployment/scripts/generate-env.sh
 
 up:             ## build and start the stack
 	$(COMPOSE) up -d --build
+	@# the nightly patch (auto_patch.py) rebuilds only from this commit with a clean tree
+	-@git -c safe.directory=$(CURDIR) rev-parse HEAD > .deployed-commit
 	@# alert rules and the Alertmanager config are bind-mounted files: a changed file does not recreate the container,
 	@# so tell both to read them again (Prometheus keeps the old rules if the new ones do not load)
 	-$(COMPOSE) kill -s SIGHUP prometheus alertmanager
@@ -27,6 +29,7 @@ up:             ## build and start the stack
 rebuild:        ## pull base images, build without the cache, restart (SERVICES=... for some)
 	$(COMPOSE) build --no-cache --pull $(SERVICES)
 	$(COMPOSE) up -d
+	-@git -c safe.directory=$(CURDIR) rev-parse HEAD > .deployed-commit
 
 down:
 	$(COMPOSE) down
@@ -88,6 +91,15 @@ cve-timer:      ## install the daily CVE watch (Trivy over the stack's images, n
 
 cve-check:      ## scan now and print what would be sent (sends and remembers nothing; needs sudo)
 	sudo python3 deployment/scripts/cve_watch.py --dry-run
+
+patch-timer:    ## install the nightly patch (03:30: rebuild own images with an OS-package fix, health checks, rollback; needs sudo)
+	sed 's#@ROOT@#$(CURDIR)#' deployment/systemd/cat-egory-auto-patch.service | sudo tee /etc/systemd/system/cat-egory-auto-patch.service > /dev/null
+	sudo cp deployment/systemd/cat-egory-auto-patch.timer /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable --now cat-egory-auto-patch.timer
+
+patch-check:    ## show what the nightly patch would rebuild now (changes nothing; needs sudo)
+	sudo python3 deployment/scripts/auto_patch.py --dry-run
 
 container-metrics: ## install the per-container metrics service (state, health, restarts, CPU, memory -> Grafana "Containers"; needs sudo)
 	sudo install -d -m 755 /var/lib/node_exporter/textfile

@@ -39,7 +39,8 @@ TRIVY = "aquasec/trivy:0.76.2@sha256:8f6bb947dbc528902e11f2f5be52f7b519f6a39d5d1
 CACHE_VOLUME = "cat-egory-trivy-cache"   # vulnerability database, refreshed on every run
 STATE = Path("/var/lib/cat-egory/cve-watch")
 IGNORE = Path("/etc/cat-egory/cve-ignore.txt")
-DC = ["docker", "compose", "-f", "deployment/docker-compose.yml", "--env-file", ".env"]
+TUNNEL_KEY = "CATEGORY_TUNNEL_TOKEN"
+VPS_EXIT_ENV = Path("/etc/cat-egory/wg-exit/wg-exit.env")
 HEARTBEAT = "security.cve_scan"
 MAX_LINES = 12                           # per Telegram message; the rest is in STATE/last.txt
 RANK = {"CRITICAL": 0, "HIGH": 1}
@@ -53,6 +54,7 @@ class Finding:
     installed: str
     fixed: str
     image: str
+    kind: str = ""   # Trivy's result class: "os-pkgs" (fixed by rebuilding the image) or "lang-pkgs" (needs a pin change)
 
     @property
     def key(self) -> str:
@@ -72,8 +74,33 @@ def trivy(args: list[str], mounts: dict[str, str] | None = None) -> str:
     return run([*cmd, TRIVY, *args]).stdout
 
 
+def compose_files(env: Path = Path(".env"), vps_exit_env: Path = VPS_EXIT_ENV) -> list[str]:
+    """The same compose files `make up` uses (see the Makefile): the public overlay once .env has a tunnel token,
+    the VPS-exit overlay once its settings exist. Only whether the token is set is read, never its value."""
+    files = ["deployment/docker-compose.yml"]
+    public = env.exists() and any(raw.startswith(f"{TUNNEL_KEY}=") and raw.split("=", 1)[1].strip().strip("'\"")
+                                  for raw in env.read_text().splitlines())
+    if public:
+        files.append("deployment/docker-compose.public.yml")
+    if vps_exit_env.exists():
+        files.append("deployment/docker-compose.vps-exit.yml")
+    return files
+
+
+def dc(env: Path = Path(".env"), vps_exit_env: Path = VPS_EXIT_ENV) -> list[str]:
+    """`docker compose` with the stack's files, like $(COMPOSE) in the Makefile."""
+    files = compose_files(env, vps_exit_env)
+    cmd = ["docker", "compose"]
+    for f in files:
+        cmd += ["-f", f]
+    cmd += ["--env-file", str(env)]
+    if "deployment/docker-compose.public.yml" in files:
+        cmd += ["--profile", "public"]
+    return cmd
+
+
 def stack_images() -> list[str]:
-    out = run([*DC, "ps", "-a", "--format", "{{.Image}}"]).stdout
+    out = run([*dc(), "ps", "-a", "--format", "{{.Image}}"]).stdout
     return sorted({line.strip() for line in out.splitlines() if line.strip()})
 
 
@@ -106,7 +133,7 @@ def findings(report: dict, image: str) -> list[Finding]:
             sev, fixed = v.get("Severity", ""), v.get("FixedVersion") or ""
             if sev == "CRITICAL" or (sev == "HIGH" and fixed):
                 out.append(Finding(v.get("VulnerabilityID", "?"), sev, v.get("PkgName", "?"),
-                                   v.get("InstalledVersion", "?"), fixed, image))
+                                   v.get("InstalledVersion", "?"), fixed, image, result.get("Class", "")))
     return out
 
 
@@ -197,9 +224,9 @@ def send(text: str) -> None:
         raise RuntimeError(f"Telegram unreachable: {type(exc.reason).__name__}") from None
 
 
-def heartbeat() -> None:
-    run([*DC, "exec", "-T", "redis", "sh", "-c",
-         f'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli hset category:task-heartbeat {HEARTBEAT} "$(date +%s)"'])
+def heartbeat(task: str = HEARTBEAT) -> None:
+    run([*dc(), "exec", "-T", "redis", "sh", "-c",
+         f'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli hset category:task-heartbeat {task} "$(date +%s)"'])
 
 
 def prune_sboms(keep: set[str]) -> None:

@@ -25,6 +25,7 @@ data/
 *.log
 
 # operator output
+.deployed-commit
 backups/
 evaluation-*.md
 model-comparison-*.md

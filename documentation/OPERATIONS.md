@@ -881,6 +881,33 @@ third-party ones: Postgres, Redis, SeaweedFS, cloudflared, Prometheus, Grafana, 
   third-party images, raise the tag in `deployment/docker-compose.yml`. Dependabot proposes both. When the fix is
   only a newer OS package (the tag did not move), `make up` reuses the cached upgrade layer and changes nothing:
   run `make rebuild SERVICES=postgres` (or the image the message names; no `SERVICES` rebuilds all of ours).
+  The nightly patch below does exactly this on its own for our images.
+
+**Nightly patch.** `deployment/scripts/auto_patch.py` runs at 03:30 and does the `make rebuild` step above by itself
+when it is safe, so OS-package fixes reach our images without waiting for a person.
+- **What it touches:** only images this repository builds (`cat-egory/*`: backend, crawler, frontend, postgres,
+  certstream, process-exporter, wg-exit) and only HIGH/CRITICAL findings Trivy files under OS packages with a fixed
+  version. Library pins (`requirements/constraints.txt`, `package-lock.json`) need a code change and third-party
+  images a new tag: the message only counts them, Dependabot proposes the change.
+- **When it does nothing:** while the backup runs (it waits, and starts no rebuild after 04:20); when the working
+  tree has uncommitted or untracked changes, or `HEAD` is not the commit `make up` / `make rebuild` last deployed
+  (`.deployed-commit`), so a half-finished change never ships at night. A skipped night sends one message per set of
+  waiting findings, not one every night.
+- **How:** each image is tagged `:rollback`, the builder service is built with `--pull --no-cache`, and the new image
+  is scanned **before** anything restarts. If it fixes nothing (the distribution has no package yet) the old image is
+  put back, nothing restarts and those findings wait seven days. Otherwise the services on it restart with
+  `--no-deps` (one-shot `migrate` is left for the next `make up`) and must pass: every container running, Docker
+  health `healthy` where defined, `/readyz` of `api` and `admin-api` (database and Redis), and the crawler
+  self-test. If one fails, the old images return and the message names the failed check. Postgres is included: a
+  restart takes seconds, the apps reconnect (`pool_pre_ping`) and the queue is empty at that hour.
+- **Messages:** one Telegram message when something changed, was rolled back, failed or was skipped; a night with
+  nothing to fix is silent. The compose files are chosen like the Makefile's (`docker-compose.public.yml` once
+  `.env` has a tunnel token, `docker-compose.vps-exit.yml` once `/etc/cat-egory/wg-exit/wg-exit.env` exists); the
+  CVE watch uses the same files now, so the wg-exit image is scanned too.
+- **Setup:** `make patch-timer`, then `make patch-check` to see what tonight's run would rebuild (changes nothing).
+  Run `make up` once afterwards so `.deployed-commit` exists.
+- **Health:** the daily summary shows when it last completed; **AutoPatchStale** fires after 3 days without a
+  complete run (a rollback or a failed build records none). Logs: `journalctl -u cat-egory-auto-patch`.
 
 **Container guard.** Every Docker network, internal ones included, has an address on the host (its gateway). A
 container that is taken over can open any port the host listens on for all addresses (nginx and the projects behind
@@ -932,6 +959,7 @@ Roll back a migration with `$DC run --rm migrate alembic downgrade -1` (take a b
       guard (`make container-guard`, section 5), in audit mode until its log is quiet, then enforce.
 - [ ] Off-host backups (`offsite-backup.sh`, set up per section 4); restore drill once.
 - [ ] Daily CVE watch installed (`make cve-timer`, section 5).
+- [ ] Nightly patch installed (`make patch-timer`, section 5).
 - [ ] Container metrics service installed (`make container-metrics`, section 5).
 - [x] Alertmanager wired to Telegram (`CATEGORY_ALERT_TELEGRAM_CHAT_ID`; test message received 2026-11-09).
 - [ ] EVREN: terms questions answered (`EVREN_INTEGRATION.md`), live checklist done. (Project-specific key: done 2026-11-08.)

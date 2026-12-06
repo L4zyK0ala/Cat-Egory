@@ -1,0 +1,13 @@
+# Installed by `make patch-timer`, which fills in the repository path.
+[Unit]
+Description=Cat-egory nightly patch (rebuild own images when an OS-package fix is out; roll back on failed health checks)
+Wants=docker.service network-online.target
+After=docker.service network-online.target cat-egory-backup.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 @ROOT@/deployment/scripts/auto_patch.py
+# 03:30 + 90 minutes: never past 05:00. The script itself starts no rebuild after 04:20.
+TimeoutStartSec=90min
+Nice=10

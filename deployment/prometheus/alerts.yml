@@ -146,6 +146,15 @@ groups:
         annotations:
           summary: "The CVE watch has not completed for 3 days (journalctl -u cat-egory-cve-watch)"
           telegram: "CVE taraması 3 gündür tamamlanmadı (journalctl -u cat-egory-cve-watch)."
+      # Only once the nightly patch was installed (make patch-timer). A rollback or a failed build sends its own
+      # message and records no heartbeat; three such nights in a row end here.
+      - alert: AutoPatchStale
+        expr: time() - category_task_last_success_timestamp_seconds{task="security.auto_patch"} > 72 * 3600
+        for: 1h
+        labels: {severity: warning}
+        annotations:
+          summary: "The nightly patch has not completed for 3 days (journalctl -u cat-egory-auto-patch)"
+          telegram: "Gece yaması 3 gündür tamamlanmadı (journalctl -u cat-egory-auto-patch)."
       # --- the host (node-exporter, docker-cleanup.sh) ---------------------------------------------------------------
       - alert: HostMetricsDown
         expr: up{job=~"node|processes"} == 0
