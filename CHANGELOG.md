@@ -53,6 +53,9 @@ release may contain breaking changes.
   model is among them. `GET /api/v1/accuracy` adds `threats.active_domains_by_source`.
 
 ### Admin console
+- Moderation: "Change category" accepts a submission with another main category and up to five secondary ones
+  (threat reports excepted), for a real site with a wrong proposal. On a new-domain suggestion the chosen category is
+  published at once; the scan still runs.
 - Monthly infographic: a new card, **Proof on the page** (pages the detector judged and found proof on, campaigns of
   the month's own threats). The AI card now shows what was answered without the AI (Yaş Mama's answers, unchanged
   pages that kept their answer) and keeps failed calls (the daily token limit, timeouts) out of the valid-format

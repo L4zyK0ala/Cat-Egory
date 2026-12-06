@@ -117,7 +117,8 @@ class Reputation(BaseModel):
 
 class ModerateIn(BaseModel):
     action: Literal["accept", "reject", "spam"]
-    primary: str | None = Field(default=None, description="override / required when the primary category is removed")
+    primary: str | None = Field(default=None, description="the category to publish instead of the proposal (a new domain: "
+                                                         "publish it at once); required when the primary is removed")
     secondary: list[str] | None = Field(default=None, max_length=5)
     note: str | None = Field(default=None, max_length=2000)
     confirm_protected: bool = Field(default=False, description="flag a threat on a popular or official site "
@@ -363,6 +364,13 @@ def _accept(session: Session, sub: CommunitySubmission, body: ModerateIn, user_i
                             reason=ScanReason.COMMUNITY, requested_by_id=user_id)
         sub.domain_id = session.scalar(select(Domain.id).where(Domain.normalized_domain == sub.submitted_domain))
         result |= {"created": added.created, "scans_queued": added.scans_queued}
+        if body.primary and sub.domain_id:  # the moderator knows the site: publish its category now, the scan still runs
+            domain = session.get(Domain, sub.domain_id, with_for_update=True)
+            secondary = [c for c in (body.secondary or []) if c != body.primary]
+            apply_categories(session, domain, primary=body.primary, secondary=secondary, confidence=None,
+                             origin=AssignmentOrigin.COMMUNITY, taxonomy=TAX, status=ClassificationStatus.VERIFIED,
+                             user_id=user_id, source_slug=REVIEW_SOURCE)
+            result |= {"primary": body.primary, "secondary": secondary}
     elif _threat_report(sub):
         domain = session.get(Domain, sub.domain_id, with_for_update=True)
         if sub.type == SubmissionType.FALSE_NEGATIVE and not body.confirm_protected:

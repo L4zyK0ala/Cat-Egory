@@ -8,6 +8,9 @@ import { useLocale, useT } from "./LocaleProvider";
 type Sub = { id: number; type: string; domain: string; proposed_categories: string[]; score: number; comment: string | null;
   category: string | null; evidence: string[]; reporters_for_domain: number; created_at: string;
   submitter?: { account: boolean; accepted: number; rejected: number; spam: number; trusted: boolean } | null };
+type Cat = { id: string; kind: string; is_group: boolean };
+type Choice = { primary: string; secondary: string[] };
+const MAX_SECONDARY = 5;
 
 function Queue({ api }: { api: string }) {
   const t = useT();
@@ -18,13 +21,35 @@ function Queue({ api }: { api: string }) {
     verification: t("confirmation", "onay") };
   const [items, setItems] = useState<Sub[]>([]);
   const [error, setError] = useState("");
+  const [content, setContent] = useState<string[]>([]);  // assignable content categories
+  const [risk, setRisk] = useState<Set<string>>(new Set());
+  const [editing, setEditing] = useState<number | null>(null);
+  const [choice, setChoice] = useState<Choice>({ primary: "", secondary: [] });
+  useEffect(() => {
+    void call<{ items: Cat[] }>(api, "/api/v1/categories", { auth: false }).then((r) => {
+      if (!r.ok) return;
+      setContent(r.data.items.filter((c) => c.kind === "content" && !c.is_group).map((c) => c.id));
+      setRisk(new Set(r.data.items.filter((c) => c.kind === "risk").map((c) => c.id)));
+    });
+  }, [api]);
+  const sorted = [...content].sort((a, b) => name(a).localeCompare(name(b), locale));
+  /** A threat report is settled by accepting or rejecting it; any other submission may get another category. */
+  const isThreat = (s: Sub) => [s.category, s.proposed_categories[0]].some((c) => c && risk.has(c));
+  function startEditing(s: Sub) {
+    const proposed = s.proposed_categories.filter((c) => content.includes(c));
+    setChoice({ primary: proposed[0] ?? "", secondary: proposed.slice(1, 1 + MAX_SECONDARY) });
+    setEditing(s.id);
+  }
   const load = useCallback(async () => {
     const r = await call<Sub[]>(api, "/api/v1/admin/submissions");
     if (r.ok) setItems(r.data); else setError(`${r.message} (${r.code})`);
   }, [api]);
   useEffect(() => { void load(); }, [load]);
-  async function act(id: number, action: string) {
-    const r = await postConfirmed(api, `/api/v1/admin/submissions/${id}/moderate`, { action });
+  async function act(id: number, action: string, categories?: Choice) {
+    const body = categories ? { action, primary: categories.primary,
+                                secondary: categories.secondary.filter((c) => c !== categories.primary) } : { action };
+    const r = await postConfirmed(api, `/api/v1/admin/submissions/${id}/moderate`, body);
+    if (r.ok) setEditing(null);
     if (!r.ok) setError(r.code === "primary_required"
       ? t("The category reported as wrong is the site's main category: accepting would leave it without one. Reject the report, or set a new main category under Review.",
           "Yanlış olduğu bildirilen kategori sitenin ana kategorisi; kabul etmek siteyi ana kategorisiz bırakır. Bildirimi reddedin ya da yeni ana kategoriyi İnceleme'den verin.")
@@ -50,9 +75,37 @@ function Queue({ api }: { api: string }) {
             <div>{t("Proposed", "Önerilen")}: {s.proposed_categories.map((c) => <span key={c} className="chip">{name(c)}</span>)}</div>)}
           {s.comment && <div style={{ whiteSpace: "pre-wrap" }}>{s.comment}</div>}
           {s.evidence.length > 0 && <ul>{s.evidence.map((u) => <li key={u} className="mono">{u}</li>)}</ul>}
+          {editing === s.id && (
+            <div className="stack moderation-choice">
+              <label>{t("Main category", "Ana kategori")}{" "}
+                <select value={choice.primary} onChange={(e) => setChoice({ ...choice, primary: e.target.value })}>
+                  <option value="">{t("choose…", "seçin…")}</option>
+                  {sorted.map((c) => <option key={c} value={c}>{name(c)}</option>)}
+                </select></label>
+              <div className="row">{t("Secondary", "İkincil")}:{" "}
+                {choice.secondary.filter((c) => c !== choice.primary).map((c) => (
+                  <span key={c} className="chip">{name(c)}{" "}
+                    <button type="button" className="chip-x" aria-label={t(`remove ${name(c)}`, `${name(c)} kaldır`)}
+                            onClick={() => setChoice({ ...choice, secondary: choice.secondary.filter((x) => x !== c) })}>×</button></span>))}
+                {choice.secondary.length < MAX_SECONDARY && (
+                  <select value="" aria-label={t("add a secondary category", "ikincil kategori ekle")}
+                          onChange={(e) => e.target.value && setChoice({ ...choice, secondary: [...choice.secondary, e.target.value] })}>
+                    <option value="">{t("+ add", "+ ekle")}</option>
+                    {sorted.filter((c) => c !== choice.primary && !choice.secondary.includes(c))
+                      .map((c) => <option key={c} value={c}>{name(c)}</option>)}
+                  </select>)}</div>
+              {s.type === "new_domain" && <div className="muted">{t("Published now as checked by a person; the site is still scanned.",
+                                                                     "İnsan kontrollü olarak hemen yayımlanır; site yine taranır.")}</div>}
+              <div className="row">
+                <button disabled={!choice.primary} onClick={() => act(s.id, "accept", choice)}>
+                  {t("Accept with this category", "Bu kategoriyle kabul et")}</button>
+                <button className="secondary" onClick={() => setEditing(null)}>{t("Cancel", "Vazgeç")}</button></div>
+            </div>)}
           <div className="row"><button onClick={() => act(s.id, "accept")}>{t("Accept", "Kabul Et")}</button>
             <button className="secondary" onClick={() => act(s.id, "reject")}>{t("Reject", "Reddet")}</button>
-            <button className="danger" onClick={() => act(s.id, "spam")}>{t("Spam", "Spam")}</button></div>
+            <button className="danger" onClick={() => act(s.id, "spam")}>{t("Spam", "Spam")}</button>
+            {!isThreat(s) && editing !== s.id && content.length > 0 && (
+              <button className="secondary" onClick={() => startEditing(s)}>{t("Change category", "Kategoriyi değiştir")}</button>)}</div>
         </div>
       ))}
     </div>

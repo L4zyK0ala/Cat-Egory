@@ -123,6 +123,31 @@ def test_suggest_new_domain(engine, client, admin, fingerprints):
     assert known.json()["error"]["code"] == "already_known"
 
 
+def test_the_moderator_can_publish_another_category(engine, client, site, make_key, admin):
+    """The proposal is wrong but the site is real: accept it with the right category (nextdns.io offered as business)."""
+    report(client, make_key("contributor")[0], type="category_correction", category=None, proposed_categories=["business"])
+    sub = client.get("/api/v1/admin/submissions", headers=admin).json()[0]
+    client.post(f"/api/v1/admin/submissions/{sub['id']}/moderate", headers=admin,
+                json={"action": "accept", "primary": "cybersecurity", "secondary": ["information-technology"]})
+    assert state(engine) == ("cybersecurity", ["information-technology"], "verified")
+
+    # a new domain accepted with a category: published now, and still scanned
+    client.post("/api/v1/community/submit", json={"domain": "knot-dns.example.net", "proposed_categories": ["blogs"]})
+    sub = client.get("/api/v1/admin/submissions", headers=admin).json()[0]
+    r = client.post(f"/api/v1/admin/submissions/{sub['id']}/moderate", headers=admin,
+                    json={"action": "accept", "primary": "software"})
+    assert r.status_code == 200
+    with Session(engine) as s:
+        d = s.scalar(select(Domain).where(Domain.normalized_domain == "knot-dns.example.net"))
+        assert (d.primary_category_id, str(d.classification_status)) == ("software", "verified")
+        assert s.scalar(select(ScanJob.id).where(ScanJob.domain_id == d.id)) is not None
+    bad = client.post("/api/v1/community/submit", json={"domain": "other.example.net"})
+    sub = client.get("/api/v1/admin/submissions", headers=admin).json()[0]
+    assert client.post(f"/api/v1/admin/submissions/{sub['id']}/moderate", headers=admin,
+                       json={"action": "accept", "primary": "not-a-category"}).status_code == 422
+    assert bad.status_code == 202
+
+
 def test_votes_and_permissions(engine, client, site, make_key, admin):
     author, _ = make_key("contributor")
     voter, _ = make_key("contributor")

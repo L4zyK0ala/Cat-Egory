@@ -763,3 +763,7 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 .store-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
 .store-badges a { display: inline-flex; padding: 2px; border-radius: 10px; }
 .store-badges img { display: block; height: 56px; width: auto; }
+
+/* Moderation: accept a submission with another category */
+.moderation-choice { border-top: 1px solid var(--line); padding-top: 10px; }
+.moderation-choice select { max-width: 100%; }

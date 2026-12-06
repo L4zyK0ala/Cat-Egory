@@ -120,6 +120,11 @@ Web UI: `/admin/moderation`. API: `GET /api/v1/admin/submissions`, `POST /api/v1
 with `{"action": "accept" | "reject" | "spam", "primary": "...", "secondary": [...], "note": "..."}`. Accepting a
 report of the *primary* category requires the new primary category.
 
+**Change category** (on every card except threat reports): when the site is real but the proposal is wrong
+(nextdns.io offered as "business"), pick the main category and up to five secondary ones and accept with them; they
+are published as checked by a person. On a new-domain suggestion this publishes the category at once (otherwise a
+new domain is only added and scanned, and the proposal is never applied); the scan still runs.
+
 ## Feeds
 
 Built hourly by `category.feeds.build`; build now with
