@@ -585,7 +585,14 @@ When the gateway says so, the worker stores a pause in Redis until the next rese
   every scan the limit held back in the last 7 days, from the stored page, without a new crawl. A scan is skipped
   when the domain was answered or scanned again since. Each scan is queued at most once a day.
 
-The ordinary 429 for concurrency ("en fazla 1 eşzamanlı istek") is not a pause: the task retries it as before.
+**Open requests per model.** The gateway also limits how many requests the account may have open on one model at a
+time, and lowers it when the model is busy: 429 "Model şu an yoğun; hesabınız bu modelde en fazla 1 eşzamanlı istek
+açabilir" (normally 2; 1 on the afternoon of 2026-12-06, when it refused about 60 calls an hour). This is not a
+pause. Every worker takes a slot per model in Redis before calling (`ai_providers/quota.py`
+`RedisConcurrencyGate`, `CATEGORY_EVREN_MAX_CONCURRENT`, default 2), and the limit the gateway states in that 429 is
+learned for 30 minutes, so our own calls queue instead of being refused. A refused call waits (3, 6, … 15 s) and
+asks again with the same Idempotency-Key within its deadline (270 s); only then does it fail as `rate` and the
+task retries later. Kulvar shares the account, so a few refusals remain possible.
 To queue the held-back scans by hand after the reset (dry run without `--yes`):
 
 ```bash

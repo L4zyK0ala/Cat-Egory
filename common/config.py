@@ -35,6 +35,9 @@ class Settings(BaseSettings):
     evren_base_url: str = "https://evren-llmapi.ssyz.org.tr"
     evren_api_key: SecretStr | None = Field(default=None, description="Bearer token for the EVREN LLM gateway")
     evren_model: str = "qwen3.8-flash-next"
+    evren_max_concurrent: int = Field(default=2, ge=1, le=8, description="open EVREN requests per model across all "
+                                      "workers until the gateway states a lower limit in its 'model busy' 429 "
+                                      "(ai_providers/quota.py concurrency gate)")
     evren_timeout_seconds: float = Field(default=180.0, description="read timeout of one HTTP request to EVREN")
     evren_max_output_tokens: int = Field(
         default=3000, description="answer token limit; 1500 cut two of 35 real answers short (2026-11-08)")

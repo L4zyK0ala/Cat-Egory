@@ -38,6 +38,10 @@ release may contain breaking changes.
   `alerts.yml` was not loaded until Prometheus restarted, so ThreatListUnchanged (2026-12-04) never ran.
 
 ### Classification
+- EVREN's "model busy" 429 ("en fazla 1 eşzamanlı istek") no longer loses calls: all workers share request slots
+  per model through Redis, learn the limit the gateway states (2 normally, 1 when busy), and a refused call waits
+  and asks again with the same Idempotency-Key within its deadline. On 2026-12-06 about 60 calls an hour failed
+  this way and the AiInvalidAnswers warning was pending. `CATEGORY_EVREN_MAX_CONCURRENT` (2) is the default limit.
 - Illegal-betting mirrors from `ct-mirror-watch` no longer fill the review queue: an `illegal-gambling` answer is
   published from 0.50 confidence (reviewers kept 187 of 187 in a week), and a parked mirror whose name says betting
   is labelled `illegal-gambling` by a rule (origin `rule`, source `cat-egory-mirror-rule`), as the reviewer chose.

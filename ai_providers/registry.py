@@ -37,6 +37,7 @@ def evren_provider(settings: Settings, model: str) -> EvrenProvider:
         json_mode=settings.evren_json_mode, max_text_chars=settings.max_text_chars,
         max_html_chars=settings.max_html_chars,
         quota_gate=_quota.quota_gate(settings), quota_reset_utc_hour=settings.evren_quota_reset_utc_hour,
+        concurrency_gate=_quota.concurrency_gate(settings),
     )
 
 

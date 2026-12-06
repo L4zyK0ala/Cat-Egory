@@ -25,7 +25,7 @@ import httpx
 from common.timeutil import next_quota_reset
 
 from .base import AIProvider, ProviderError
-from .quota import QuotaGate, is_daily_limit
+from .quota import ConcurrencyGate, QuotaGate, busy_limit, is_daily_limit
 from .schemas import ClassificationInput, Completion, ProviderHealth
 
 # Models seen working through the gateway on 2026-10-31. Availability can change without notice: list what the
@@ -59,7 +59,7 @@ class EvrenProvider(AIProvider):
     def __init__(self, *, api_key: str | None, base_url: str, model: str, timeout: float = 180.0,
                  deadline: float = 270.0, json_mode: bool = False, max_output_tokens: int = 3000,
                  max_attempts: int = 3, client: httpx.Client | None = None, quota_gate: QuotaGate | None = None,
-                 quota_reset_utc_hour: int = 0, **kwargs) -> None:
+                 quota_reset_utc_hour: int = 0, concurrency_gate: ConcurrencyGate | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
@@ -72,6 +72,7 @@ class EvrenProvider(AIProvider):
         self._client = client or httpx.Client(timeout=httpx.Timeout(timeout, connect=15.0), follow_redirects=False)
         self._quota_gate = quota_gate
         self._quota_reset_hour = quota_reset_utc_hour
+        self._concurrency = concurrency_gate
 
     @property
     def model(self) -> str:
@@ -129,10 +130,23 @@ class EvrenProvider(AIProvider):
         # gateway is answered from its cache instead of being run (and billed) twice. While it is still running
         # the gateway says so; we wait and ask again until the overall deadline.
         give_up_at = time.monotonic() + self._deadline
-        failures, polls = 0, 0
+        slot = self._concurrency.acquire(self._model, give_up_at) if self._concurrency is not None else ""
+        if slot is None:
+            raise ProviderError("rate", f"no free request slot for {self._model} within {self._deadline:.0f}s")
+        try:
+            resp = self._post(url, body, headers, give_up_at)
+        finally:
+            if self._concurrency is not None:
+                self._concurrency.release(self._model, slot)
+        return self._answer(resp)
+
+    def _post(self, url: str, body: dict, headers: dict, give_up_at: float) -> httpx.Response:
+        failures, polls, busy = 0, 0, 0
         while True:
             remaining = give_up_at - time.monotonic()
             if remaining <= 0:
+                if busy:
+                    raise ProviderError("rate", f"model busy for {self._deadline:.0f}s ({busy} refusals)", 429)
                 raise ProviderError("timeout", f"no answer within {self._deadline:.0f}s")
             try:
                 resp = self._client.post(url, json=body, headers=headers,
@@ -151,12 +165,21 @@ class EvrenProvider(AIProvider):
                 if _in_progress(resp):
                     polls += 1
                     wait = min(5.0 * polls, 15.0)
+                elif (limit := busy_limit(resp.status_code, _error_detail(resp))) is not None:
+                    # the model is busy for this account: wait for one of the open requests to finish, keep the key
+                    busy += 1
+                    if self._concurrency is not None:
+                        self._concurrency.learn(self._model, limit)
+                    wait = min(3.0 * busy, 15.0)
                 elif resp.status_code in _RETRY_STATUSES and failures + 1 < self._max_attempts:
                     failures += 1
                     wait = min(2 + 3 * failures, 10)
                 else:
                     break
             time.sleep(max(0.0, min(wait, give_up_at - time.monotonic())))
+        return resp
+
+    def _answer(self, resp: httpx.Response) -> Completion:
         if resp.status_code != 200:
             detail = _error_detail(resp)
             if is_daily_limit(resp.status_code, detail):

@@ -270,11 +270,79 @@ def test_the_daily_limit_pauses_every_call_until_the_reset(quota_gate):
     assert _provider(quota_gate=quota_gate).classify(_input()).ok
 
 
+def _clock(monkeypatch):
+    clock = [0.0]
+    monkeypatch.setattr(evren_mod.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(evren_mod.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    return clock
+
+
 @respx.mock
-def test_the_concurrency_limit_is_a_short_wait_not_a_pause(quota_gate):
-    respx.post(URL).mock(return_value=httpx.Response(429, json={"error": {"message": BUSY}}))
-    result = _provider(quota_gate=quota_gate).classify(_input())
-    assert result.errors[0].startswith("rate:") and quota_gate.paused_until() is None
+def test_the_concurrency_limit_is_a_short_wait_not_a_pause(quota_gate, monkeypatch):
+    from ai_providers.quota import MemoryConcurrencyGate
+
+    _clock(monkeypatch)
+    gate = MemoryConcurrencyGate()
+    route = respx.post(URL).mock(return_value=httpx.Response(429, json={"error": {"message": BUSY}}))
+    result = _provider(quota_gate=quota_gate, concurrency_gate=gate, deadline=60).classify(_input())
+    assert result.errors[0].startswith("rate:") and "model busy" in result.errors[0]
+    assert quota_gate.paused_until() is None  # not the daily limit
+    assert 3 <= route.call_count <= 10 and gate.limits["qwen3.8-flash-next"] == 1  # learned the stated limit
+    assert gate.open["qwen3.8-flash-next"] == set()  # the slot was given back
+
+
+@respx.mock
+def test_a_busy_model_is_asked_again_with_the_same_key(monkeypatch):
+    from ai_providers.quota import MemoryConcurrencyGate
+
+    _clock(monkeypatch)
+    keys = []
+
+    def answer(request):
+        keys.append(request.headers["Idempotency-Key"])
+        if len(keys) < 3:
+            return httpx.Response(429, json={"error": {"message": BUSY.replace("1 eşzamanlı", "2 eşzamanlı")}})
+        return httpx.Response(200, json=_completion(_answer()))
+
+    respx.post(URL).mock(side_effect=answer)
+    gate = MemoryConcurrencyGate(default_limit=4)
+    assert _provider(concurrency_gate=gate).classify(_input()).ok
+    assert len(set(keys)) == 1 and len(keys) == 3 and gate.limits["qwen3.8-flash-next"] == 2
+
+
+@respx.mock
+def test_no_request_is_sent_without_a_free_slot():
+    from ai_providers.quota import MemoryConcurrencyGate
+
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=_completion(_answer())))
+    gate = MemoryConcurrencyGate(default_limit=1)
+    held = gate.acquire("qwen3.8-flash-next", 0)  # another worker's open request
+    result = _provider(concurrency_gate=gate).classify(_input())
+    assert result.errors[0].startswith("rate: no free request slot") and route.call_count == 0
+    gate.release("qwen3.8-flash-next", held)
+    assert _provider(concurrency_gate=gate).classify(_input()).ok
+
+
+def test_the_redis_gate_shares_slots_between_workers(monkeypatch):
+    import fakeredis
+
+    from ai_providers import quota
+
+    monkeypatch.setattr(quota.time, "sleep", lambda s: None)
+    client = fakeredis.FakeRedis()
+    a = quota.RedisConcurrencyGate("redis://unused", default_limit=2, client=client)
+    b = quota.RedisConcurrencyGate("redis://unused", default_limit=2, client=client)  # another worker
+    t1, t2 = a.acquire("m", 0), b.acquire("m", 0)
+    assert t1 and t2 and b.acquire("m", 0) is None  # two slots, both taken
+    a.release("m", t1)
+    assert (t3 := b.acquire("m", 0))
+    b.learn("m", 1)  # the gateway said 1
+    a.release("m", t2)
+    assert a.acquire("m", 0) is None  # t3 still open, the limit is now 1
+    b.release("m", t3)
+    assert a.acquire("m", 0)
+    assert quota.busy_limit(429, BUSY) == 1 and quota.busy_limit(429, DAILY) is None
+    assert quota.busy_limit(503, BUSY) is None and quota.busy_limit(429, "rate limited") is None
 
 
 def test_quota_day_follows_the_reset_hour():
