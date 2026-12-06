@@ -40,6 +40,7 @@ rpz:
         <a href="#pfsense">pfSense</a>
         <a href="#openwrt">OpenWrt</a>
         <a href="#unbound">Unbound</a>
+        <a href="#browser">{t("Browser", "Tarayıcı")}</a>
       </nav>
 
       <h2>{t("Pick a List", "Liste Seçin")}</h2>
@@ -124,8 +125,26 @@ rpz:
                                 "zonefile satırını silmeyin: Unbound her sağlam indirmeyi oraya kaydeder ve açılışta oradan okur; adresimize ulaşılamadığı bir anda yeniden başlasa bile engelleme kapanmaz. Klasöre Unbound'un yazabilmesi gerekir.")}</p>
       </div>
 
+      <h2 id="browser">{t("Browser Extension", "Tarayıcı Eklentisi")}</h2>
+      <div className="panel stack">
+        <p>{t("Cat-Egory Guard warns before a listed site opens: security, family, business or a custom list. Visited addresses are hashed and compared inside the browser; none leaves the device.",
+               "Cat-Egory Guard, listedeki bir site açılmadan önce uyarır: güvenlik, aile, iş yeri ya da özel liste. Ziyaret edilen adresler tarayıcının içinde özetlenip karşılaştırılır; hiçbiri cihazdan çıkmaz.")}</p>
+        {/* The stores' own badges, unmodified (their rules): same height, a quarter of it as clear space, each a link
+            to the listing. Files in public/badges. */}
+        <div className="store-badges">
+          <a href="https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh" rel="noopener">
+            <img src="/badges/chrome-web-store.png" width={185} height={56} alt={t("Available in the Chrome Web Store", "Chrome Web Store'da mevcut")} /></a>
+          <a href="https://addons.mozilla.org/firefox/addon/cat-egory-guard/" rel="noopener">
+            <img src="/badges/firefox-add-ons.svg" width={161} height={56} alt={t("Get the add-on for Firefox", "Firefox eklentisini edinin")} /></a>
+          <a href="https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk" rel="noopener">
+            <img src="/badges/microsoft-edge-add-ons.png" width={212} height={56} alt={t("Get it from Microsoft Edge Add-ons", "Microsoft Edge Add-ons'tan edinin")} /></a>
+        </div>
+        <p className="muted" style={{ fontSize: 13 }}>{t("Brave and other Chromium browsers install it from the Chrome Web Store.", "Brave ve diğer Chromium tarayıcılar Chrome Web Store'dan kurar.")}</p>
+      </div>
+
       <p className="muted">{t("The security profile is public domain (CC0); the family profile also contains content categories and is CC BY 4.0: credit \"Cat-egory contributors\". Something blocked that should not be? Report it from the domain's page; a person checks every report.",
                               "Güvenlik profili kamu malıdır (CC0); aile profili içerik kategorilerini de içerdiği için CC BY 4.0 lisanslıdır: \"Cat-egory contributors\" diye kaynak gösterin. Engellenmemesi gereken bir şey mi var? Alan adının sayfasından bildirin; her bildirime bir kişi bakar.")}</p>
+
     </div>
   );
 }

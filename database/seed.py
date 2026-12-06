@@ -51,6 +51,10 @@ BUILTIN_SOURCES = [
     # (integrations/mirror_watch.py). Queued at routine priority and classified normally.
     {"slug": "ct-mirror-watch", "name": "Certificate Transparency numbered mirror watch", "kind": SourceKind.DATASET,
      "license": "CC-BY-4.0", "attribution": "Cat-egory contributors"},
+    # A parked numbered mirror of a published illegal-betting family whose name says betting (classification/engine.py
+    # mirror_rule). Our own rule, chosen by the reviewer; the page itself proves nothing yet.
+    {"slug": "cat-egory-mirror-rule", "name": "Cat-egory illegal-betting mirror rule", "kind": SourceKind.RULE,
+     "license": "CC-BY-4.0", "attribution": "Cat-egory contributors"},
     # Our sister project's own findings, proven on the page (threats/octryx.py). Never another list's verdict.
     {"slug": "octryx", "name": "Octryx brand impersonation findings", "kind": SourceKind.DATASET,
      "license": "CC-BY-4.0", "attribution": "Octryx"},

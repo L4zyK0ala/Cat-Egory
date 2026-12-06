@@ -758,3 +758,8 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 .usom-compose textarea { width: 100%; box-sizing: border-box; font: 14px/1.5 var(--mono); padding: 12px; border-radius: 12px;
   border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 .usom-compose input[type=text] { width: 100%; box-sizing: border-box; }
+
+/* Browser-store badges (/integrations): official artwork, same height, clear space of a quarter of the height */
+.store-badges { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; }
+.store-badges a { display: inline-flex; padding: 2px; border-radius: 10px; }
+.store-badges img { display: block; height: 56px; width: auto; }

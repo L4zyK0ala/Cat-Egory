@@ -433,6 +433,24 @@ detector), opens the task again and writes `review.undo`. Refused (409) for some
 rows, fields, those threat records, or another review of the domain opened or decided) and for decisions made before
 2026-12-04 (`no_record`). Feeds follow at the next hourly build.
 
+### Illegal-betting mirrors without review
+
+Numbered mirrors of published illegal-betting families (`ct-mirror-watch`, integrations/mirror_watch.py) skip the
+review queue in two cases (`classification/engine.py` `mirror_rule`), unless the model claims a threat, the page
+shows prompt-injection signs, or a person already set the domain's category:
+
+- **The AI says `illegal-gambling`** at 0.50 or more: published as the AI's answer, although gambling otherwise needs
+  0.90. In the week to 2026-12-06 reviewers kept all 187 such answers on mirrors (372 of 372 from any source).
+- **The page is parked and the name says betting** (`bet`, `bahis`, `casino`, `kasino`, `slot`, `rulet`, `poker`,
+  `iddaa`, `jackpot`): published as `illegal-gambling` by a **rule** (origin `rule`, source
+  `cat-egory-mirror-rule`), not as the AI's answer. Families keep reserve mirrors parked until the live one is
+  blocked; the reviewer labelled 139 of 178 such parked names illegal-gambling from the name alone, and chose to
+  label all of them (2026-12-06). Outside the mirror families the words decide nothing (22 of 31 stayed parked).
+  When a later scan finds a real page, a confident AI answer replaces the rule's label.
+
+Reviews opened before the rule: `$DC exec -T worker python -m backend.cli settle-mirrors` shows how many it would
+publish; `--yes` publishes them and closes their reviews (audit `reviews.settle_mirrors`).
+
 ### Registry allocation rules (.gov.tr, .edu.tr, …)
 
 Some Turkish suffixes are only allocated to one kind of holder after a document check (TRABİS, "belgeli alan

@@ -11,6 +11,12 @@ Cat-Egory's open **CC0 1.0** confirmed threat index.
   the local prefix set.
 - **No browsing history, URL or hostname ever leaves your device.**
 
+## Install
+
+- [Chrome Web Store](https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh) (also Brave)
+- [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/cat-egory-guard/)
+- [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk)
+
 ## Load Locally (Development / Testing)
 
 - **Chrome / Edge / Brave:** Open `chrome://extensions`, enable **Developer mode**, click **Load unpacked**, and

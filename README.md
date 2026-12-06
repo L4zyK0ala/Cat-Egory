@@ -136,8 +136,7 @@ flowchart TD
 - 🛡️ **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: every visited hostname is hashed
   and compared with the list inside the browser, so no address leaves the device. Security, family, business or a
   custom list. [Chrome Web Store](https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh) ·
-  [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/obgniimbgalccobmoejfedhkbdceadhk);
-  Firefox Add-ons is reviewing it ([extension/](extension/README.md)).
+  [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/cat-egory-guard/) · [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk) ([extension/](extension/README.md)).
 - Read-only developer API keys without an account (daily quota).
 - Community reports, category suggestions, votes and moderation; corrections from trusted contributors apply at
   once.

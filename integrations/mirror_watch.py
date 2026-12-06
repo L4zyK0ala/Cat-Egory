@@ -15,7 +15,8 @@ Anti-false-positive rules:
 * Domains already known in our database, restricted suffixes (``.gov.tr``, ``.edu.tr``, ``.gov``, …),
   top protected sites and official watched brands are never queued.
 * Matches are queued with source ``ct-mirror-watch`` at routine priority (never fast lane) and are
-  still classified normally by the crawler + AI (which requires ≥ 0.90 confidence for sensitive categories).
+  classified by the crawler + AI; ``classification.engine.mirror_rule`` then publishes an illegal-gambling answer
+  from 0.50 and labels a parked page with a betting name by rule, instead of sending either to review.
 """
 from __future__ import annotations
 

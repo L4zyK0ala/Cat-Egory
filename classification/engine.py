@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import gzip
 import logging
+import re
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
@@ -306,6 +307,88 @@ def close_lookalike_reviews(session: Session, domain: Domain, note: str) -> int:
     return len(tasks)
 
 
+MIRROR_WATCH_SOURCE = "ct-mirror-watch"  # integrations/mirror_watch.py
+MIRROR_RULE_SOURCE = "cat-egory-mirror-rule"
+MIRROR_CATEGORY = "illegal-gambling"
+# words that make a parked mirror's name a betting name (the reviewer's own rule, 2026-12-06)
+BETTING_NAME = re.compile(r"bet|bahis|casino|kasino|slot|rulet|poker|iddaa|jackpot")
+
+
+def mirror_rule(session: Session, domain: Domain, out, policy: ConfidencePolicy) -> str | None:
+    """A numbered mirror of a published illegal-betting family (found in certificate logs, integrations/mirror_watch.py)
+    needs no review when:
+
+    * ``"ai"``: the AI says illegal-gambling at ``human_review`` (0.50) or more. Reviewers kept 187 of 187 such answers
+      in the week to 2026-12-06 (372 of 372 from any source), so the 0.90 bar for sensitive categories only fed the
+      queue;
+    * ``"parked"``: the page is parked (the AI's main category is parked-domains) and the name says betting
+      (``BETTING_NAME``). Reserve mirrors are kept parked until the live one is blocked; the reviewer labels them
+      illegal-gambling from the name, so this rule does it, recorded as a rule, not as the AI's answer.
+
+    Never for a threat claim or prompt injection (the caller checks), and only for mirror-watch domains: outside the
+    families the same words were wrong more often than right (22 of 31 parked betting names stayed parked)."""
+    from database.models import DataSource, DomainSourceRecord
+
+    if out.primary_category not in (MIRROR_CATEGORY, "parked-domains"):
+        return None
+    if session.scalar(select(DomainSourceRecord.id).join(DataSource, DataSource.id == DomainSourceRecord.source_id)
+                      .where(DomainSourceRecord.domain_id == domain.id, DataSource.slug == MIRROR_WATCH_SOURCE)
+                      .limit(1)) is None:
+        return None
+    if out.primary_category == MIRROR_CATEGORY:
+        return "ai" if out.confidence >= policy.human_review else None
+    return "parked" if BETTING_NAME.search(domain.normalized_domain) else None
+
+
+MIRROR_SETTLES = ("model_requested_review", "low_confidence", "needs_extra_validation", "model_disagreement")
+
+
+def apply_mirror_rule(session: Session, domain: Domain, rule: str, *, prediction_id: int, secondary: list[str],
+                      confidence: float, taxonomy: Taxonomy) -> None:
+    """Publish a mirror as illegal-gambling (``mirror_rule``): the AI's answer, or our rule for a parked one."""
+    if rule == "ai":
+        apply_categories(session, domain, primary=MIRROR_CATEGORY, secondary=secondary, confidence=confidence,
+                         origin=AssignmentOrigin.AI, taxonomy=taxonomy, status=ClassificationStatus.CLASSIFIED,
+                         prediction_id=prediction_id)
+    else:
+        apply_categories(session, domain, primary=MIRROR_CATEGORY, secondary=[], confidence=None,
+                         origin=AssignmentOrigin.RULE, taxonomy=taxonomy, status=ClassificationStatus.CLASSIFIED,
+                         source_slug=MIRROR_RULE_SOURCE)
+    supersede_reviews(session, domain, f"superseded by prediction {prediction_id} (illegal-betting mirror, {rule})",
+                      reasons=(*SUPERSEDABLE_REASONS, *MIRROR_SETTLES))
+
+
+def settle_mirror_reviews(session: Session, *, policy: ConfidencePolicy, taxonomy: Taxonomy,
+                          dry_run: bool = False) -> dict[str, int]:
+    """Apply ``mirror_rule`` to the reviews opened before it existed: open tasks of mirror-watch domains whose answer
+    it would have published (no threat claim, no injection, no person's category). Returns counts by rule."""
+    from types import SimpleNamespace
+
+    counts: dict[str, int] = {}
+    rows = session.execute(select(ReviewTask, AIPrediction).join(AIPrediction, AIPrediction.id == ReviewTask.ai_prediction_id)
+                           .where(ReviewTask.status == ReviewStatus.OPEN, ReviewTask.reason.in_(MIRROR_SETTLES),
+                                  AIPrediction.validation_status == DBValidationStatus.VALID)
+                           .order_by(ReviewTask.id)).all()
+    done: set[int] = set()
+    for task, pred in rows:
+        if task.domain_id in done or pred.risk_flags or pred.primary_category_id is None:
+            continue
+        domain = session.get(Domain, task.domain_id)
+        if any(r.is_primary and r.origin in (AssignmentOrigin.HUMAN, AssignmentOrigin.COMMUNITY)
+               for r in current_assignments(session, domain.id)):
+            continue
+        out = SimpleNamespace(primary_category=pred.primary_category_id, confidence=float(pred.confidence or 0))
+        if not (rule := mirror_rule(session, domain, out, policy)):
+            continue
+        done.add(domain.id)
+        counts[rule] = counts.get(rule, 0) + 1
+        if not dry_run:
+            apply_mirror_rule(session, domain, rule, prediction_id=pred.id,
+                              secondary=list(pred.secondary_category_ids or []), confidence=out.confidence,
+                              taxonomy=taxonomy)
+    return counts
+
+
 def lookalike_reason(session: Session, domain: Domain) -> str | None:
     """Why this domain may imitate a brand or a popular site, or why a threat list named it, or None. Such domains
     always go to a person (or, once proven, to our own detector: threats/detector.py)."""
@@ -398,6 +481,13 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
         task = open_review(session, domain, first, lookalike)
         domain.classification_status = _review_status(domain)
         outcome.action, outcome.reason, outcome.review_task_id = "review", task.reason, task.id
+        return outcome
+
+    if human_primary is None and not out.risk_categories and not result.injection_signals \
+            and (rule := mirror_rule(session, domain, out, policy)):
+        apply_mirror_rule(session, domain, rule, prediction_id=first.id, secondary=out.secondary_categories,
+                          confidence=out.confidence, taxonomy=taxonomy)
+        outcome.action, outcome.reason = "applied", f"mirror_{rule}"
         return outcome
 
     if decision == Decision.REANALYZE:

@@ -58,6 +58,8 @@ def test_threat_figures_count_withdrawals_and_their_time(engine, client, admin):
         threats = report(s)["threats"]
     assert (threats["total"], threats["active"], threats["withdrawn"]) == (2, 1, 1)
     assert 9.5 < threats["median_hours_to_withdraw"] < 10.5
+    # the remaining active flag is a reviewer's (record_threats' default source); no AI source exists to count
+    assert threats["active_domains_by_source"] == {"cat-egory-review": 1, "octryx": 0, "cat-egory-detector": 0}
 
 
 def test_an_empty_database_reports_nothing_measured(engine, clean):

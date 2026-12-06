@@ -10,9 +10,12 @@ Measured against people, never against the model itself:
   unbiased per category but not overall.
 * **Hard cases.** Answers the model was unsure about, or where two models disagreed, always go to a person. Their
   hit rate is shown apart: it is lower by design and must not be read as overall accuracy.
-* **Threat flags.** Our own records (a reviewer's or Octryx's): how many are active, how many were taken back, and how
-  long taking one back took. A withdrawn flag is a mistake or a site that was cleaned; the report cannot tell which.
-* **Who decided.** Published domains by the origin of their main category (AI, person, community, rule).
+* **Threat flags.** Our own records (a reviewer's, Octryx's or the page detector's; the only ones in our threat lists):
+  how many are active, how many were taken back, and how long taking one back took. A withdrawn flag is a mistake or a
+  site that was cleaned; the report cannot tell which. ``active_domains_by_source``: who confirmed the active ones.
+  No AI model is among them: a model's threat claim only opens a review.
+* **Who decided.** Published domains by the origin of their main *content* category (AI, person, community, rule).
+  Not threat flags.
 """
 from __future__ import annotations
 
@@ -79,8 +82,13 @@ def report(session: Session, now: datetime | None = None) -> dict:
     own = select(DataSource.id).where(DataSource.slug.in_(OWN_THREAT_SOURCES))
     records = session.execute(
         select(ThreatIntelligence.domain_id, ThreatIntelligence.is_active, ThreatIntelligence.raw,
-               ThreatIntelligence.first_seen)
+               ThreatIntelligence.first_seen, DataSource.slug)
+        .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
         .where(ThreatIntelligence.source_id.in_(own), ThreatIntelligence.url_id.is_(None))).all()
+    confirmed: dict[str, set[int]] = {slug: set() for slug in OWN_THREAT_SOURCES}
+    for r in records:
+        if r.is_active:
+            confirmed[r.slug].add(r.domain_id)
     withdrawn = [r for r in records if not r.is_active and not (r.raw or {}).get("expired_at")]
     expired = [r for r in records if not r.is_active and (r.raw or {}).get("expired_at")]
     first_seen: dict[str, datetime] = {}
@@ -108,6 +116,8 @@ def report(session: Session, now: datetime | None = None) -> dict:
         "threats": {"total": len(records), "active": sum(r.is_active for r in records), "withdrawn": len(withdrawn),
                     "expired": len(expired),
                     "withdrawn_share": len(withdrawn) / len(records) if records else None,
-                    "median_hours_to_withdraw": median(hours) if hours else None, "withdrawals_timed": len(hours)},
+                    "median_hours_to_withdraw": median(hours) if hours else None, "withdrawals_timed": len(hours),
+                    # a domain once per source; one confirmed by two sources counts under both
+                    "active_domains_by_source": {slug: len(ids) for slug, ids in confirmed.items()}},
         "published_by_origin": {str(k): v for k, v in origins.items()},
     }

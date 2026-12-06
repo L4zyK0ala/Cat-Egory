@@ -5,6 +5,25 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Classification
+- Illegal-betting mirrors from `ct-mirror-watch` no longer fill the review queue: an `illegal-gambling` answer is
+  published from 0.50 confidence (reviewers kept 187 of 187 in a week), and a parked mirror whose name says betting
+  is labelled `illegal-gambling` by a rule (origin `rule`, source `cat-egory-mirror-rule`), as the reviewer chose.
+  Threat claims, prompt injection and a person's category still go to review. `backend.cli settle-mirrors [--yes]`
+  applies it to reviews opened before. The accuracy page's "Registry rule" is now "Rule (registry, betting mirror)".
+
+### Browser extension
+- Cat-Egory Guard 0.2.2 is published on all three stores: Chrome Web Store, Firefox Add-ons and Microsoft Edge
+  Add-ons (2026-12-05). The README, `extension/README.md` and the site's setup page link to them.
+
+### Site
+- The setup page (`/integrations`) has a "Browser" section with the three stores' official badges, unmodified
+  and linked to the listings (`frontend/public/badges/`, sources and rules in `SOURCES.md` there).
+- Accuracy page: "Who decided" is now "Who set the main category" and says it counts content categories, not threat
+  flags (a reader took the AI's share there for the security list's). The threat-flag panel shows who confirmed the
+  active flags: a reviewer, Octryx or the page detector, the only sources in the threat lists, and states that no AI
+  model is among them. `GET /api/v1/accuracy` adds `threats.active_domains_by_source`.
+
 ### Admin console
 - Monthly infographic: a new card, **Proof on the page** (pages the detector judged and found proof on, campaigns of
   the month's own threats). The AI card now shows what was answered without the AI (Yaş Mama's answers, unchanged

@@ -14,7 +14,8 @@ type Accuracy = {
   published_ai: Share & { categories: (Share & { category: string })[]; min_per_category: number };
   hard_cases: Share;
   threats: { total: number; active: number; withdrawn: number; expired: number; withdrawn_share: number | null;
-             median_hours_to_withdraw: number | null; withdrawals_timed: number };
+             median_hours_to_withdraw: number | null; withdrawals_timed: number;
+             active_domains_by_source?: Record<string, number> };
   published_by_origin: Record<string, number>;
 };
 
@@ -46,8 +47,13 @@ export default async function AccuracyPage() {
   const origins = Object.entries(data.published_by_origin).sort(([, a], [, b]) => b - a);
   const totalPublished = origins.reduce((sum, [, n]) => sum + n, 0);
   const originLabel: Record<string, string> = { ai: t("AI", "Yapay zekâ"), human: t("A person", "Bir kişi"),
-    community: t("Community", "Topluluk"), rule: t("Registry rule", "Tahsis kuralı"), source: t("Licensed list", "Lisanslı liste") };
+    community: t("Community", "Topluluk"), rule: t("Rule (registry, betting mirror)", "Kural (tahsis, bahis aynası)"), source: t("Licensed list", "Lisanslı liste") };
   const th = data.threats;
+  const flagSources: [string, string][] = [["cat-egory-review", t("A reviewer", "Bir inceleyici")],
+    ["octryx", t("Octryx (imitation proven on the page)", "Octryx (taklit sayfada kanıtlandı)")],
+    ["cat-egory-detector", t("Page detector (rule-based, measured against reviewers)", "Sayfa dedektörü (kural tabanlı, inceleyicilere karşı ölçülmüş)")]];
+  const bySource = th.active_domains_by_source ?? {};
+  const sourceMax = Math.max(1, ...Object.values(bySource));
   return (
     <div className="about">
       <div className="page-head">
@@ -112,9 +118,21 @@ export default async function AccuracyPage() {
         </div>
         <p className="muted" style={{ fontSize: 13 }}>{t("A flag is taken back after a mistake or when the site was cleaned; this count cannot tell the two apart. Anyone can dispute a flag from the domain's page.",
                                                          "Bir işaret bir hatadan sonra ya da site temizlendiğinde geri çekilir; bu sayı ikisini ayırt edemez. Herkes bir işarete alan adının sayfasından itiraz edebilir.")}</p>
+        {th.active_domains_by_source && <>
+          <h3>{t("Who confirmed the active flags", "Aktif işaretleri kim doğruladı")}</h3>
+          {flagSources.map(([slug, label]) => (
+            <div className="bar" key={slug}>
+              <span>{label}</span>
+              <div className="track"><div className="fill" style={{ width: `${((bySource[slug] ?? 0) / sourceMax) * 100}%` }} /></div>
+              <span className="num">{(bySource[slug] ?? 0).toLocaleString(intl(locale))}</span>
+            </div>
+          ))}
+          <p className="muted" style={{ fontSize: 13 }}>{t("Domains, each once per source. These are the only flags in the threat lists (security profile, RPZ). No AI model is among them: a model saying \"phishing\" only opens a review for a person.",
+                                                           "Alan adı sayısı, her kaynakta bir kez. Tehdit listelerine (güvenlik profili, RPZ) yalnızca bu işaretler girer. Aralarında yapay zekâ modeli yoktur: bir modelin \"oltalama\" demesi yalnızca bir kişi için inceleme açar.")}</p>
+        </>}
       </div>
 
-      <h2>{t("Who Decided", "Kim Karar Verdi")}</h2>
+      <h2>{t("Who Set the Main Category", "Ana Kategoriyi Kim Belirledi")}</h2>
       <div className="panel">
         {origins.map(([origin, n]) => (
           <div className="bar" key={origin}>
@@ -123,7 +141,8 @@ export default async function AccuracyPage() {
             <span className="num">{n.toLocaleString(intl(locale))}</span>
           </div>
         ))}
-        <p className="muted" style={{ fontSize: 13 }}>{t("Published domains by who set their main category.", "Yayımlanan alan adları, ana kategorisini kimin belirlediğine göre.")}</p>
+        <p className="muted" style={{ fontSize: 13 }}>{t("Published domains by who set their main content category (news, shopping, gambling…), not threat flags (above). Content categories also make up the family and business lists; sensitive ones publish from the AI at 0.90 confidence or more, or at 0.70–0.90 when a second model agrees; otherwise a person decides.",
+                                                         "Yayımlanan alan adları, ana içerik kategorisini (haber, alışveriş, kumar…) kimin belirlediğine göre; tehdit işaretleri değil (yukarıda). İçerik kategorileri aile ve iş listelerini de oluşturur; hassas olanlar yapay zekâdan 0,90 ve üzeri güvenle ya da 0,70–0,90 arasında ikinci bir model aynı fikirdeyse yayımlanır; yoksa bir kişi karar verir.")}</p>
       </div>
 
       <p className="muted" style={{ fontSize: 13 }}>{t("Updated", "Güncelleme:")} {formatWhen(locale, data.generated_at)} (GMT+3)</p>
