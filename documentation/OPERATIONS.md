@@ -482,15 +482,17 @@ against `integrations/ct_watchlist.yaml` (look-alike folding: Turkish letters, C
 rn→m; official domains and .gov.tr/.edu.tr/… never match) and adds matches from the source `ct-brand-watch` with a
 priority-3 scan. Each name at most once per 30 days, at most `CATEGORY_CT_WATCH_MAX_PER_HOUR` (5; one reviewer's
 pace) per hour. **These domains go to the threat-candidate queue (reason `brand_lookalike`)**, however confident
-the model is: a phishing copy of a bank would otherwise be published as "banking". The one exception: the model is
-≥ 0.90 sure the page is parked / for sale / a placeholder and claims no risk beyond the name itself (only
+the model is: a phishing copy of a bank would otherwise be published as "banking". The one exception: the model
+says the page is parked / for sale / a placeholder, however sure (since 2026-12-06; before, 0.90 or a second
+model from 0.70: reviewers kept "parked" on all 400 such pages in two weeks), and claims no risk beyond the name itself (only
 `lookalike-domain` or the vague `suspicious`, which add nothing to what our own detector already established; the model's own `requires_human_review` is not
 used here, only our injection detector) — then nothing is published, no review
 is opened, and the domain is re-checked every 7 days (`lookalike_recheck_days`); once the page changes it comes
-back to a person. (About 80 % of look-alike names are parked.) When the model is only 0.70–0.89 sure the page is
-parked, the second model (`CATEGORY_EVREN_SECOND_MODEL`) is asked; if it agrees, the same happens. Older open
-reviews: `$DC exec api python -m backend.cli triage-lookalikes [--yes]` (the dry run says why the rest stay open),
-then `$DC exec worker python -m backend.cli second-opinion --yes` for the 0.70–0.89 ones. Liveness: heartbeat `ct-watch.stream`, alert
+back to a person. (About 80 % of look-alike names are parked.) No threat flag is set on a watched parked name: the
+reviewer's flags on such pages were inconsistent (none, "suspicious", or "look-alike"), and the page proves nothing
+yet, so a flag waits for a person when the page changes. Older open reviews:
+`$DC exec api python -m backend.cli triage-lookalikes [--yes]` (the dry run says why the rest stay open; an unsure
+"parked" that a later answer contradicted stays with a person). Liveness: heartbeat `ct-watch.stream`, alert
 `CtWatchStopped`. To pause it: `$DC stop certstream ct-watch`.
 
 Parsing the CT logs costs about one CPU core, so one host should run one relay. `certstream` also joins the

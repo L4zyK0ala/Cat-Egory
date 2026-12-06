@@ -68,8 +68,9 @@ def test_parked_lookalikes_are_watched_not_queued(engine, top_source, client, ad
         d = s.scalar(select(Domain).where(Domain.normalized_domain == "amazom.com"))
         assert d.classification_status == ClassificationStatus.REANALYZE and d.primary_category_id is None
         assert timedelta(days=6) < d.next_scan - datetime.now(UTC) <= timedelta(days=7)  # re-checked weekly
-    # not sure it is parked, a threat claim, or a real page: a person looks
-    assert run(engine, make_scan(engine, "amazan.com"), Scripted(confidence=0.8, **parked)).action == "review"
+    # parked however unsure the model is (reviewers kept "parked" on all 400 such pages); a threat claim or a real
+    # page still goes to a person
+    assert run(engine, make_scan(engine, "amazan.com"), Scripted(confidence=0.45, **parked)).action == "watch"
     assert run(engine, make_scan(engine, "anazon.com"),
                Scripted(confidence=0.97, risk_categories=["phishing"], **parked)).action == "review"
     assert run(engine, make_scan(engine, "amazcn.com"), Scripted(primary_category="banking")).action == "review"
@@ -80,9 +81,9 @@ def test_parked_lookalikes_are_watched_not_queued(engine, top_source, client, ad
                                                     params={"queue": q}).json()["items"]]
                 for q in ("categories", "threats", "all")}
     assert by_queue["categories"] == ["news.example.com"]
-    assert by_queue["threats"] == ["amazan.com", "anazon.com", "amazcn.com"] and len(by_queue["all"]) == 4
+    assert by_queue["threats"] == ["anazon.com", "amazcn.com"] and len(by_queue["all"]) == 3
     stats = client.get("/api/v1/stats").json()
-    assert (stats["pending_reviews"], stats["pending_threat_candidates"]) == (1, 3)
+    assert (stats["pending_reviews"], stats["pending_threat_candidates"]) == (1, 2)
 
     # a review opened before the rule existed (sure, parked) is closed by the triage command
     with Session(engine) as s, s.begin():
@@ -91,7 +92,7 @@ def test_parked_lookalikes_are_watched_not_queued(engine, top_source, client, ad
                          ai_prediction_id=out.prediction_ids[0]))
     assert cli.main(["triage-lookalikes"]) == 0 and "dry run: would close 1" in capsys.readouterr().out
     assert cli.main(["triage-lookalikes", "--yes"]) == 0 and "closed 1 parked" in capsys.readouterr().out
-    assert client.get("/api/v1/stats").json()["pending_threat_candidates"] == 3  # the unsure ones stay
+    assert client.get("/api/v1/stats").json()["pending_threat_candidates"] == 2  # the threat claim and the real page
 
 
 def test_threat_flags_on_popular_or_official_sites_need_confirmation(engine, top_source, client, admin, make_key):
@@ -147,47 +148,43 @@ def test_parked_lookalike_whose_only_claim_is_the_name_is_watched(engine, top_so
     assert out.action == "review"  # a concrete claim still goes to a person
 
 
-def test_unsure_parked_lookalikes_are_settled_by_a_second_model(engine, top_source, capsys):
+def test_unsure_parked_lookalikes_are_watched_too(engine, top_source, capsys):
     from sqlalchemy import select
 
     from backend import cli
-    from backend.app.classify_tasks import second_opinion_for_task
-    from database.models import ReviewStatus, ReviewTask
-    from tests.integration.test_classification import S
+    from database.models import AIPrediction, Domain, ReviewStatus, ReviewTask
 
     parked = dict(primary_category="parked-domains", secondary_categories=[], risk_categories=["lookalike-domain"])
-    # new classifications: the second model is asked at once
-    out = run(engine, make_scan(engine, "gooogle.com"), Scripted(confidence=0.8, **parked),
-              second=Scripted(model="second", confidence=0.75, **parked))
-    assert (out.action, len(out.prediction_ids)) == ("watch", 2)
-    out = run(engine, make_scan(engine, "googie.com"), Scripted(confidence=0.8, **parked),
-              second=Scripted(model="second", primary_category="business"))
-    assert out.action == "review"  # the second model sees a real page: a person decides
+    second = Scripted(model="second", primary_category="business")
+    out = run(engine, make_scan(engine, "gooogle.com"), Scripted(confidence=0.8, **parked), second=second)
+    assert (out.action, len(out.prediction_ids), second.calls) == ("watch", 1, 0)  # no second model needed
+    assert run(engine, make_scan(engine, "googel.com"), Scripted(confidence=0.4, **parked)).action == "watch"
 
-    # reviews opened before a second model was set
-    for name in ("goog1e.com", "gogle.com"):
-        run(engine, make_scan(engine, name), Scripted(confidence=0.8, **parked))
-    run(engine, make_scan(engine, "googel.com"), Scripted(confidence=0.5, **parked))  # too unsure
+    # reviews opened before: unsure parked pages are closed; one where a later answer saw a real page stays
+    with Session(engine) as s, s.begin():
+        for name, conf, later in (("goog1e.com", 0.8, None), ("gogle.com", 0.5, None), ("googie.com", 0.8, "business")):
+            make = Domain(domain=name, normalized_domain=name, registrable_domain=name, public_suffix="com")
+            s.add(make)
+            s.flush()
+            first = AIPrediction(domain_id=make.id, provider="evren", model="m", prompt_version="x",
+                                 taxonomy_version="3.0.0", validation_status="valid", primary_category_id="parked-domains",
+                                 confidence=conf, risk_flags=["lookalike-domain"])
+            s.add(first)
+            s.flush()
+            if later:
+                s.add(AIPrediction(domain_id=make.id, provider="evren", model="second", prompt_version="x",
+                                   taxonomy_version="3.0.0", validation_status="valid", primary_category_id=later,
+                                   confidence=0.8))
+            s.add(ReviewTask(domain_id=make.id, reason="brand_lookalike", ai_prediction_id=first.id))
     with Session(engine) as s:
-        ids = cli.second_opinion_tasks(s)
         names, left = cli.triage_lookalikes(s, dry_run=True)
-    assert len(ids) == 2 and names == []
-    assert left == {"second_opinion": 2, "models_disagree": 1, "low_confidence": 1}  # googie.com: asked already
-
-    settle = {}
-    for task_id, second in zip(ids, (Scripted(model="second", confidence=0.9, **parked),
-                                     Scripted(model="second", primary_category="banking")), strict=True):
-        with Session(engine) as s, s.begin():
-            settle[task_id] = second_opinion_for_task(s, task_id, S, second=second)
-    assert sorted(settle.values()) == ["applied", "disagree"]
+        assert cli.second_opinion_tasks(s) == []
+    assert sorted(names) == ["gogle.com", "goog1e.com"] and left == {"models_disagree": 1}
+    assert cli.main(["triage-lookalikes", "--yes"]) == 0
     with Session(engine) as s:
-        open_ = {t.id for t in s.scalars(select(ReviewTask).where(ReviewTask.status == ReviewStatus.OPEN))}
-    assert [i for i, r in settle.items() if r == "applied"][0] not in open_
-    assert [i for i, r in settle.items() if r == "disagree"][0] in open_
-
-    assert cli.main(["triage-lookalikes"]) == 0
-    printed = capsys.readouterr().out
-    assert "left open:" in printed and "the second model disagreed" in printed
+        still = [s.get(Domain, t.domain_id).normalized_domain
+                 for t in s.scalars(select(ReviewTask).where(ReviewTask.status == ReviewStatus.OPEN))]
+    assert still == ["googie.com"]
 
 
 def test_a_second_opinion_queued_twice_asks_the_model_once(engine, top_source):
@@ -195,11 +192,10 @@ def test_a_second_opinion_queued_twice_asks_the_model_once(engine, top_source):
     from backend.app.classify_tasks import second_opinion_for_task
     from tests.integration.test_classification import S
 
-    parked = dict(primary_category="parked-domains", secondary_categories=[], risk_categories=["lookalike-domain"])
-    run(engine, make_scan(engine, "gooogle.com"), Scripted(confidence=0.8, **parked))
+    run(engine, make_scan(engine, "news.example.com"), Scripted(confidence=0.8))  # 0.70-0.89: a second model may settle
     with Session(engine) as s:
         (task_id,) = cli.second_opinion_tasks(s)
-    first, again = Scripted(model="second", primary_category="banking"), Scripted(model="second", **parked)
+    first, again = Scripted(model="second", primary_category="banking"), Scripted(model="second")
     for provider in (first, again):  # the CLI was run twice before the worker got to it
         with Session(engine) as s, s.begin():
             second_opinion_for_task(s, task_id, S, second=provider)

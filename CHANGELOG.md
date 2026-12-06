@@ -5,6 +5,13 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Threats
+- A certificate-log look-alike whose page the model calls parked is watched (re-checked weekly) instead of reviewed,
+  however sure the model is; before, it needed 0.90 or a second model from 0.70. Reviewers kept "parked" on all
+  400 such pages in two weeks. No threat flag is set automatically; a page that turns into something comes back
+  to a person, and an unsure "parked" that a later answer contradicted stays open. `triage-lookalikes --yes`
+  settles the open queue.
+
 ### Classification
 - Illegal-betting mirrors from `ct-mirror-watch` no longer fill the review queue: an `illegal-gambling` answer is
   published from 0.50 confidence (reviewers kept 187 of 187 in a week), and a parked mirror whose name says betting

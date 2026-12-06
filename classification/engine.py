@@ -268,24 +268,24 @@ def parked_check(*, primary: str | None, confidence: float | None, risk: list[st
                  policy: ConfidencePolicy) -> str:
     """Is a look-alike's page plainly parked / for sale / a placeholder, so that nothing needs deciding yet?
 
-    * ``parked``: the model is sure (auto-approve band) and claims no risk beyond the name itself. The name is
-      watched (re-checked weekly), no review is opened, nothing is published.
-    * ``second_opinion``: the same but 0.70-0.89 sure: parked only if a second model agrees.
+    * ``parked``: the model says so, however sure, and claims no risk beyond the name itself. The name is watched
+      (re-checked weekly), no review is opened, nothing is published. Until 2026-12-06 this needed 0.90 (or a
+      second model from 0.70); but reviewers kept "parked" on every one of 400 such pages in two weeks, at any
+      confidence, so the bar only filled the queue.
     * otherwise why not: ``not_parked``, ``injection`` (our detector found text aimed at classifiers),
-      ``other_risk`` (a claim beyond the name), ``low_confidence``.
+      ``other_risk`` (a claim beyond the name).
 
     The model's own "requires_human_review" is not used here: on look-alikes it is set for the name alone, and a
     watched parked name publishes nothing. A threat flag still needs a person once the page turns into
-    something."""
+    something. (``second_opinion`` is no longer returned; the code that handles it stays for answers stored
+    before.)"""
     if primary != PARKED:
         return "not_parked"
     if injection:
         return "injection"
     if not set(risk) <= NAME_ONLY_RISKS:
         return "other_risk"
-    if confidence is None or confidence < policy.extra_validation:
-        return "low_confidence"
-    return "parked" if confidence >= policy.auto_approve else "second_opinion"
+    return "parked"
 
 
 def watch_parked_lookalike(session: Session, domain: Domain, note: str, recheck_days: int) -> None:
@@ -584,13 +584,14 @@ def settle_with_second_opinion(session: Session, task: ReviewTask, scan: ScanRes
 
 def lookalike_verdict(session: Session, task: ReviewTask, first: AIPrediction, policy: ConfidencePolicy) -> str:
     """parked_check for an open look-alike review's prediction, plus ``models_disagree`` when the first model was
-    0.70-0.89 sure it is parked but a later answer (the second model's) already exists: never asked twice."""
-    verdict = parked_check(primary=first.primary_category_id,
-                           confidence=float(first.confidence) if first.confidence is not None else None,
-                           risk=first.risk_flags, injection=prediction_has_injection(session, first.id), policy=policy)
-    if verdict == "second_opinion" and session.scalar(select(AIPrediction.id).where(
-            AIPrediction.domain_id == task.domain_id, AIPrediction.id > first.id).limit(1)):
-        return "models_disagree"
+    less than ``auto_approve`` sure it is parked and a later answer (a second model's) saw something else."""
+    confidence = float(first.confidence) if first.confidence is not None else None
+    verdict = parked_check(primary=first.primary_category_id, confidence=confidence, risk=first.risk_flags,
+                           injection=prediction_has_injection(session, first.id), policy=policy)
+    if verdict == "parked" and (confidence is None or confidence < policy.auto_approve) and session.scalar(
+            select(AIPrediction.id).where(AIPrediction.domain_id == task.domain_id, AIPrediction.id > first.id,
+                                          AIPrediction.primary_category_id != PARKED).limit(1)):
+        return "models_disagree"  # an unsure "parked", and a later answer saw something else: a person decides
     return verdict
 
 
