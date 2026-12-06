@@ -74,7 +74,7 @@ function Chart({ days, locale, t, width, every, className }: {
                     + `bugün şimdiye kadar ${n(today.categorized)}.`);
   const tip = (d: Day, i: number) => `${i === days.length - 1 ? t("Today", "Bugün") : formatDay(locale, d.day)}: `
     + t(`${n(d.succeeded)} succeeded, ${n(d.blocked)} blocked, ${n(d.failed)} failed; ${n(d.categorized)} newly categorised`,
-        `${n(d.succeeded)} başarılı, ${n(d.blocked)} engellendi, ${n(d.failed)} başarısız; ${n(d.categorized)} kategorilendirildi`);
+        `${n(d.succeeded)} başarılı, ${n(d.blocked)} engellendi, ${n(d.failed)} başarısız, ${n(d.categorized)} kategorilendirildi`);
   // today's values to the right of their dots, pushed apart when they would overlap
   let [ys, yc] = [y(today.succeeded) + 4, y(today.categorized) + 4];
   if (Math.abs(ys - yc) < 15) {

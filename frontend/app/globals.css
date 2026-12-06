@@ -109,6 +109,9 @@ footer .brand b { color: var(--red); }
   .hero .search { grid-area: search; margin-top: 10px; }
   .hero .hero-more { grid-area: more; }
   .hero .mascot { grid-area: cat; width: 116px; margin: 0; align-self: center; }
+  .hero .kostum { grid-area: cat; width: 116px; align-self: center; }
+  .hero .kostum .cat-scene.roll svg { width: 116px; }
+  .hero .kostum .cat-name { font-size: 0.85rem; }
 }
 
 /* Kostüm's eyes catch a little light in the dark: a faint halo that breathes slowly (all cat drawings). Kept
@@ -767,3 +770,34 @@ a.action-card:hover { text-decoration: none; transform: translateY(-2px); border
 /* Moderation: accept a submission with another category */
 .moderation-choice { border-top: 1px solid var(--line); padding-top: 10px; }
 .moderation-choice select { max-width: 100%; }
+
+/* Categories page: three columns on wide screens; on phones each row stacks (name and slug, then the description) */
+.cat-table .cat-name-cell { width: 240px; }
+@media (max-width: 640px) {
+  .cat-table tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 10px 0;
+                  border-bottom: 1px solid var(--line); }
+  .cat-table td { display: block; border: 0; padding: 0; width: auto; }
+  .cat-table .cat-name-cell { width: auto; grid-column: 1; }
+  .cat-table .cat-slug { grid-column: 2; grid-row: 1; font-size: 12px; overflow-wrap: anywhere; text-align: right; }
+  .cat-table .cat-desc { grid-column: 1 / -1; font-size: 14px; }
+}
+
+/* Radar's daily chart is drawn 760 units wide; on a phone that shrinks 11px labels to about 5px. Larger labels in
+   chart units come out near 10px on screen. */
+@media (max-width: 640px) {
+  .chart.radar-daily .axis { font-size: 28px; }
+  .chart.radar-daily .axis.zero { display: none; }  /* would overlap the first date label */
+}
+
+/* Domain page history: keep each date on one line; the panel scrolls sideways on narrow screens */
+.history-table td.when { white-space: nowrap; }
+@media (max-width: 640px) { .history-table { font-size: 13px; } }
+input[type="file"] { max-width: 100%; }
+td.when { white-space: nowrap; }
+
+/* Home: how it works, then the browser extension as one strip (text beside the store badges on wide screens) */
+.how-it-works { display: grid; gap: 14px; }
+.how-it-works p { margin: 0; }
+.ext-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
+.ext-strip > div:first-child { flex: 1 1 280px; }
+.ext-strip h3 { margin: 0 0 4px; color: var(--red-deep); }

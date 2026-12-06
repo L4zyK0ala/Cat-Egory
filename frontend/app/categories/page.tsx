@@ -38,10 +38,10 @@ export default async function Categories() {
         <section key={g.id}>
           <h2>{categoryName(locale, g.id, g.name)} {g.kind === "risk" && <span className="badge danger">risk</span>}</h2>
           <div className="panel">
-            <table><tbody>
+            <table className="cat-table"><tbody>
               {data!.items.filter((c) => c.parent_id === g.id && !c.deprecated_in).map((c) => (
-                <tr key={c.id}><td style={{ width: 240 }}><Link href={`/categories/${c.id}`}>{categoryName(locale, c.id, c.name)}</Link></td>
-                  <td className="muted">{categoryDescription(locale, c.id, c.description)}</td><td className="mono muted">{c.id}</td></tr>
+                <tr key={c.id}><td className="cat-name-cell"><Link href={`/categories/${c.id}`}>{categoryName(locale, c.id, c.name)}</Link></td>
+                  <td className="muted cat-desc">{categoryDescription(locale, c.id, c.description)}</td><td className="mono muted cat-slug">{c.id}</td></tr>
               ))}
             </tbody></table>
           </div>

@@ -11,7 +11,7 @@ const FAMILY = ["adult-content", "gambling", "illegal-gambling", "illegal-drugs"
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Router and DNS Setup", "Router ve DNS Kurulumu"),
+  return { title: t("Router and DNS Setup", "Router ve DNS kurulumu"),
            description: t("Use Cat-Egory lists in AdGuard Home, Pi-hole, OPNsense, pfSense, OpenWrt and Unbound.",
                           "Cat-Egory listelerini AdGuard Home, Pi-hole, OPNsense, pfSense, OpenWrt ve Unbound'da kullanın.") };
 }
@@ -30,9 +30,9 @@ rpz:
   rpz-log: yes`;
   return (
     <div className="about">
-      <h1>{t("Router and DNS Setup", "Router ve DNS Kurulumu")}</h1>
+      <h1>{t("Router and DNS Setup", "Router ve DNS kurulumu")}</h1>
       <p className="lead">{t("Block threats or whole categories on your network with one address. The lists are rebuilt every hour; most devices fetch them once a day.",
-                             "Tehditleri ya da kategorilerin tamamını ağınızda tek bir adresle engelleyin. Listeler saatte bir yenilenir; çoğu cihaz günde bir kez indirir.")}</p>
+                             "Tehditleri ya da kategorilerin tamamını ağınızda tek bir adresle engelleyin. Listeler saatte bir yenilenir. Çoğu cihaz günde bir kez indirir.")}</p>
       <nav className="jump-nav" aria-label={t("Jump to device", "Cihaza atla")}>
         <a href="#adguard">AdGuard Home</a>
         <a href="#pihole">Pi-hole</a>
@@ -43,7 +43,7 @@ rpz:
         <a href="#browser">{t("Browser", "Tarayıcı")}</a>
       </nav>
 
-      <h2>{t("Pick a List", "Liste Seçin")}</h2>
+      <h2>{t("Pick a List", "Liste seçin")}</h2>
       <div className="panel">
         <table><tbody>
           <tr><th>{t("Security", "Güvenlik")}</th><td>{t("Phishing, malware, scams and look-alikes confirmed by a person or Octryx. The safe default for any network.",
@@ -51,14 +51,14 @@ rpz:
             <td className="mono">profile-security</td></tr>
           <tr><th>{t("Family", "Aile")}</th><td>{t("Security, plus: ", "Güvenlik, artı: ")}{FAMILY.map((c) => categoryName(locale, c, c)).join(", ")}.</td>
             <td className="mono">profile-family</td></tr>
-          <tr><th>{t("Business", "İş yeri")}</th><td>{t("The family categories plus piracy, for company networks. Company DNS servers: see ", "Aile profilindeki kategoriler artı korsan içerik; şirket ağları için. Şirket DNS sunucuları için ")}
+          <tr><th>{t("Business", "İş yeri")}</th><td>{t("The family categories plus piracy, for company networks. Company DNS servers: see ", "Şirket ağları için aile profilindeki kategoriler artı korsan içerik. Şirket DNS sunucuları için ")}
             <Link href="/business">{t("For Companies", "Kurumsal")}</Link>{t(".", " sayfasına bakın.")}</td><td className="mono">profile-business</td></tr>
           <tr><th>{t("One category", "Tek kategori")}</th><td>{t("Any category on its own, e.g. gambling. See ", "Herhangi bir kategori tek başına, ör. kumar. Hepsi ")}
             <Link href="/feeds">{t("all lists", "tüm listeler")}</Link>{t(".", " sayfasında.")}</td><td className="mono">gambling</td></tr>
         </tbody></table>
       </div>
 
-      <h2>{t("Pick a Format", "Biçim Seçin")}</h2>
+      <h2>{t("Pick a Format", "Biçim seçin")}</h2>
       <div className="panel">
         <table>
           <thead><tr><th>{t("Ending", "Uzantı")}</th><th>{t("Content", "İçerik")}</th><th>{t("Subdomains", "Alt alan adları")}</th></tr></thead>
@@ -86,7 +86,7 @@ rpz:
           <li>{t("Update Gravity (Tools → Update Gravity, or pihole -g).", "Gravity'yi güncelleyin (Tools → Update Gravity ya da pihole -g).")}</li>
         </ol>
         <p className="muted">{t("Pi-hole matches the exact names in a .txt list; it does not block their subdomains.",
-                                "Pi-hole .txt listesindeki adları birebir eşler; alt alan adlarını engellemez.")}</p>
+                                "Pi-hole .txt listesindeki adları birebir eşler. Alt alan adlarını engellemez.")}</p>
       </div>
 
       <h2 id="opnsense">OPNsense</h2>
@@ -122,13 +122,13 @@ rpz:
               "Unbound bölgeyi kendisi indirir ve alt alan adlarını da engeller. unbound.conf içine:")}</p>
         <pre className="mono">{unbound}</pre>
         <p className="muted">{t("Keep the zonefile line: Unbound saves every good download there and reads it at start, so a restart while our address is unreachable does not switch the blocking off. The folder must be writable by Unbound.",
-                                "zonefile satırını silmeyin: Unbound her sağlam indirmeyi oraya kaydeder ve açılışta oradan okur; adresimize ulaşılamadığı bir anda yeniden başlasa bile engelleme kapanmaz. Klasöre Unbound'un yazabilmesi gerekir.")}</p>
+                                "zonefile satırını silmeyin: Unbound her sağlam indirmeyi oraya kaydeder ve açılışta oradan okur. Adresimize ulaşılamadığı bir anda yeniden başlasa bile engelleme kapanmaz. Klasöre Unbound'un yazabilmesi gerekir.")}</p>
       </div>
 
-      <h2 id="browser">{t("Browser Extension", "Tarayıcı Eklentisi")}</h2>
+      <h2 id="browser">{t("Browser Extension", "Tarayıcı eklentisi")}</h2>
       <div className="panel stack">
         <p>{t("Cat-Egory Guard warns before a listed site opens: security, family, business or a custom list. Visited addresses are hashed and compared inside the browser; none leaves the device.",
-               "Cat-Egory Guard, listedeki bir site açılmadan önce uyarır: güvenlik, aile, iş yeri ya da özel liste. Ziyaret edilen adresler tarayıcının içinde özetlenip karşılaştırılır; hiçbiri cihazdan çıkmaz.")}</p>
+               "Cat-Egory Guard, listedeki bir site açılmadan önce uyarır: güvenlik, aile, iş yeri ya da özel liste. Ziyaret edilen adresler tarayıcının içinde özetlenip karşılaştırılır. Hiçbiri cihazdan çıkmaz.")}</p>
         {/* The stores' own badges, unmodified (their rules): same height, a quarter of it as clear space, each a link
             to the listing. Files in public/badges. */}
         <div className="store-badges">
@@ -143,7 +143,7 @@ rpz:
       </div>
 
       <p className="muted">{t("The security profile is public domain (CC0); the family profile also contains content categories and is CC BY 4.0: credit \"Cat-egory contributors\". Something blocked that should not be? Report it from the domain's page; a person checks every report.",
-                              "Güvenlik profili kamu malıdır (CC0); aile profili içerik kategorilerini de içerdiği için CC BY 4.0 lisanslıdır: \"Cat-egory contributors\" diye kaynak gösterin. Engellenmemesi gereken bir şey mi var? Alan adının sayfasından bildirin; her bildirime bir kişi bakar.")}</p>
+                              "Güvenlik profili kamu malıdır (CC0). Aile profili içerik kategorilerini de içerdiği için CC BY 4.0 lisanslıdır: \"Cat-egory contributors\" diye kaynak gösterin. Engellenmemesi gereken bir şey mi var? Alan adının sayfasından bildirin. Her bildirime bir kişi bakar.")}</p>
 
     </div>
   );

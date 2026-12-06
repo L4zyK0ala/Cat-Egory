@@ -41,7 +41,7 @@ download, check and correct its data, and every label says where it came from.
 
 |  |  |  |
 |---|---|---|
-| 📂 **Open data**<br>Categories you can download and build on, under CC BY 4.0. | 🧑‍⚖️ **Checked by people**<br>The AI reads first; unsure answers, look-alikes and threats go to a person. | 🏷️ **Every label has a source**<br>AI, reviewer, community, rule or a licensed source: always recorded. |
+| **Open data**<br>Categories under CC BY 4.0, the threat list under CC0. | **AI first, people where it matters**<br>The AI sets most main categories. Unsure answers, look-alikes and threats go to a person. | **Every label has a source**<br>AI, reviewer, community or rule, recorded with its history. |
 
 > **Status: alpha.** The public instance runs at [cat-egory.org](https://cat-egory.org) on one machine, with real
 > crawling and real AI classification. On 4 December 2026 it knew about 72,000 domains, 19,700+ of them categorised
@@ -57,7 +57,7 @@ download, check and correct its data, and every label says where it came from.
 
 ```mermaid
 flowchart TD
-    IN["Domains<br/>admin · import · community<br/>licensed sources · CT watch"] --> Q[Scan queue]
+    IN["Domains<br/>admin · import · community<br/>popularity lists · CT watch · threat-list candidates"] --> Q[Scan queue]
     Q --> BR["Sandboxed Chromium<br/>behind an SSRF-safe proxy"]
     BR --> PG["Page text · HTML<br/>screenshot"]
     PG --> YM{"Yaş Mama<br/>local model"}
@@ -77,9 +77,9 @@ flowchart TD
 - **Taxonomy 3.0.0:** 60 content categories and 8 security-risk categories, versioned and never renumbered.
   Licensed and unlicensed sites are kept apart where filters need it: *gambling* and *illegal gambling*,
   *streaming media* and *piracy* ([TAXONOMY.md](documentation/TAXONOMY.md)).
-- **Trust rules:** the AI never overrides a person. A threat flag comes only from a reviewer, a licensed threat
-  source, the sister project Octryx when it proved an imitation on the page, or our page-proof detector, which
-  only acts once people's decisions have measured it. A model's threat claim only opens a review. Pages that try
+- **Trust rules:** the AI never overrides a person. A threat flag comes only from a reviewer, the sister project
+  Octryx when it proved an imitation on the page, or our page-proof detector, which only acts once people's
+  decisions have measured it. Outside threat lists only suggest candidates. A model's threat claim only opens a review. Pages that try
   to instruct the model ("ignore previous instructions…") always go to a person ([THREATS.md](documentation/THREATS.md)).
 - **Provenance:** every label records who or what set it. Third-party data keeps its own licence and is never
   relicensed; screenshots and HTML of other people's sites are never published.
@@ -94,15 +94,16 @@ flowchart TD
 
 - AI classification with [EVREN](https://evren.ssyz.org.tr/), a confidence policy, a second opinion and human
   review; accuracy measured against people on a [public page](https://cat-egory.org/accuracy) (95 % interval).
-  Answers publish from 0.80 confidence, 0.90 in sensitive ones (adult, gambling, piracy, banking, government…); the
-  thresholds come from a calibration against people's decisions.
+  Answers publish from 0.80 confidence, 0.90 in sensitive ones (adult, gambling, piracy, banking, government…).
+  Between 0.70 and those thresholds an answer publishes only when a second model agrees; otherwise a person decides.
+  The thresholds come from a calibration against people's decisions.
 - EVREN's guard model looks for adult content the AI did not name; every hit goes to a person.
 - Automatic re-scans: daily for threats, weekly for changed or unreachable sites, monthly otherwise. An unchanged
   page keeps its answer instead of asking the model again, and an unsure answer on the same page waits days to weeks
   before it is asked again.
 - Discovery: popular sites first ([Majestic Million](https://majestic.com/reports/majestic-million), CC BY 3.0),
   names visitors looked up before them, all under a daily AI-token cap.
-- 🧪 **Yaş Mama v2**, a calibrated local classifier (TF-IDF + LogisticRegression + Temperature Scaling) that learns
+- **Yaş Mama v2**, a calibrated local classifier (TF-IDF + LogisticRegression + Temperature Scaling) that learns
   from published labels. In a category it has proven on held-out pages (precision ≥ 97 % on 25 or more; ≥ 99 % on
   100 or more for illegal gambling, adult content and piracy) it answers from 0.90 confidence without asking the AI,
   and a share of those pages still goes to the AI as an audit. Verified domains, threats and look-alikes always go
@@ -111,7 +112,9 @@ flowchart TD
 **Threats**
 
 - Look-alike domains of Turkish and global brands plus numbered illegal-gambling / piracy mirrors caught early from
-  certificate-transparency logs (`ct-watch` and `ct-mirror-watch`), always reviewed by a person.
+  certificate-transparency logs (`ct-watch` and `ct-mirror-watch`). A person reviews look-alikes with a live page.
+  Parked look-alikes are only watched until their page changes, and a parked mirror with a betting name is labelled
+  illegal gambling by rule (a category, not a threat flag).
 - Phishing candidates from open lists, Turkish and worldwide brands alike: the exact reported page is scanned, and
   only what the page itself proves is flagged.
 - A page-proof detector (**Lazer Pointer**, rule `v5`): proves credential theft, card forms, Turkish banking/cargo/HGS
@@ -133,7 +136,7 @@ flowchart TD
   and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid. A
   [custom list builder](https://cat-egory.org/feeds) makes a list from any categories; the lists are also listed on
   [FilterLists](https://filterlists.com/lists/2902).
-- 🛡️ **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: every visited hostname is hashed
+- **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: every visited hostname is hashed
   and compared with the list inside the browser, so no address leaves the device. Security, family, business or a
   custom list. [Chrome Web Store](https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh) ·
   [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/cat-egory-guard/) · [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk) ([extension/](extension/README.md)).
@@ -288,8 +291,8 @@ herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile ke
 - **Kategoriler:** 60 içerik ve 8 güvenlik kategorisi. Yasal ve yasa dışı olanlar filtrelerin ihtiyaç duyduğu
   yerde ayrıdır: Kumar / Yasa Dışı Kumar, Yayın Platformları / Korsan İçerik.
 - **Tehditler:** Taklit alan adları sertifika şeffaflığı kayıtlarından erken yakalanır; açık listelerdeki
-  oltalama adresleri tek tek taranır. Tehdit işaretini yalnızca bir insan, lisanslı bir kaynak, taklidi sayfada
-  kanıtlayan kardeş proje Octryx ya da insan kararlarıyla ölçülmüş sayfa dedektörü koyar. İşaretli sitelerin
+  oltalama adresleri tek tek taranır. Tehdit işaretini yalnızca bir insan, taklidi sayfada kanıtlayan kardeş proje
+  Octryx ya da insan kararlarıyla ölçülmüş sayfa dedektörü koyar. Dış listeler yalnızca aday önerir. İşaretli sitelerin
   sayfasında ziyaretçiye açık bir "Bu siteye girmeyin" uyarısı çıkar.
 - **Kullanım:** Router'lar için hazır güvenlik ve aile profilleri, toplu sorgu, geliştirici anahtarları ve insan
   kontrolüyle ölçülen bir [doğruluk sayfası](https://cat-egory.org/accuracy) vardır.

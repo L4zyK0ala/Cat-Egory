@@ -47,36 +47,48 @@ export default async function Dashboard() {
                                  "Bir sitenin hangi kategoride olduğuna bakın, kategori listelerini indirin ya da verinin düzeltilmesine yardım edin.")}</p>
           <SearchBox />
           <p className="muted hero-more" style={{ fontSize: 14 }}>
-            {t("Searches the sites we have already scanned and categorized; it does not scan a site on the spot.",
-               "Daha önce taranıp sınıflandırılmış siteler arasında arar; siteyi o anda taramaz.")}{" "}
+            {t("Searches the sites we have already scanned and categorized. It does not scan a site on the spot.",
+               "Daha önce taranıp sınıflandırılmış siteler arasında arar. Siteyi o anda taramaz.")}{" "}
             <Link href="/lookup">{t("Many domains? Bulk lookup →", "Birden çok alan adı mı? Toplu sorgu →")}</Link></p>
         </div>
         <Mascot />
       </section>
       <section className="why" aria-labelledby="why-title">
-        <h2 id="why-title">{t("Why Cat-Egory?", "Neden Cat-Egory?")}</h2>
-        <div className="why-cards">
-          <div className="panel"><h3>{t("Open Source & Open Data", "Açık Kaynak ve Açık Veri")}</h3>
-            <p className="muted">{t("Apache-2.0 source code, CC BY 4.0 categories and CC0 threat lists you can download, audit and build on.",
-                                    "Apache-2.0 açık kaynak kodu, CC BY 4.0 kategorileri ve CC0 tehdit listelerini indirebilir, denetleyebilir ve üzerine inşa edebilirsiniz.")}</p></div>
-          <div className="panel"><h3>{t("Checked by People", "İnsanlar Denetler")}</h3>
-            <p className="muted">{t("The AI reads first; unsure answers, look-alikes and threats are decided by a person.",
-                                    "Önce yapay zekâ okur; emin olmadığı cevaplara, taklit sitelere ve tehditlere bir kişi karar verir.")}</p></div>
-          <div className="panel"><h3>{t("Every Label Has a Source", "Her Etiketin Bir Kaynağı Var")}</h3>
-            <p className="muted">{t("See whether a category came from the AI, a reviewer, the community or a rule.",
-                                    "Bir kategorinin yapay zekâdan mı, bir inceleyiciden mi, topluluktan mı yoksa bir kuraldan mı geldiğini görün.")}</p></div>
+        <h2 id="why-title">{t("How it works", "Nasıl çalışır")}</h2>
+        <div className="how-it-works">
+          <div className="panel stack">
+            <p>{t("An isolated browser visits each site and the AI sets most main categories. Its unsure answers, possible brand look-alikes and threats go to a person, and a random sample of its confident answers is checked too: the result is on the accuracy page.",
+                  "Siteleri yalıtılmış bir tarayıcı ziyaret eder, ana kategorilerin çoğunu yapay zekâ belirler. Emin olmadığı cevaplar, marka taklidi olabilecek siteler ve tehditler bir kişiye gider. Emin olduğu cevaplardan da rastgele örnekler denetlenir, sonuç doğruluk sayfasında.")}</p>
+            <p className="muted">{t("Code Apache-2.0, categories CC BY 4.0, threat list CC0.", "Kod Apache-2.0, kategoriler CC BY 4.0, tehdit listesi CC0.")}{" "}
+              <Link href="/accuracy">{t("Accuracy →", "Doğruluk →")}</Link></p>
+          </div>
+          <div className="panel ext-strip">
+            <div>
+              <h3>{t("Browser extension", "Tarayıcı eklentisi")}</h3>
+              <p className="muted">{t("Cat-Egory Guard warns you before you open a site on the security list. The addresses you visit never leave your device.",
+                                    "Cat-Egory Guard, güvenlik listesindeki bir siteyi açmadan önce sizi uyarır. Ziyaret ettiğiniz adresler cihazınızdan çıkmaz.")}</p>
+            </div>
+            <div className="store-badges">
+              <a href="https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh" rel="noopener">
+                <img src="/badges/chrome-web-store.png" width={185} height={56} alt={t("Available in the Chrome Web Store", "Chrome Web Store'da mevcut")} /></a>
+              <a href="https://addons.mozilla.org/firefox/addon/cat-egory-guard/" rel="noopener">
+                <img src="/badges/firefox-add-ons.svg" width={161} height={56} alt={t("Get the add-on for Firefox", "Firefox eklentisini edinin")} /></a>
+              <a href="https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk" rel="noopener">
+                <img src="/badges/microsoft-edge-add-ons.png" width={212} height={56} alt={t("Get it from Microsoft Edge Add-ons", "Microsoft Edge Add-ons'tan edinin")} /></a>
+            </div>
+          </div>
         </div>
         <p className="row">
-          <Link href="/radar">{t("Threat Radar →", "Tehdit Radarı →")}</Link>
-          <Link href="/feeds">{t("Free DNS Blocklists →", "Ücretsiz DNS Listeleri →")}</Link>
-          <Link href="/about">{t("About Us →", "Hakkımızda →")}</Link>
+          <Link href="/radar">{t("Threat radar →", "Tehdit radarı →")}</Link>
+          <Link href="/feeds">{t("Free DNS blocklists →", "Ücretsiz DNS listeleri →")}</Link>
+          <Link href="/about">{t("About →", "Hakkında →")}</Link>
         </p>
       </section>
       {!stats ? (
         <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
       ) : (
         <>
-          <h2>{t("Overview", "Genel Bakış")}</h2>
+          <h2>{t("Overview", "Genel bakış")}</h2>
           <div className="tiles">
             <Tile locale={locale} label={t("Total domains", "Toplam alan adı")} value={stats.total_domains}
                   hint={t("Every domain Cat-Egory knows: added by hand, found in public top-site lists, caught by the certificate watch or suggested by the community. Most are waiting for their first scan.",
@@ -92,7 +104,7 @@ export default async function Dashboard() {
                           "Markaları ve popüler siteleri taklit ediyor olabilecek ya da yapay zekânın tehlikeli bulduğu, inceleyici bekleyen sayfalar. Bir kişi onaylamadan hiçbiri işaretlenmez.")} />
             <Tile locale={locale} label={t("Scanned today", "Bugün taranan")} value={stats.domains_scanned_today}
                   hint={t("Domains whose page was loaded and stored successfully today (Türkiye time; resets at midnight). Failed and refused scans are not counted.",
-                          "Sayfası bugün başarıyla yüklenip kaydedilen alan adları (Türkiye saati; gece yarısı sıfırlanır). Başarısız ve reddedilen taramalar sayılmaz.")} />
+                          "Sayfası bugün başarıyla yüklenip kaydedilen alan adları (Türkiye saati, gece yarısı sıfırlanır). Başarısız ve reddedilen taramalar sayılmaz.")} />
           </div>
           <details className="more-stats">
             <summary>{t("Pipeline & AI details", "İşlem hattı ve yapay zekâ ayrıntıları")}</summary>
@@ -113,7 +125,7 @@ export default async function Dashboard() {
           </details>
           <div className="grid2 equal-panels">
             <section>
-              <h2>{t("Category Distribution", "Kategori Dağılımı")} <Hint text={t("The 15 most common main categories among published domains. A domain counts once, under its main category. Domains flagged as a threat are listed under Security Threats instead.",
+              <h2>{t("Category Distribution", "Kategori dağılımı")} <Hint text={t("The 15 most common main categories among published domains. A domain counts once, under its main category. Domains flagged as a threat are listed under Security Threats instead.",
                                                                   "Yayımlanan alan adlarında en sık görülen 15 ana kategori. Her alan adı bir kez, ana kategorisinde sayılır. Tehdit olarak işaretlenenler bunun yerine Güvenlik Tehditleri altında yer alır.")} /></h2>
               <div className="panel">
                 {stats.category_distribution.length === 0 && <p className="muted">{t("No published classifications yet.", "Henüz yayımlanmış sınıflandırma yok.")}</p>}
@@ -127,12 +139,12 @@ export default async function Dashboard() {
               </div>
             </section>
             <section>
-              <h2>{t("Security Threats", "Güvenlik Tehditleri")} <Hint end text={t("Threats a reviewer confirmed or a licensed threat feed reports, on published domains. An AI's suspicion alone never appears here.",
-                                                                       "Bir inceleyicinin onayladığı ya da lisanslı bir tehdit kaynağının bildirdiği tehditler. Yapay zekânın şüphesi tek başına burada görünmez.")} /></h2>
+              <h2>{t("Security Threats", "Güvenlik tehditleri")} <Hint end text={t("Threats on published domains, confirmed by a reviewer, Octryx page proof or our page detector. An AI's suspicion alone does not appear here.",
+                                                                       "Yayımlanan alan adlarındaki tehditler. Bunları bir inceleyici, Octryx sayfa kanıtı ya da sayfa dedektörümüz onaylar. Yapay zekânın şüphesi tek başına burada görünmez.")} /></h2>
               <div className="panel">
                 {Object.keys(stats.threats).length === 0 && Object.keys(stats.threat_urls ?? {}).length === 0 ? (
-                  <p className="muted">{t("No confirmed threats yet. A threat appears here only after a reviewer confirms it or a licensed threat feed reports it; an AI's claim alone never becomes a threat flag.",
-                                            "Henüz onaylanmış tehdit yok. Bir tehdit ancak bir inceleyici onayladıktan ya da lisanslı bir tehdit kaynağı bildirdikten sonra burada görünür; yapay zekânın iddiası tek başına tehdit işaretine dönüşmez.")}</p>
+                  <p className="muted">{t("No confirmed threats yet. An AI's claim alone does not become a threat flag.",
+                                            "Henüz onaylanmış tehdit yok. Yapay zekânın iddiası tek başına tehdit işaretine dönüşmez.")}</p>
                 ) : (
                   <table>
                     <thead><tr><th>{t("Threat", "Tehdit")}</th>
@@ -146,13 +158,10 @@ export default async function Dashboard() {
                     </tbody>
                   </table>
                 )}
-                {!pages && Object.keys(stats.threats).length > 0 && (
-                  <p className="muted panel-foot">{t("No single pages flagged; when there are, they get their own column here.",
-                                                     "Tek sayfa işareti yok; olduğunda burada ayrı bir sütun görünür.")}</p>)}
               </div>
             </section>
           </div>
-          <h2>{t("Daily Scanning (Last 14 Days)", "Günlük Tarama (Son 14 Gün)")} <Hint text={t("Finished scans per day, Türkiye time. Succeeded: the page was read. Blocked: robots.txt or our safety rules refused it. Failed: the site did not answer, or our scanner had a problem (retried within hours). Categorized (in the table): sites that got their first category that day.", "Türkiye saatine göre günlük biten taramalar. Başarılı: sayfa okundu. Engellendi: robots.txt ya da güvenlik kurallarımız izin vermedi. Başarısız: site yanıt vermedi veya tarayıcımızda bir sorun oldu (birkaç saat içinde yeniden denenir). Kategorilendirilen (tabloda): o gün ilk kez kategori alan siteler.")} /></h2>
+          <h2>{t("Daily Scanning (Last 14 Days)", "Günlük tarama (son 14 gün)")} <Hint text={t("Finished scans per day, Türkiye time. Succeeded: the page was read. Blocked: robots.txt or our safety rules refused it. Failed: the site did not answer, or our scanner had a problem (retried within hours). Categorized (in the table): sites that got their first category that day.", "Türkiye saatine göre günlük biten taramalar. Başarılı: sayfa okundu. Engellendi: robots.txt ya da güvenlik kurallarımız izin vermedi. Başarısız: site yanıt vermedi veya tarayıcımızda bir sorun oldu (birkaç saat içinde yeniden denenir). Kategorilendirilen (tabloda): o gün ilk kez kategori alan siteler.")} /></h2>
           <div className="panel scan-panel">
             {!scanned ? <p className="muted">{t("No finished scans yet.", "Henüz biten tarama yok.")}</p> : (
               <>

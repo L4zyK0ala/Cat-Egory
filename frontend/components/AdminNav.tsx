@@ -16,7 +16,7 @@ type Overview = {
 type NavItem = { href: string; en: string; tr: string; badge?: keyof Overview | "reviews_total" };
 
 const OPS_LINKS: NavItem[] = [
-  { href: "/admin", en: "Overview", tr: "Genel Bakış" },
+  { href: "/admin", en: "Overview", tr: "Genel bakış" },
   { href: "/admin/reviews", en: "Review", tr: "İnceleme", badge: "reviews_total" },
   { href: "/admin/moderation", en: "Moderation", tr: "Moderasyon", badge: "moderation_pending" },
   { href: "/admin/threats", en: "Threats & USOM", tr: "Tehditler & USOM", badge: "usom_pending" },

@@ -74,7 +74,7 @@ export default function CustomFeedBuilder({ base, categories }: { base: string; 
     <section id="custom-builder" className="panel stack" style={{ marginTop: 24 }}>
       <div className="section-head">
         <div>
-          <h2 style={{ margin: 0 }}>{t("Custom Profile Builder", "Özel Liste / Profil Oluşturucu")}</h2>
+          <h2 style={{ margin: 0 }}>{t("Custom Profile Builder", "Özel liste / profil oluşturucu")}</h2>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>
             {t("Combine any categories into one deterministic URL for BIND, Unbound, Pi-hole, AdGuard, FortiGate or Palo Alto.",
                "İstediğiniz kategorileri birleştirip BIND, Unbound, Pi-hole, AdGuard, FortiGate veya Palo Alto için tek bir sabit URL oluşturun.")}

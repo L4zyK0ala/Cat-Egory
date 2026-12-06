@@ -61,7 +61,7 @@ export default async function CategoryPage({ params, searchParams }: {
           <a key={ext} href={`${base}/api/v1/feeds/${category!.id}.${ext}`}>{category!.id}.{ext}</a>
         ))}
       </div>
-      <h2>{t("Domains", "Alan Adları")}</h2>
+      <h2>{t("Domains", "Alan adları")}</h2>
       <div className="panel">
         {page.items.length === 0 ? <p className="muted">{t("No published domains in this category yet.", "Bu kategoride henüz yayımlanmış alan adı yok.")}</p> : (
           <table><tbody>

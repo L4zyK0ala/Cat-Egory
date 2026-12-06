@@ -75,7 +75,7 @@ export default async function Feeds() {
     <>
       <h1>{t("Feeds", "Listeler")}</h1>
       <p className="lead feeds-lead">{t("Ready-made block and allow lists for routers, DNS filters and proxies, rebuilt every hour. Pick a profile, or a single category below.",
-                                         "Router, DNS filtresi ve proxy'ler için hazır engelleme ve izin listeleri; saatte bir yenilenir. Bir profil seçin ya da aşağıdan tek bir kategori alın.")}</p>
+                                         "Router, DNS filtresi ve proxy'ler için hazır engelleme ve izin listeleri. Saatte bir yenilenir. Bir profil seçin ya da aşağıdan tek bir kategori alın.")}</p>
       <CatChase />
       {feeds === null ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
         : feeds.length === 0 ? <div className="notice">{t("No feeds have been built yet.", "Henüz liste oluşturulmadı.")}</div> : (<>
@@ -92,7 +92,7 @@ export default async function Feeds() {
             categories={cats.filter((c) => c.kind === "content" && !c.is_group).map((c) => ({ id: c.id, name: c.name }))}
           />
 
-          <h2>{t("All Data", "Tüm Veri")}</h2>
+          <h2>{t("All Data", "Tüm veri")}</h2>
           <div className="feed-data">
             {data.map((d) => (
               <a key={d.file} className="panel feed-file" href={d.url}>
@@ -116,8 +116,8 @@ export default async function Feeds() {
           <p className="muted feeds-foot">
             {newest && <>{t("Version", "Sürüm")} <span className="mono">{newest.version}</span> · {t("built", "oluşturma")} {formatWhen(locale, newest.generated_at)}. </>}
             {t("Content lists are CC BY 4.0 (credit \"Cat-egory contributors\"); threat lists and the threat dataset are public domain (CC0). Lists use each site's main category. Follow trends on ",
-               "İçerik listeleri CC BY 4.0'dır (\"Cat-egory contributors\" diye kaynak gösterin); tehdit listeleri ve tehdit veri seti kamu malıdır (CC0). Listeler her sitenin ana kategorisini kullanır. Eğilimleri ")}
-            <Link href="/radar">{t("Threat Radar", "Tehdit Radarı")}</Link>{t(", changes on ", " sayfasından, değişiklikleri ")}
+               "İçerik listeleri CC BY 4.0'dır (\"Cat-egory contributors\" diye kaynak gösterin). Tehdit listeleri ve tehdit veri seti kamu malıdır (CC0). Listeler her sitenin ana kategorisini kullanır. Eğilimleri ")}
+            <Link href="/radar">{t("Threat Radar", "Tehdit radarı")}</Link>{t(", changes on ", " sayfasından, değişiklikleri ")}
             <Link href="/changes">{t("the changes page", "Değişiklikler sayfasından")}</Link>{t(", or set up a firewall/router on ", " izleyin ya da güvenlik duvarı/router kurulumu için ")}
             <Link href="/integrations">{t("Integrations", "Entegrasyonlar")}</Link>{t(" and ", " ile ")}
             <Link href="/business">{t("For Companies", "Kurumsal")}</Link>{t(".", " sayfalarına bakın.")}

@@ -40,14 +40,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const adminUi = process.env.UI_ADMIN === "true";
   const { locale, t } = await getT();
   const links = [
-    { href: "/", label: t("Home", "Ana Sayfa") }, { href: "/categories", label: t("Categories", "Kategoriler") },
+    { href: "/", label: t("Home", "Ana sayfa") }, { href: "/categories", label: t("Categories", "Kategoriler") },
     { href: "/radar", label: t("Radar", "Radar") }, { href: "/accuracy", label: t("Accuracy", "Doğruluk") },
-    { href: "/feeds", label: t("Feeds", "Listeler") }, { href: "/submit", label: t("Suggest a Site", "Site Öner") },
+    { href: "/feeds", label: t("Feeds", "Listeler") }, { href: "/submit", label: t("Suggest a site", "Site öner") },
     { href: "/about", label: t("About", "Hakkında") },
   ];
   const footer = [
-    { href: "/radar", label: t("Radar", "Radar") }, { href: "/developers", label: "API" },
-    { href: "/business", label: t("For Companies", "Kurumsal") },
+    { href: "/radar", label: t("Radar", "Radar") }, { href: "/integrations#browser", label: t("Browser extension", "Tarayıcı eklentisi") },
+    { href: "/integrations", label: t("Router setup", "Router kurulumu") }, { href: "/developers", label: "API" },
+    { href: "/business", label: t("For companies", "Kurumsal") },
     { href: "/changes", label: t("Changes", "Değişiklikler") }, { href: "/privacy", label: t("Privacy", "Gizlilik") },
     { href: "/contact", label: t("Contact", "İletişim") },
   ];
@@ -71,7 +72,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             <span>{t("Code Apache-2.0 · Classification data CC BY 4.0 (Cat-Egory contributors)",
                      "Kod Apache-2.0 · Sınıflandırma verisi CC BY 4.0 (Cat-Egory katkıcıları)")}</span>
             <span>{t("AI classifications are machine estimates; verified entries were confirmed by a person.",
-                     "Yapay zekâ sınıflandırmaları makine tahminidir; doğrulanmış kayıtları bir kişi onaylamıştır.")}</span>
+                     "Yapay zekâ sınıflandırmaları makine tahminidir. Doğrulanmış kayıtları bir kişi onaylamıştır.")}</span>
             {!adminUi && (
               <span>
                 {footer.map((l, i) => <span key={l.href}>{i > 0 && " · "}<Link href={l.href}>{l.label}</Link></span>)}

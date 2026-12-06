@@ -111,11 +111,11 @@ http_access deny cat_block`;
         <a href="#soc">MISP &amp; RSS</a>
       </nav>
 
-      <h2>{t("How It Works", "Nasıl Çalışır")}</h2>
+      <h2>{t("How It Works", "Nasıl çalışır")}</h2>
       <div className="panel stack">
         <ol>
           <li>{t("A small updater checks for a new list every hour and downloads it only when it changed.",
-                 "Küçük bir güncelleyici saatte bir yeni liste olup olmadığına bakar; yalnızca değiştiyse indirir.")}</li>
+                 "Küçük bir güncelleyici saatte bir yeni liste olup olmadığına bakar. Yalnızca değiştiyse indirir.")}</li>
           <li>{t("Before installing, it checks the checksum, the format of every line, the entry count and that the list did not suddenly shrink. Anything wrong: the last good list stays.",
                  "Kurmadan önce sağlama toplamını, her satırın biçimini, kayıt sayısını ve listenin birden küçülmediğini denetler. Bir sorun varsa son sağlam liste yerinde kalır.")}</li>
           <li>{t("Your DNS server answers \"does not exist\" (NXDOMAIN) for listed domains and their subdomains. Your own allow list is checked first.",
@@ -125,7 +125,7 @@ http_access deny cat_block`;
                                 "Adresimize ulaşılamazsa sizin tarafınızda hiçbir şey değişmez: filtre bizim yüzümüzden asla boşalmaz.")}</p>
       </div>
 
-      <h2>{t("Pick a List", "Liste Seçin")}</h2>
+      <h2>{t("Pick a List", "Liste seçin")}</h2>
       <div className="panel">
         <table><tbody>
           <tr><th>{t("Business", "İş yeri")}</th><td>{t("Security, plus: ", "Güvenlik, artı: ")}{BUSINESS.map((c) => categoryName(locale, c, c)).join(", ")}.</td>
@@ -138,23 +138,23 @@ http_access deny cat_block`;
         </tbody></table>
       </div>
       <p className="muted">{t("The examples below use profile-business.rpz; replace the name to use another list. Every list exists in the RPZ format the servers below read.",
-                              "Aşağıdaki örnekler profile-business.rpz kullanır; başka bir liste için adı değiştirin. Her liste, aşağıdaki sunucuların okuduğu RPZ biçiminde de vardır.")}{" "}
+                              "Aşağıdaki örnekler profile-business.rpz kullanır. Başka bir liste için adı değiştirin. Her liste, aşağıdaki sunucuların okuduğu RPZ biçiminde de vardır.")}{" "}
         <CopyText value={feed("profile-business.rpz")} /></p>
 
       <h2>{t("The Updater", "Güncelleyici")}</h2>
       <div className="panel stack">
         <p>{t("A POSIX shell script of about 170 lines; it needs curl and sha256sum, which every Linux server has. The URL below is pinned to a release tag—read it before you run it:",
-              "Yaklaşık 170 satırlık bir POSIX kabuk betiği; her Linux sunucusunda bulunan curl ve sha256sum yeterli. Aşağıdaki adres belirli bir sürüm etiketine sabitlenmiştir—çalıştırmadan önce okuyun:")}{" "}
+              "Yaklaşık 170 satırlık bir POSIX kabuk betiği. Her Linux sunucusunda bulunan curl ve sha256sum yeterli. Aşağıdaki adres belirli bir sürüm etiketine sabitlenmiştir—çalıştırmadan önce okuyun:")}{" "}
           <a href={`${REPO}/blob/${RELEASE_TAG}/dns/updater/cat-egory-dns-update`} rel="noopener">dns/updater ({RELEASE_TAG})</a></p>
         <pre className="mono">{install}</pre>
         <p className="muted">{t("Run it once with --init before you start the DNS server: if the download fails, it installs an empty list with a DEGRADED/UNPROTECTED warning so the server can start, and the next hourly run fills it. Add --require-initial-feed to fail closed instead. It exits 0 when the list is up to date and 1 when it kept the old one, so any monitoring can watch it.",
-                                "DNS sunucusunu başlatmadan önce bir kez --init ile çalıştırın: indirme başarısız olursa sunucunun açılabilmesi için DEGRADED/UNPROTECTED uyarısıyla boş bir liste kurar, saatlik çalışma onu doldurur. Bunun yerine ilk indirme başarısız olduğunda durması için --require-initial-feed ekleyin. Liste güncelse 0, eskisini koruduysa 1 ile çıkar; böylece izleme sisteminiz onu takip edebilir.")}</p>
+                                "DNS sunucusunu başlatmadan önce bir kez --init ile çalıştırın: indirme başarısız olursa sunucunun açılabilmesi için DEGRADED/UNPROTECTED uyarısıyla boş bir liste kurar, saatlik çalışma onu doldurur. Bunun yerine ilk indirme başarısız olduğunda durması için --require-initial-feed ekleyin. Liste güncelse 0, eskisini koruduysa 1 ile çıkar. Böylece izleme sisteminiz onu takip edebilir.")}</p>
       </div>
 
-      <h2>{t("Local Allow List", "Yerel İzin Listesi")}</h2>
+      <h2>{t("Local Allow List", "Yerel izin listesi")}</h2>
       <div className="panel stack">
         <p>{t("Domains you never want blocked, whatever the list says. One zone file, read before the Cat-Egory list; the examples below call it allow.rpz:",
-              "Liste ne derse desin hiç engellenmesini istemediğiniz alan adları. Cat-Egory listesinden önce okunan tek bir bölge dosyası; aşağıdaki örneklerde adı allow.rpz:")}</p>
+              "Liste ne derse desin hiç engellenmesini istemediğiniz alan adları. Cat-Egory listesinden önce okunan tek bir bölge dosyası. Aşağıdaki örneklerde adı allow.rpz:")}</p>
         <pre className="mono">{allowZone}</pre>
       </div>
 
@@ -165,7 +165,7 @@ http_access deny cat_block`;
         <p>{t("Every hour, as root:", "Saatte bir, root olarak:")}</p>
         <pre className="mono">{bindCron}</pre>
         <p className="muted">{t("BIND applies a reloaded policy zone within a minute (min-update-interval). On Debian and Ubuntu, AppArmor lets named read /var/lib/bind, hence the path.",
-                                "BIND yeniden yüklenen politika bölgesini en geç bir dakika içinde uygular (min-update-interval). Debian ve Ubuntu'da AppArmor named'in /var/lib/bind'i okumasına izin verir; yol bu yüzden orada.")}</p>
+                                "BIND yeniden yüklenen politika bölgesini en geç bir dakika içinde uygular (min-update-interval). Debian ve Ubuntu'da AppArmor named'in /var/lib/bind'i okumasına izin verir. Yol bu yüzden orada.")}</p>
       </div>
 
       <h2 id="unbound">Unbound</h2>
@@ -174,7 +174,7 @@ http_access deny cat_block`;
         <pre className="mono">{unboundConf}</pre>
         <p>{t("Every hour, as root:", "Saatte bir, root olarak:")}</p>
         <pre className="mono">{unboundCron}</pre>
-        <p className="muted">{t("Unbound can also download the list by itself (url:), as on the ", "Unbound listeyi kendisi de indirebilir (url:); ")}
+        <p className="muted">{t("Unbound can also download the list by itself (url:), as on the ", "Unbound listeyi kendisi de indirebilir (url:), ")}
           <Link href="/integrations">{t("router setup page", "router kurulum sayfasındaki gibi")}</Link>
           {t(". The updater adds the checks above.", ". Güncelleyici yukarıdaki denetimleri ekler.")}</p>
       </div>
@@ -185,7 +185,7 @@ http_access deny cat_block`;
         <p>{t("Every hour, as root:", "Saatte bir, root olarak:")}</p>
         <pre className="mono">{pdnsCron}</pre>
         <p className="muted">{t("Recursor 5.4 reads only recursor.yml. wipe-cache drops answers cached before the new list, so a newly listed domain is blocked at once.",
-                                "Recursor 5.4 yalnızca recursor.yml okur. wipe-cache yeni listeden önce önbelleğe alınmış yanıtları siler; böylece listeye yeni giren alan adı hemen engellenir.")}</p>
+                                "Recursor 5.4 yalnızca recursor.yml okur. wipe-cache yeni listeden önce önbelleğe alınmış yanıtları siler. Böylece listeye yeni giren alan adı hemen engellenir.")}</p>
       </div>
 
       <h2 id="windows">{t("Windows Server DNS (Active Directory)", "Windows Server DNS (Active Directory)")}</h2>
@@ -200,14 +200,14 @@ http_access deny cat_block`;
         <table><tbody>
           <tr><td className="mono">CATEGORY_PROFILE</td><td>{t("the list (default profile-security)", "liste (varsayılan profile-security)")}</td></tr>
           <tr><td className="mono">ALLOW_FROM</td><td>{t("who may ask, CIDRs separated by spaces (default the private ranges)", "kimin sorabileceği, boşlukla ayrılmış CIDR'ler (varsayılan özel ağlar)")}</td></tr>
-          <tr><td className="mono">FORWARD_TO</td><td>{t("upstream resolvers; empty = it resolves from the root servers itself", "üst çözümleyiciler; boşsa kök sunuculardan kendisi çözer")}</td></tr>
+          <tr><td className="mono">FORWARD_TO</td><td>{t("upstream resolvers; empty = it resolves from the root servers itself", "üst çözümleyiciler (boşsa kök sunuculardan kendisi çözer)")}</td></tr>
           <tr><td className="mono">UPDATE_INTERVAL</td><td>{t("seconds between checks (default 3600)", "denetimler arası saniye (varsayılan 3600)")}</td></tr>
           <tr><td className="mono">LOG_BLOCKED</td><td>{t("yes = log every blocked query with the asking address (default no)", "yes = engellenen her sorguyu soran adresle kaydeder (varsayılan no)")}</td></tr>
           <tr><td className="mono">REQUIRE_INITIAL_FEED</td><td>{t("yes = abort startup if the first download fails instead of starting with an empty list (default no)", "yes = ilk indirme başarısız olursa boş listeyle başlamak yerine açılışı durdurur (varsayılan no)")}</td></tr>
           <tr><td className="mono">/etc/cat-egory/allow.txt</td><td>{t("optional file, one domain per line: never blocked", "isteğe bağlı dosya, her satırda bir alan adı: hiç engellenmez")}</td></tr>
         </tbody></table>
         <p className="muted">{t("10.0.0.53 stands for the host's own address: on Ubuntu, systemd-resolved already holds port 53 on 127.0.0.53. Run two copies on two hosts and list both as forwarders. The image is tested in our lab against broken and unreachable lists; our Windows Server test is next.",
-                                "10.0.0.53 sunucunun kendi adresinin yerine geçer: Ubuntu'da 127.0.0.53'teki 53. portu systemd-resolved tutar. İki ayrı sunucuda iki kopya çalıştırın ve ikisini de yönlendirici olarak ekleyin. İmaj laboratuvarımızda bozuk ve ulaşılamayan listelere karşı test edildi; Windows Server testi sırada.")}</p>
+                                "10.0.0.53 sunucunun kendi adresinin yerine geçer: Ubuntu'da 127.0.0.53'teki 53. portu systemd-resolved tutar. İki ayrı sunucuda iki kopya çalıştırın ve ikisini de yönlendirici olarak ekleyin. İmaj laboratuvarımızda bozuk ve ulaşılamayan listelere karşı test edildi. Windows Server testi sırada.")}</p>
       </div>
 
       <h2 id="fortigate">FortiGate (External Connector)</h2>
@@ -243,7 +243,7 @@ http_access deny cat_block`;
         <p>{t("RouterOS 7.15 and newer can load hosts-format lists directly:", "RouterOS 7.15 ve sonrası hosts biçimindeki listeleri doğrudan yükleyebilir:")}</p>
         <pre className="mono">{mikrotik}</pre>
         <p className="muted">{t("RouterOS matches the listed names directly; check your router's available RAM before loading large category lists.",
-                                "RouterOS listedeki adları birebir eşler; büyük kategori listelerini yüklemeden önce cihazın boş RAM miktarını kontrol edin.")}</p>
+                                "RouterOS listedeki adları birebir eşler. Büyük kategori listelerini yüklemeden önce cihazın boş RAM miktarını kontrol edin.")}</p>
       </div>
 
       <h2 id="squid">Squid Proxy</h2>
@@ -253,7 +253,7 @@ http_access deny cat_block`;
         <pre className="mono">{squidCron}</pre>
       </div>
 
-      <h2 id="soc">{t("SOC / Threat Intelligence Feeds (MISP & RSS)", "SOC / Tehdit İstihbaratı Akışları (MISP ve RSS)")}</h2>
+      <h2 id="soc">{t("SOC / Threat Intelligence Feeds (MISP & RSS)", "SOC / tehdit istihbaratı akışları (MISP ve RSS)")}</h2>
       <div className="panel stack">
         <p>{t("Confirmed domain threats (CC0 public domain) are also available for SIEM/SOAR tools and alert channels:",
               "Onaylanmış alan adı tehditleri (CC0 kamu malı) SIEM/SOAR araçları ve uyarı kanalları için de hazırdır:")}</p>
@@ -263,7 +263,7 @@ http_access deny cat_block`;
         </tbody></table>
         <p className="muted">{t("Filter the RSS feed by threat type (?type=phishing) or brand (?brand=Ziraat). Live overview on ",
                                 "RSS akışını tehdit türüne (?type=phishing) veya markaya (?brand=Ziraat) göre süzebilirsiniz. Canlı özet: ")}
-          <Link href="/radar">{t("Threat Radar", "Tehdit Radarı")}</Link>{t(".", ".")}</p>
+          <Link href="/radar">{t("Threat Radar", "Tehdit radarı")}</Link>{t(".", ".")}</p>
       </div>
 
       <h2>{t("Privacy", "Gizlilik")}</h2>
@@ -272,13 +272,13 @@ http_access deny cat_block`;
               "DNS sunucunuz bizden yalnızca listeyi ister, çalışanlarınızın ziyaret ettiği adları değil. İndirme diğer tüm liste indirmeleri gibi sayılır (bkz. ")}
           <Link href="/privacy">{t("Privacy", "Gizlilik")}</Link>
           {t("). Cat-Egory DNS keeps no query log unless you set LOG_BLOCKED=yes; if you do, that log is yours and stays on your network.",
-             "). Cat-Egory DNS, LOG_BLOCKED=yes demediğiniz sürece sorgu kaydı tutmaz; derseniz o kayıt sizindir ve ağınızda kalır.")}</p>
+             "). Cat-Egory DNS, LOG_BLOCKED=yes demediğiniz sürece sorgu kaydı tutmaz. Derseniz o kayıt sizindir ve ağınızda kalır.")}</p>
       </div>
 
       <h2>{t("Blocked by Mistake?", "Yanlışlıkla mı Engellendi?")}</h2>
       <div className="panel stack">
         <p>{t("Add it to your allow list right away, and report it from the domain's page; a person checks every report, and once it is corrected the next list no longer contains it.",
-              "Hemen izin listenize ekleyin ve alan adının sayfasından bildirin; her bildirime bir kişi bakar ve düzeltilirse sonraki listede yer almaz.")}</p>
+              "Hemen izin listenize ekleyin ve alan adının sayfasından bildirin. Her bildirime bir kişi bakar ve düzeltilirse sonraki listede yer almaz.")}</p>
       </div>
 
       <p className="muted">{t("Running Cat-Egory in a company network, or planning to? We would like to hear how it goes: ",

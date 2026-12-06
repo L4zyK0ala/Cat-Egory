@@ -47,7 +47,7 @@ export default async function AccuracyPage() {
   const origins = Object.entries(data.published_by_origin).sort(([, a], [, b]) => b - a);
   const totalPublished = origins.reduce((sum, [, n]) => sum + n, 0);
   const originLabel: Record<string, string> = { ai: t("AI", "Yapay zekâ"), human: t("A person", "Bir kişi"),
-    community: t("Community", "Topluluk"), rule: t("Rule (registry, betting mirror)", "Kural (tahsis, bahis aynası)"), source: t("Licensed list", "Lisanslı liste") };
+    community: t("Community", "Topluluk"), rule: t("Rule (registry, betting mirror)", "Kural (tahsis, bahis aynası)"), source: t("Imported list", "İçe aktarılan liste") };
   const th = data.threats;
   const flagSources: [string, string][] = [["cat-egory-review", t("A reviewer", "Bir inceleyici")],
     ["octryx", t("Octryx (imitation proven on the page)", "Octryx (taklit sayfada kanıtlandı)")],
@@ -65,10 +65,10 @@ export default async function AccuracyPage() {
         <CatCheck />
       </div>
 
-      <h2>{t("Published AI Answers", "Yayımlanan Yapay Zekâ Cevapları")}</h2>
+      <h2>{t("Published AI Answers", "Yayımlanan yapay zekâ cevapları")}</h2>
       <div className="panel stack">
         <p className="muted">{t("Confident AI answers are published without a person. Reviewers check a random sample of them; the share they kept unchanged is the accuracy of what you see from the AI.",
-                                "Emin olunan yapay zekâ cevapları bir kişiye sorulmadan yayımlanır. İnceleyiciler bunlardan rastgele bir örneği denetler; değiştirmeden bıraktıkları oran, sitede gördüğünüz yapay zekâ cevaplarının doğruluğudur.")}</p>
+                                "Emin olunan yapay zekâ cevapları bir kişiye sorulmadan yayımlanır. İnceleyiciler bunlardan rastgele bir örneği denetler. Değiştirmeden bıraktıkları oran, sitede gördüğünüz yapay zekâ cevaplarının doğruluğudur.")}</p>
         {p.n === 0 ? <div className="notice">{t("No sample checked yet.", "Henüz denetlenmiş örnek yok.")}</div> : (<>
           <div className="tiles">
             <div className="panel tile"><div className="label">{t("Kept by reviewers", "İnceleyicinin değiştirmediği")}</div>
@@ -78,7 +78,7 @@ export default async function AccuracyPage() {
               <div className="muted" style={{ fontSize: 13 }}>{t(`${p.n - p.correct} corrected or rejected`, `${p.n - p.correct} düzeltildi veya reddedildi`)}</div></div>
           </div>
           {p.n < RELIABLE && <div className="notice">{t(`The sample is still small (${p.n}); the interval shows how far the true figure may be from it.`,
-                                                       `Örnek henüz küçük (${p.n}); aralık, gerçek değerin bundan ne kadar uzak olabileceğini gösterir.`)}</div>}
+                                                       `Örnek henüz küçük (${p.n}). Aralık, gerçek değerin bundan ne kadar uzak olabileceğini gösterir.`)}</div>}
           {p.categories.length > 0 && (
             <table>
               <thead><tr><th>{t("Main category the AI gave", "Yapay zekânın verdiği ana kategori")}</th><th className="num">{t("Checked", "Denetlenen")}</th>
@@ -95,7 +95,7 @@ export default async function AccuracyPage() {
         </>)}
       </div>
 
-      <h2>{t("Hard Cases", "Zor Vakalar")}</h2>
+      <h2>{t("Hard Cases", "Zor vakalar")}</h2>
       <div className="panel stack">
         <p className="muted">{t("Answers the model was unsure about, or where two models disagreed, are never published without a person. How often the model was still right on these is shown apart: it is lower by design and is not the accuracy of the published data.",
                                 "Modelin emin olmadığı ya da iki modelin farklı düşündüğü cevaplar hiçbir zaman bir kişi görmeden yayımlanmaz. Modelin bunlarda yine de ne sıklıkla haklı çıktığı ayrıca gösterilir: tasarım gereği daha düşüktür ve yayımlanan verinin doğruluğu değildir.")}</p>
@@ -104,10 +104,11 @@ export default async function AccuracyPage() {
         )}
       </div>
 
-      <h2>{t("Threat Flags", "Tehdit İşaretleri")}</h2>
+      <h2>{t("Threat Flags", "Tehdit işaretleri")}</h2>
       <div className="panel stack">
         <div className="tiles">
-          <div className="panel tile"><div className="label">{t("Active", "Aktif")}</div><div className="value">{th.active}</div></div>
+          <div className="panel tile"><div className="label">{t("Active flags", "Aktif işaret")}</div><div className="value">{th.active}</div>
+            <div className="muted" style={{ fontSize: 13 }}>{t("each threat type counted", "her tehdit türü ayrı sayılır")}</div></div>
           <div className="panel tile"><div className="label">{t("Taken back", "Geri çekilen")}</div><div className="value">{th.withdrawn}</div>
             <div className="muted" style={{ fontSize: 13 }}>{t(`${pct(locale, th.withdrawn_share)} of all flags`, `tüm işaretlere oranı ${pct(locale, th.withdrawn_share)}`)}</div></div>
           <div className="panel tile"><div className="label">{t("Expired (site gone)", "Süresi dolan (site kapandı)")}</div><div className="value">{th.expired}</div></div>
@@ -116,10 +117,10 @@ export default async function AccuracyPage() {
               ? t(`${th.median_hours_to_withdraw.toFixed(0)} h`, `${th.median_hours_to_withdraw.toFixed(0)} sa`)
               : t(`${(th.median_hours_to_withdraw / 24).toFixed(0)} d`, `${(th.median_hours_to_withdraw / 24).toFixed(0)} gün`)}</div></div>
         </div>
-        <p className="muted" style={{ fontSize: 13 }}>{t("A flag is taken back after a mistake or when the site was cleaned; this count cannot tell the two apart. Anyone can dispute a flag from the domain's page.",
-                                                         "Bir işaret bir hatadan sonra ya da site temizlendiğinde geri çekilir; bu sayı ikisini ayırt edemez. Herkes bir işarete alan adının sayfasından itiraz edebilir.")}</p>
+        <p className="muted" style={{ fontSize: 13 }}>{t("A flag is taken back after a mistake or when the site was cleaned. This count cannot tell the two apart. Anyone can dispute a flag from the domain's page.",
+                                                         "Bir işaret bir hatadan sonra ya da site temizlendiğinde geri çekilir. Bu sayı ikisini ayırt edemez. Herkes bir işarete alan adının sayfasından itiraz edebilir.")}</p>
         {th.active_domains_by_source && <>
-          <h3>{t("Who confirmed the active flags", "Aktif işaretleri kim doğruladı")}</h3>
+          <h3>{t("Who confirmed the flagged domains", "İşaretli alan adlarını kim doğruladı")}</h3>
           {flagSources.map(([slug, label]) => (
             <div className="bar" key={slug}>
               <span>{label}</span>
@@ -127,12 +128,12 @@ export default async function AccuracyPage() {
               <span className="num">{(bySource[slug] ?? 0).toLocaleString(intl(locale))}</span>
             </div>
           ))}
-          <p className="muted" style={{ fontSize: 13 }}>{t("Domains, each once per source. These are the only flags in the threat lists (security profile, RPZ). No AI model is among them: a model saying \"phishing\" only opens a review for a person.",
-                                                           "Alan adı sayısı, her kaynakta bir kez. Tehdit listelerine (güvenlik profili, RPZ) yalnızca bu işaretler girer. Aralarında yapay zekâ modeli yoktur: bir modelin \"oltalama\" demesi yalnızca bir kişi için inceleme açar.")}</p>
+          <p className="muted" style={{ fontSize: 13 }}>{t("Domains, each once per source. One domain can carry several threat types, so these add up to less than the active flags above. Only these sources put flags in the threat lists (security profile, RPZ). No AI model is among them: a model saying \"phishing\" only opens a review for a person.",
+                                                           "Alan adı sayısı, her kaynakta bir kez. Bir alan adında birden çok tehdit türü olabilir, bu yüzden toplam yukarıdaki aktif işaret sayısından küçüktür. Tehdit listelerine (güvenlik profili, RPZ) yalnızca bu kaynakların işaretleri girer. Aralarında yapay zekâ modeli yoktur: bir modelin \"oltalama\" demesi yalnızca bir kişi için inceleme açar.")}</p>
         </>}
       </div>
 
-      <h2>{t("Who Set the Main Category", "Ana Kategoriyi Kim Belirledi")}</h2>
+      <h2>{t("Who Set the Main Category", "Ana kategoriyi kim belirledi")}</h2>
       <div className="panel">
         {origins.map(([origin, n]) => (
           <div className="bar" key={origin}>
@@ -142,7 +143,7 @@ export default async function AccuracyPage() {
           </div>
         ))}
         <p className="muted" style={{ fontSize: 13 }}>{t("Published domains by who set their main content category (news, shopping, gambling…), not threat flags (above). Content categories also make up the family and business lists; sensitive ones publish from the AI at 0.90 confidence or more, or at 0.70–0.90 when a second model agrees; otherwise a person decides.",
-                                                         "Yayımlanan alan adları, ana içerik kategorisini (haber, alışveriş, kumar…) kimin belirlediğine göre; tehdit işaretleri değil (yukarıda). İçerik kategorileri aile ve iş listelerini de oluşturur; hassas olanlar yapay zekâdan 0,90 ve üzeri güvenle ya da 0,70–0,90 arasında ikinci bir model aynı fikirdeyse yayımlanır; yoksa bir kişi karar verir.")}</p>
+                                                         "Yayımlanan alan adları, ana içerik kategorisini (haber, alışveriş, kumar…) kimin belirlediğine göre. Tehdit işaretleri değil (yukarıda). İçerik kategorileri aile ve iş listelerini de oluşturur. Hassas olanlar yapay zekâdan 0,90 ve üzeri güvenle ya da 0,70–0,90 arasında ikinci bir model aynı fikirdeyse yayımlanır. Yoksa bir kişi karar verir.")}</p>
       </div>
 
       <p className="muted" style={{ fontSize: 13 }}>{t("Updated", "Güncelleme:")} {formatWhen(locale, data.generated_at)} (GMT+3)</p>

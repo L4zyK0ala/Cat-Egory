@@ -55,7 +55,7 @@ const THREAT_EN: Record<string, string> = {
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return {
-    title: t("Threat Radar", "Tehdit Radarı"),
+    title: t("Threat Radar", "Tehdit radarı"),
     description: t(
       "Live public view of confirmed phishing, scam and malware domains, impersonated brands, .tr web trends, and RSS/MISP feeds.",
       "Onaylanmış oltalama, dolandırıcılık ve zararlı yazılım alan adları, taklit edilen markalar, .tr web eğilimleri ve RSS/MISP akışları.",
@@ -81,14 +81,14 @@ function DailyChart({ locale, rows }: { locale: Locale; rows: RadarDay[] }) {
   const uniqueTicks = [...new Set(ticks)];
 
   return (
-    <div className="chart">
+    <div className="chart radar-daily">
       <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Daily confirmed threats">
         {uniqueTicks.map((v) => {
           const y = padT + plotH - (v / max) * plotH;
           return (
             <g key={v}>
               <line className="grid" x1={padL} x2={width - padR} y1={y} y2={y} />
-              <text className="axis" x={padL - 8} y={y + 4} textAnchor="end">{v}</text>
+              <text className={v === 0 ? "axis zero" : "axis"} x={padL - 8} y={y + 4} textAnchor="end">{v}</text>
             </g>
           );
         })}
@@ -169,7 +169,7 @@ export default async function RadarPage({
     <div className="about">
       <div className="page-head">
         <div>
-          <h1>{t("Threat Radar", "Tehdit Radarı")}</h1>
+          <h1>{t("Threat Radar", "Tehdit radarı")}</h1>
           <p className="lead">
             {t(
               "Live snapshot of confirmed domain threats found by Cat-Egory, impersonated brands, .tr web trends and open SOC feeds.",
@@ -223,15 +223,15 @@ export default async function RadarPage({
         <DailyChart locale={locale} rows={data.daily_threats} />
         <p className="muted chart-note">
           {t(
-            "Counts include only Cat-Egory's own confirmed domain-scoped threats (CC0 1.0); third-party non-redistributable feeds and withdrawn flags are excluded.",
-            "Sayılar yalnızca Cat-Egory'nin kendi onayladığı alan adı düzeyindeki tehditleri (CC0 1.0) içerir; yeniden dağıtılamayan dış listeler ve geri çekilen işaretler hariçtir.",
+            "Counts include only threats Cat-Egory confirmed for a whole domain (CC0 1.0). Withdrawn flags are not counted.",
+            "Sayılar yalnızca Cat-Egory'nin alan adının tamamı için onayladığı tehditleri (CC0 1.0) içerir. Geri çekilen işaretler sayılmaz.",
           )}
         </p>
       </div>
 
       <div className="grid2 equal-panels" style={{ marginTop: 24 }}>
         <section>
-          <h2>{t("Most Impersonated Brands", "En Çok Taklit Edilen Markalar")}</h2>
+          <h2>{t("Most Impersonated Brands", "En çok taklit edilen markalar")}</h2>
           <div className="panel">
             {data.top_brands.length === 0 ? (
               <p className="muted">{t("No brand impersonation recorded in this window.", "Bu dönemde kaydedilmiş marka taklidi yok.")}</p>
@@ -250,7 +250,7 @@ export default async function RadarPage({
         </section>
 
         <section>
-          <h2>{t("Threats by Type", "Türlere Göre Tehditler")}</h2>
+          <h2>{t("Threats by Type", "Türlere göre tehditler")}</h2>
           <div className="panel">
             {data.threats_by_type.length === 0 ? (
               <p className="muted">{t("No confirmed threats in this window.", "Bu dönemde onaylanmış tehdit yok.")}</p>
@@ -279,7 +279,7 @@ export default async function RadarPage({
 
       <div className="grid2 equal-panels" style={{ marginTop: 12 }}>
         <section>
-          <h2>{t("Most Abused Extensions", "En Çok Kullanılan Uzantılar")}</h2>
+          <h2>{t("Most Abused Extensions", "En çok kullanılan uzantılar")}</h2>
           <div className="panel">
             {data.top_suffixes.length === 0 ? (
               <p className="muted">{t("No data in this window.", "Bu dönemde veri yok.")}</p>
@@ -298,7 +298,7 @@ export default async function RadarPage({
         </section>
 
         <section>
-          <h2>{t("Top Categories on .tr", ".tr Alan Adlarında Öne Çıkan Kategoriler")}</h2>
+          <h2>{t("Top Categories on .tr", ".tr alan adlarında öne çıkan kategoriler")}</h2>
           <div className="panel">
             {data.top_categories_tr.length === 0 ? (
               <p className="muted">{t("No categorized .tr domains yet.", "Henüz kategorilenmiş .tr alan adı yok.")}</p>
@@ -317,7 +317,7 @@ export default async function RadarPage({
         </section>
       </div>
 
-      <h2>{t("Recent Confirmed Threats", "Son Onaylanan Tehditler")}</h2>
+      <h2>{t("Recent Confirmed Threats", "Son onaylanan tehditler")}</h2>
       <div className="panel">
         {data.recent_threats.length === 0 ? (
           <p className="muted">{t("No active threats right now.", "Şu an aktif tehdit kaydı yok.")}</p>
@@ -370,7 +370,7 @@ export default async function RadarPage({
       <h2>{t("Subscribe & SOC Feeds (CC0 1.0)", "Abonelik ve SOC Akışları (CC0 1.0)")}</h2>
       <div className="grid2">
         <div className="panel stack">
-          <h3>{t("RSS 2.0 Threat Feed", "RSS 2.0 Tehdit Akışı")}</h3>
+          <h3>{t("RSS 2.0 Threat Feed", "RSS 2.0 tehdit akışı")}</h3>
           <p className="muted small">
             {t(
               "Follow new threats in any RSS reader, Slack, Teams or Mattermost. Supports ?type=phishing and ?brand= queries.",
@@ -384,7 +384,7 @@ export default async function RadarPage({
         </div>
 
         <div className="panel stack">
-          <h3>{t("MISP Threat Feed", "MISP Tehdit Akışı")}</h3>
+          <h3>{t("MISP Threat Feed", "MISP tehdit akışı")}</h3>
           <p className="muted small">
             {t(
               "Add directly in MISP under Sync Actions → Feeds (JSON / MISP format, daily events for the last 30 days, TLP:CLEAR, CC0 1.0).",

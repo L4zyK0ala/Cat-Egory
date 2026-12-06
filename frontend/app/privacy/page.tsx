@@ -17,17 +17,17 @@ export default function Privacy() {
   const name = operatorName();
   return (
     <div className="about" lang="tr">
-      <h1>Gizlilik ve KVKK Aydınlatma Metni</h1>
+      <h1>Gizlilik ve KVKK aydınlatma metni</h1>
       <p className="muted">Son güncelleme: 22 Kasım 2026 · <span lang="en">An English summary is at the end of this page.</span></p>
 
-      <h2>Veri Sorumlusu</h2>
+      <h2>Veri sorumlusu</h2>
       <div className="panel stack">
         <p>Cat-Egory, 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) kapsamında veri sorumlusu olarak{" "}
           <b>{name ?? "[ad soyad yayından önce eklenecek]"}</b> tarafından işletilmektedir.
           İletişim: {email ? <a href={`mailto:${email}`}>{email}</a> : "[e-posta yayından önce eklenecek]"}</p>
       </div>
 
-      <h2>Hangi Verileri, Neden İşliyoruz?</h2>
+      <h2>Hangi verileri, neden işliyoruz?</h2>
       <div className="panel stack">
         <p><b>Siteyi ziyaret ettiğinizde:</b> Hesap açmanız gerekmez; üçüncü taraf analiz aracı kullanmıyoruz. Yalnızca dil seçiminizi
           (Türkçe/İngilizce) hatırlayan, kişisel veri içermeyen tek bir çerez kullanılır. IP adresiniz
@@ -54,7 +54,7 @@ export default function Privacy() {
           (m.5/2-c), yasal yükümlülükler (m.5/2-ç).</p>
       </div>
 
-      <h2>Kimlerle Paylaşılır?</h2>
+      <h2>Kimlerle paylaşılır?</h2>
       <div className="panel stack">
         <p>Kişisel verilerinizi satmıyoruz ve reklam amacıyla paylaşmıyoruz. Hizmeti sunmak için şu sağlayıcılar kullanılır:</p>
         <ul>
@@ -70,7 +70,7 @@ export default function Privacy() {
         </ul>
       </div>
 
-      <h2>Saklama Süresi</h2>
+      <h2>Saklama süresi</h2>
       <div className="panel stack">
         <p>Taranan sayfa içerikleri 180 gün saklanır. Öneri kayıtları, verinin geçmişini gösterebilmek için tutulur; talep
           üzerine silinir veya anonimleştirilir.</p>

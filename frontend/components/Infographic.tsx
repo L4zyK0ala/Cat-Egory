@@ -220,7 +220,7 @@ function Threats({ d, c }: { d: Data; c: Ctx }) {
       {t(`${n(th.own_domains)} confirmed by our reviewers, page detector or Octryx`,
          `${n(th.own_domains)} tanesini inceleyicilerimiz, sayfa dedektörü ya da Octryx doğruladı`)}</text>
     {outside > 0 && <text x={PAD} y={419} fontFamily={SANS} fontSize="28" fill={C.muted}>
-      {t(`${n(outside)} come from licensed threat lists only`, `${n(outside)} tanesi yalnızca lisanslı tehdit listelerinden`)}</text>}
+      {t(`${n(outside)} come from older imported records`, `${n(outside)} tanesi eski içe aktarılmış kayıtlardan`)}</text>}
     <text x={PAD} y={474} fontFamily={SANS} fontSize="26" fontWeight="700" fill={C.muted} letterSpacing="2">
       {t(`DOMAINS BY TYPE · ${n(f.labels)} LABELS IN ALL`, `TÜRE GÖRE ALAN ADI · TOPLAM ${n(f.labels)} ETİKET`)}</text>
     <Bars y={barsY} rowH={rowH} items={types} label={c.cat} value={(it) => n(it.count)} />

@@ -59,7 +59,7 @@ export default function FeedBrowser({ profiles, threats, groups, allThreats }: {
 
   return (
     <div className="feed-browser">
-      <h2>{t("Ready-Made Profiles", "Hazır Profiller")}</h2>
+      <h2>{t("Ready-Made Profiles", "Hazır profiller")}</h2>
       <div className="feed-profiles">
         {profiles.map((p) => (
           <div key={p.id} className="panel feed-profile">
@@ -83,7 +83,7 @@ export default function FeedBrowser({ profiles, threats, groups, allThreats }: {
       </div>
 
       {(shownThreats.length > 0 || !q) && (<>
-        <h2>{t("Security Threats", "Güvenlik Tehditleri")}</h2>
+        <h2>{t("Security Threats", "Güvenlik tehditleri")}</h2>
         <div className="panel">
           {allThreats && !q && (
             <p className="feed-all">{t("Everything at once as a DNS zone:", "Hepsi tek bir DNS bölgesi olarak:")}{" "}
@@ -91,13 +91,13 @@ export default function FeedBrowser({ profiles, threats, groups, allThreats }: {
               <span className="muted">{allThreats.records.toLocaleString(intl(locale))} {t("sites", "site")}</span></p>
           )}
           {allThreats && !q && <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-            {t("One site can carry several threat types, so the lists below add up to more than this. Only whole-domain threats we confirmed (or that a source allowing redistribution reported) go into these lists; a single dangerous page on an otherwise fine site does not, so pages and statistics elsewhere can show more.",
-               "Bir site birden çok tehdit türünde olabilir; bu yüzden aşağıdaki listelerin toplamı bu sayıdan büyüktür. Bu listelere yalnızca alan adının tamamı için onayladığımız (ya da yeniden yayımlamaya izin veren bir kaynağın bildirdiği) tehditler girer; aksi halde zararsız bir sitedeki tek bir tehlikeli sayfa girmez. Bu yüzden diğer sayfalar ve istatistikler daha fazla gösterebilir.")}</p>}
+            {t("One site can carry several threat types, so the lists below add up to more than this. Only threats confirmed for the whole domain go into these lists. A single dangerous page on an otherwise fine site does not, so other pages and statistics can show more.",
+               "Bir site birden çok tehdit türünde olabilir. Bu yüzden aşağıdaki listelerin toplamı bu sayıdan büyüktür. Listelere yalnızca alan adının tamamı için onaylanan tehditler girer. Zararsız bir sitedeki tek bir tehlikeli sayfa girmez, bu yüzden diğer sayfalar ve istatistikler daha fazla gösterebilir.")}</p>}
           <ul className="feed-rows">{shownThreats.map((l) => <Row key={l.id} list={l} />)}</ul>
         </div>
       </>)}
 
-      <h2>{t("Content Categories", "İçerik Kategorileri")}</h2>
+      <h2>{t("Content Categories", "İçerik kategorileri")}</h2>
       {shownGroups.length === 0 ? <div className="notice">{t("No list matches.", "Eşleşen liste yok.")}</div> : shownGroups.map((g) => {
         const total = g.shown.reduce((n, l) => n + l.records, 0);
         return (

@@ -21,7 +21,7 @@ export default function DeveloperKeys({ api }: { api: string }) {
   const [info, setInfo] = useState<Info | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const errorText = (code: string, message: string) => ({
-    too_many_keys_today: t("No more keys today from here; try again tomorrow.", "Bugün buradan daha fazla anahtar alınamaz; yarın tekrar deneyin."),
+    too_many_keys_today: t("No more keys today from here; try again tomorrow.", "Bugün buradan daha fazla anahtar alınamaz. Yarın tekrar deneyin."),
     terms_not_accepted: t("Please accept the licence terms.", "Lütfen lisans koşullarını kabul edin."),
     invalid_api_key: t("This key is not valid, expired or revoked.", "Bu anahtar geçersiz, süresi dolmuş ya da iptal edilmiş."),
     not_a_developer_key: t("This is not a developer key.", "Bu bir geliştirici anahtarı değil."),
@@ -58,20 +58,20 @@ export default function DeveloperKeys({ api }: { api: string }) {
         </div>
       ) : (
         <form className="panel stack" onSubmit={take}>
-          <h3 style={{ margin: 0 }}>{t("Take a Key", "Anahtar Alın")}</h3>
+          <h3 style={{ margin: 0 }}>{t("Take a Key", "Anahtar alın")}</h3>
           <input type="text" maxLength={60} placeholder={t("Label (optional), e.g. my DNS filter", "Etiket (isteğe bağlı), ör. DNS filtrem")}
                  value={label} onChange={(e) => setLabel(e.target.value)} />
           <label className="muted"><input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />{" "}
             {t("I will credit \"Cat-egory contributors\" (CC BY 4.0) when I use the data.",
                "Veriyi kullanırken \"Cat-egory contributors\" diye kaynak göstereceğim (CC BY 4.0).")}</label>
-          <div className="row"><button type="submit" disabled={!accept}>{t("Take a Key", "Anahtar Al")}</button></div>
+          <div className="row"><button type="submit" disabled={!accept}>{t("Take a Key", "Anahtar al")}</button></div>
         </form>
       )}
       <form className="panel stack" onSubmit={check}>
-        <h3 style={{ margin: 0 }}>{t("Check or Revoke Your Key", "Anahtarınızı Kontrol Edin veya İptal Edin")}</h3>
+        <h3 style={{ margin: 0 }}>{t("Check or Revoke Your Key", "Anahtarınızı kontrol edin veya iptal edin")}</h3>
         <input type="password" autoComplete="off" placeholder="cat_…" value={mine} onChange={(e) => setMine(e.target.value)} />
-        <div className="row"><button type="submit" className="secondary" disabled={!mine.trim()}>{t("Check", "Kontrol Et")}</button>
-          {info && <button type="button" className="danger" onClick={revoke}>{t("Revoke", "İptal Et")}</button>}</div>
+        <div className="row"><button type="submit" className="secondary" disabled={!mine.trim()}>{t("Check", "Kontrol et")}</button>
+          {info && <button type="button" className="danger" onClick={revoke}>{t("Revoke", "İptal et")}</button>}</div>
         {info && (
           <table><tbody>
             <tr><th>{t("Key", "Anahtar")}</th><td className="mono">cat_{info.prefix}_…{info.label && ` · ${info.label}`}</td></tr>

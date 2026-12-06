@@ -80,9 +80,9 @@ function ThreatWarning({ t, locale, risks, link, sources }: {
         {link ? t(`This link is confirmed as: ${labels}.`, `Bu bağlantı şu olarak onaylandı: ${labels}.`)
                : t(`This site is confirmed as: ${labels}.`, `Bu site şu olarak onaylandı: ${labels}.`)}{" "}
         {t("Do not enter a password, card number, ID number or verification code there, and do not download anything from it.",
-           "Orada şifre, kart numarası, kimlik numarası ya da doğrulama kodu girmeyin; oradan bir şey indirmeyin.")}</p>
+           "Orada şifre, kart numarası, kimlik numarası ya da doğrulama kodu girmeyin. Oradan bir şey indirmeyin.")}</p>
       <p>{t("If you already did: change that password, and the same password everywhere else you use it; if you gave card or bank details, call your bank now.",
-            "Girdiyseniz: o şifreyi ve aynı şifreyi kullandığınız diğer hesaplardaki şifreleri hemen değiştirin; kart ya da banka bilgisi verdiyseniz bankanızı hemen arayın.")}
+            "Girdiyseniz: o şifreyi ve aynı şifreyi kullandığınız diğer hesaplardaki şifreleri hemen değiştirin. Kart ya da banka bilgisi verdiyseniz bankanızı hemen arayın.")}
         {files && <>{" "}{t("If you downloaded a file, do not open it, and scan the device with security software.",
                             "Bir dosya indirdiyseniz açmayın ve cihazı bir güvenlik yazılımıyla tarayın.")}</>}</p>
       <p className="muted">{t("You can report it to the national cyber security centre through the İhbar Formu on ",
@@ -199,7 +199,7 @@ export default async function DomainPage({ params, searchParams }: {
                                       "Bu alan adı henüz veri tabanında yok. Siteler anında taranmaz: ")}
             <Link href={`/submit?domain=${encodeURIComponent(name)}`}>{t("suggest it", "önerebilirsiniz")}</Link>
             {t(", and a site several different visitors look up on the same day is queued for a scan the next day by itself.",
-               "; aynı gün birkaç farklı ziyaretçinin aradığı siteler de ertesi gün kendiliğinden tarama sırasına alınır.")}</>
+               ". Aynı gün birkaç farklı ziyaretçinin aradığı siteler de ertesi gün kendiliğinden tarama sırasına alınır.")}</>
             : error?.status === 422 ? `${t("Not a valid public domain", "Geçerli bir alan adı değil")}: ${error.message}`
             : t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}
         </div>
@@ -231,7 +231,7 @@ export default async function DomainPage({ params, searchParams }: {
         <ThreatWarning t={t} locale={locale} risks={linkRisks.length ? linkRisks : risks} link={linkRisks.length > 0}
                        sources={linkRisks.length && lookup ? lookup.url_risk.sources : info.risk.sources} />}
       {viaParent && <div className="notice">{t(`${name} is not listed itself; showing its registrable domain ${info.domain}.`,
-                                             `${name} kendisi listede yok; kayıtlı üst alan adı ${info.domain} gösteriliyor.`)}</div>}
+                                             `${name} kendisi listede yok. Kayıtlı üst alan adı ${info.domain} gösteriliyor.`)}</div>}
       {lookup && (
         <div className={`notice ${linkRisks.length ? "error" : ""}`}>
           <div className="mono" style={{ overflowWrap: "anywhere", fontSize: 13 }}>{lookup.normalized_url}</div>
@@ -256,8 +256,8 @@ export default async function DomainPage({ params, searchParams }: {
             <p className="muted" style={{ fontSize: 13 }}>{t("Percentages are model confidence, not measured accuracy.",
                                                               "Yüzdeler model güvenidir, ölçülmüş doğruluk değildir.")}</p>}
           <h2>{t("Security", "Güvenlik")}</h2>
-          {risks.length === 0 ? <p className="muted">{t("No confirmed threats for this domain (from reviewers or licensed threat feeds; AI claims are not shown as threats).",
-                                                        "Bu alan adı için onaylanmış tehdit yok (inceleyicilerden veya lisanslı tehdit kaynaklarından; yapay zekâ iddiaları tehdit olarak gösterilmez).")}</p> :
+          {risks.length === 0 ? <p className="muted">{t("No confirmed threat on this domain. Only a reviewer, Octryx page proof or our page detector sets a threat flag. An AI claim does not.",
+                                                        "Bu alan adında onaylanmış bir tehdit yok. Tehdit işaretini yalnızca bir inceleyici, Octryx sayfa kanıtı ya da sayfa dedektörümüz koyar. Yapay zekânın iddiası koymaz.")}</p> :
             risks.map(([k, label]) => <span key={k} className="badge danger" style={{ marginRight: 6 }}>{label}</span>)}
           {info.risk.reported_urls > 0 && (
             <p className="notice" style={{ fontSize: 13 }}>
@@ -281,17 +281,17 @@ export default async function DomainPage({ params, searchParams }: {
       <h2>{t("History", "Geçmiş")}</h2>
       <div className="panel">
         {history.history.length === 0 ? <p className="muted">{t("No category changes recorded.", "Kayıtlı kategori değişikliği yok.")}</p> : (
-          <table>
+          <table className="history-table">
             <thead><tr><th>{t("Category", "Kategori")}</th><th>{t("Role", "Rol")}</th><th>{t("Origin", "Kaynak")}</th>
               <th>{t("From", "Başlangıç")}</th><th>{t("Until", "Bitiş")}</th></tr></thead>
             <tbody>{history.history.map((h, i) => (
               <tr key={i}><td>{names[h.category] ?? h.category}</td><td>{h.primary ? t("primary", "ana") : t("secondary", "yan")}</td>
-                <td>{originLabel(t, h.origin)}</td><td>{when(locale, h.valid_from)}</td><td>{h.valid_to ? when(locale, h.valid_to) : t("current", "güncel")}</td></tr>
+                <td>{originLabel(t, h.origin)}</td><td className="when">{when(locale, h.valid_from)}</td><td className="when">{h.valid_to ? when(locale, h.valid_to) : t("current", "güncel")}</td></tr>
             ))}</tbody>
           </table>
         )}
       </div>
-      <h2>{t("Is Something Wrong?", "Bir Yanlışlık mı Var?")}</h2>
+      <h2>{t("Is Something Wrong?", "Bir yanlışlık mı var?")}</h2>
       <ReportForm api={publicApiUrl()} domain={info.domain} current={info.categories.map((c) => c.id)}
                   categories={pick("content")} risks={pick("risk")}
                   currentRisks={[...new Set(info.risk.sources.map((s) => s.type))]} />

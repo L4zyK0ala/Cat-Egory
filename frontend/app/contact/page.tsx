@@ -22,10 +22,10 @@ export default async function Contact() {
       <h1>İletişim</h1>
       <div className="panel stack">
         <h3>Yanlış bir kategori ya da yanlışlıkla işaretlenmiş bir site</h3>
-        <p>Alan adının sayfasını açıp <b>Bir Yanlışlık mı Var?</b> bölümünü kullanın ya da <Link href="/submit">bir site
+        <p>Alan adının sayfasını açıp <b>Bir yanlışlık mı var?</b> bölümünü kullanın ya da <Link href="/submit">bir site
           önerin</Link>. Her bildirime bir kişi bakar. Kişisel bilgi yazmanıza gerek yok.</p>
       </div>
-      <h2>Kişisel Veriler</h2>
+      <h2>Kişisel veriler</h2>
       <div className="panel stack">
         <p>Verilerinizle ilgili sorular ve talepler (KVKK): {address}. Ayrıntılar için{" "}
           <Link href="/privacy">aydınlatma metni</Link>.</p>

@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return { title: t("Suggest a site", "Site öner"),
            description: t("Suggest a website and, if you like, its category; a moderator checks it before it is scanned.",
-                          "Bir web sitesini ve isterseniz kategorisini önerin; site taranmadan önce bir moderatör inceler.") };
+                          "Bir web sitesini ve isterseniz kategorisini önerin. Site taranmadan önce bir moderatör inceler.") };
 }
 
 export default async function Submit({ searchParams }: { searchParams: Promise<{ domain?: string }> }) {
@@ -23,7 +23,7 @@ export default async function Submit({ searchParams }: { searchParams: Promise<{
     <>
       <div className="page-head">
         <div>
-          <h1>{t("Suggest a Site", "Site Öner")}</h1>
+          <h1>{t("Suggest a Site", "Site öner")}</h1>
           <p className="muted">{t("Suggestions are reviewed by a moderator before the site is scanned and classified.",
                                   "Öneriler, site taranıp sınıflandırılmadan önce bir moderatör tarafından incelenir.")}</p>
         </div>

@@ -21,7 +21,7 @@ export default async function Developers() {
     <div className="about">
       <h1>{t("API for Developers", "Geliştiriciler için API")}</h1>
       <p className="lead">{t("Query categories and threat flags from your own programs. Without a key you get 60 requests a minute; a free key raises that and gives you a daily quota of your own.",
-                             "Kategorileri ve tehdit işaretlerini kendi programlarınızdan sorgulayın. Anahtarsız dakikada 60 istek yapabilirsiniz; ücretsiz bir anahtar bu sınırı yükseltir ve size ayrı bir günlük kota verir.")}</p>
+                             "Kategorileri ve tehdit işaretlerini kendi programlarınızdan sorgulayın. Anahtarsız dakikada 60 istek yapabilirsiniz. Ücretsiz bir anahtar bu sınırı yükseltir ve size ayrı bir günlük kota verir.")}</p>
       <div className="grid2">
         <div className="panel stack">
           <h3 style={{ margin: 0 }}>{t("No account, no personal data", "Hesap yok, kişisel veri yok")}</h3>
@@ -32,7 +32,7 @@ export default async function Developers() {
           <h3 style={{ margin: 0 }}>{t("Use it", "Kullanın")}</h3>
           <pre className="mono">{example}</pre>
           <p className="muted">{t("Every endpoint is described in the ", "Tüm uç noktalar ")}<a href={`${base}/api/docs`}>{t("API documentation", "API belgesinde")}</a>
-            {t(". Lists for routers are on ", " anlatılıyor. Router listeleri için ")}<Link href="/integrations">{t("Router and DNS Setup", "Router ve DNS Kurulumu")}</Link>{t(".", ".")}</p>
+            {t(". Lists for routers are on ", " anlatılıyor. Router listeleri için ")}<Link href="/integrations">{t("Router and DNS Setup", "Router ve DNS kurulumu")}</Link>{t(".", ".")}</p>
         </div>
       </div>
       <h2>{t("Your Key", "Anahtarınız")}</h2>

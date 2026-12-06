@@ -50,7 +50,7 @@ export default function BulkLookup({ api }: { api: string }) {
       const r = await call<{ items: Item[] }>(api, "/api/v1/lookup",
         { method: "POST", auth: false, body: JSON.stringify({ domains: list.slice(i, i + BATCH) }) });
       if (!r.ok) {
-        setMsg(r.code === "rate_limited" ? t("Too many requests; wait a minute and try again.", "Çok fazla istek; bir dakika bekleyip tekrar deneyin.")
+        setMsg(r.code === "rate_limited" ? t("Too many requests; wait a minute and try again.", "Çok fazla istek. Bir dakika bekleyip tekrar deneyin.")
                                           : `${r.message} (${r.code})`);
         break;
       }
@@ -81,7 +81,7 @@ export default function BulkLookup({ api }: { api: string }) {
                   placeholder={t("One domain or URL per line, e.g.\nexample.com\nhttps://shop.example.org/basket",
                                  "Her satıra bir alan adı ya da URL, ör.\nexample.com\nhttps://magaza.example.org/sepet")} />
         <div className="row">
-          <button type="button" disabled={busy || !text.trim()} onClick={run}>{busy ? t("Checking…", "Bakılıyor…") : t("Look Up All", "Hepsini Sorgula")}</button>
+          <button type="button" disabled={busy || !text.trim()} onClick={run}>{busy ? t("Checking…", "Bakılıyor…") : t("Look Up All", "Hepsini sorgula")}</button>
           <label className="muted">{t("or open a file (.txt, .csv):", "ya da dosya açın (.txt, .csv):")}{" "}
             <input type="file" accept=".txt,.csv,.list,.hosts" onChange={async (e) => {
               const file = e.target.files?.[0];
@@ -97,7 +97,7 @@ export default function BulkLookup({ api }: { api: string }) {
           <div className="row">
             <span><b>{items.length}</b> {t("checked", "sorgulandı")} · <b>{count("found") + count("registrable_domain")}</b> {t("known", "biliniyor")} · <b>{count("not_found")}</b> {t("unknown", "bilinmiyor")}
               {flagged > 0 && <> · <b className="danger-text">{flagged}</b> {t("flagged as a threat", "tehdit olarak işaretli")}</>}</span>
-            <button type="button" className="secondary" onClick={download}>{t("Download CSV", "CSV İndir")}</button>
+            <button type="button" className="secondary" onClick={download}>{t("Download CSV", "CSV indir")}</button>
           </div>
           <table>
             <thead><tr><th>{t("Name", "Ad")}</th><th>{t("Main category", "Ana kategori")}</th><th>{t("Also", "Ayrıca")}</th><th>{t("Security", "Güvenlik")}</th><th>{t("Status", "Durum")}</th></tr></thead>

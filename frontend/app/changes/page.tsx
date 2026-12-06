@@ -13,7 +13,7 @@ type Change = { at: string; domain: string; kind: "category" | "threat_added" | 
 type Changes = { since: string; until: string; more: boolean; items: Change[] };
 
 const DAYS = 7;
-const SHOWN = 300;
+const SHOWN = 100;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -62,7 +62,7 @@ export default async function ChangesPage() {
               <thead><tr><th>{t("When", "Zaman")}</th><th>{t("Site", "Site")}</th><th>{t("Change", "Değişiklik")}</th></tr></thead>
               <tbody>{items.slice(0, SHOWN).map((c) => (
                 <tr key={`${c.at}-${c.domain}-${c.kind}`}>
-                  <td className="muted">{formatWhen(locale, c.at)}</td>
+                  <td className="muted when">{formatWhen(locale, c.at)}</td>
                   <td className="mono"><Link href={`/domain/${c.domain}`}>{c.domain}</Link></td>
                   <td>{event(c)}</td>
                 </tr>))}
@@ -72,10 +72,10 @@ export default async function ChangesPage() {
           </>)}
       </div>
 
-      <h2>{t("Follow Changes Automatically", "Değişiklikleri Otomatik İzleyin")}</h2>
+      <h2>{t("Follow Changes Automatically", "Değişiklikleri otomatik izleyin")}</h2>
       <div className="panel stack">
         <p>{t("Ask for the changes since your last check, oldest first. Keep the until value of the answer and send it as since next time; while more is true, ask again straight away. Up to 30 days back.",
-              "Son kontrolünüzden bu yana olan değişiklikleri eskiden yeniye isteyin. Cevaptaki until değerini saklayıp bir sonraki seferde since olarak gönderin; more true olduğu sürece hemen tekrar isteyin. En fazla 30 gün geriye gidilebilir.")}</p>
+              "Son kontrolünüzden bu yana olan değişiklikleri eskiden yeniye isteyin. Cevaptaki until değerini saklayıp bir sonraki seferde since olarak gönderin. More true olduğu sürece hemen tekrar isteyin. En fazla 30 gün geriye gidilebilir.")}</p>
         <CopyText value={`${base}/api/v1/changes?since=2026-11-01T00:00:00Z`} />
         <p>{t("A list filter can apply only what changed since the version it already has: lines starting with + were added, lines starting with - were removed.",
               "Bir liste filtresi, elindeki sürümden bu yana yalnız değişeni uygulayabilir: + ile başlayan satırlar eklendi, - ile başlayanlar çıkarıldı.")}</p>

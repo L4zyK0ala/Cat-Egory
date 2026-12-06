@@ -13,25 +13,25 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PRINCIPLES_TR: [string, string][] = [
-  ["Varsayılan Olarak Açık",
-   "Kendi kategorilendirmelerimiz ve taksonomi CC BY 4.0, kod Apache-2.0 lisansıyla yayımlanır. Veriyi kullanın, denetleyin, üzerine inşa edin."],
-  ["Önemli Olduğunda İnsan Karar Verir",
-   "Dil modeli hızlı bir ilk okuyucudur, son söz değildir. Emin olunmayan cevaplar, markaları taklit ediyor olabilecek siteler ve her güvenlik tehdidi bir kişiye gider. Yapay zekâ bir insan kararını asla geçersiz kılmaz ve bir modelin iddiası asla herkese açık bir tehdit işaretine dönüşmez."],
-  ["Her Etiketin Bir Kaynağı Var",
-   "Her kategori yapay zekâdan mı, bir inceleyiciden mi, topluluktan mı, bir tahsis kuralından mı yoksa lisanslı bir listeden mi geldiğini söyler ve geçmişi saklanır. Hiçbir şey sessizce yeniden etiketlenmez."],
-  ["Web Sitelerine Saygı",
-   "Tarayıcımız bot olduğunu söyler, robots.txt'ye uyar ve korumalı bir ortamda çalışır. Sitelerin ekran görüntüleri ve HTML'i asla yayımlanmaz; başka projelerden gelen veriler kendi lisanslarını korur."],
+  ["Varsayılan olarak açık",
+   "Kategoriler ve taksonomi CC BY 4.0, kod Apache-2.0 lisansıyla yayımlanır. Veriyi kendi projenizde kullanabilirsiniz."],
+  ["Önemli olduğunda bir insan karar verir",
+   "Ana kategorilerin çoğunu yapay zekâ belirler. Emin olmadığı cevaplar, marka taklidi olabilecek siteler ve tehditler bir kişiye gider. Yapay zekâ bir insan kararını değiştiremez. Bir modelin \"oltalama\" demesi tehdit işareti koymaz, yalnızca inceleme açar."],
+  ["Her etiketin bir kaynağı var",
+   "Her kategori yapay zekâdan mı, bir inceleyiciden mi, topluluktan mı yoksa bir kuraldan mı geldiğini gösterir. Eski etiketler de geçmişte saklanır."],
+  ["Web sitelerine saygı",
+   "Tarayıcımız bot olduğunu söyler, robots.txt'ye uyar ve yalıtılmış bir ortamda çalışır. Sitelerin ekran görüntüleri ve HTML'i yayımlanmaz."],
 ];
 
 const PRINCIPLES: [string, string][] = [
-  ["Open by Default",
-   "Our own categorisations and the taxonomy are published under CC BY 4.0 and the code under Apache-2.0. Use the data, check it, build on it."],
-  ["People Decide When It Matters",
-   "A language model is a fast first reader, not the final word. Unsure answers, possible look-alikes of brands and every security threat go to a person. The AI never overrides a human decision, and a model's claim never becomes a public threat flag."],
-  ["Every Label Has a Source",
-   "Each category says whether it came from the AI, a reviewer, the community, a registry rule or a licensed list, and its history is kept. Nothing is relabelled silently."],
-  ["Respect for Websites",
-   "Our crawler says it is a bot, obeys robots.txt and runs in a sandbox. Screenshots and HTML of websites are never published, and data from other projects keeps its own licence."],
+  ["Open by default",
+   "The categories and the taxonomy are published under CC BY 4.0 and the code under Apache-2.0. You can use the data in your own project."],
+  ["A person decides when it matters",
+   "The AI sets most main categories. Its unsure answers, possible brand look-alikes and threats go to a person. The AI cannot change a person's decision. A model saying \"phishing\" sets no threat flag, it only opens a review."],
+  ["Every label has a source",
+   "Each category shows whether it came from the AI, a reviewer, the community or a rule. Old labels stay in the history."],
+  ["Respect for websites",
+   "Our crawler says it is a bot, obeys robots.txt and runs in a sandbox. Screenshots and HTML of websites are not published."],
 ];
 
 export default async function About() {
@@ -40,7 +40,7 @@ export default async function About() {
   return (
     <div className="about">
       <section className="hero">
-        <div>
+        <div className="hero-text">
           <h1>About <em>Cat-Egory</em></h1>
           <p className="lead">An independent, open project that sorts the world&apos;s websites into an open, versioned set of
             categories — and shows its work.</p>
@@ -51,23 +51,22 @@ export default async function About() {
         </figure>
       </section>
 
-      <h2>Our Mission</h2>
+      <h2>Why it exists</h2>
       <div className="panel stack">
         <p>Knowing what a website is matters every day: DNS filters at schools and homes, security teams triaging alerts,
           researchers studying the web. The lists that answer this today are mostly closed and paid. You cannot see why
           a site got its label, and you cannot fix it when it is wrong.</p>
-        <p><b>Cat-Egory is the open alternative:</b> a categorisation that anyone can use, audit and correct, with a
-          clear record of where every label came from.</p>
+        <p>Cat-Egory is an open alternative: every label shows where it came from, and anyone can report a wrong one.</p>
       </div>
 
-      <h2>What We Stand For</h2>
+      <h2>Rules it follows</h2>
       <ul className="principles">
         {PRINCIPLES.map(([title, text]) => (
           <li key={title} className="panel"><h3>{title}</h3><p className="muted">{text}</p></li>
         ))}
       </ul>
 
-      <h2>Who We Are</h2>
+      <h2>Who builds it</h2>
       <div className="panel stack">
         <p>Cat-Egory is an independent open-source project started in Türkiye by <b>Ahmet Çetin</b>
           (<a href="https://github.com/L4zyK0ala" rel="noopener">@L4zyK0ala</a> on GitHub), who also maintains it. It pays
@@ -75,18 +74,20 @@ export default async function About() {
           public services.</p>
         <p className="muted">Classification uses language models served by the EVREN platform. Cat-Egory is not
           affiliated with or endorsed by EVREN.</p>
+        <p className="muted">Much of the code and of the text on this site was written with AI help and checked by
+          Ahmet.</p>
       </div>
 
-      <h2>How You Can Help</h2>
+      <h2>How you can help</h2>
       <div className="grid2">
         <div className="panel stack">
-          <h3>Fix the Data</h3>
+          <h3>Fix the data</h3>
           <p className="muted">Look up a site and report a wrong category from its page, or suggest a site we have not
             seen yet.</p>
-          <p className="row"><Link href="/">Look Up a Site →</Link><Link href="/submit">Suggest a Site →</Link></p>
+          <p className="row"><Link href="/">Look up a site →</Link><Link href="/submit">Suggest a site →</Link></p>
         </div>
         <div className="panel stack">
-          <h3>Use the Data</h3>
+          <h3>Use the data</h3>
           <p className="muted">Download categories as TXT, hosts, CSV, JSON or DNS RPZ files, or query the REST API.
             Please credit &ldquo;Cat-Egory contributors&rdquo;.</p>
           <p className="row"><Link href="/feeds">Feeds →</Link><Link href="/categories">Categories →</Link></p>
@@ -100,7 +101,7 @@ function AboutTr() {
   return (
     <div className="about">
       <section className="hero">
-        <div>
+        <div className="hero-text">
           <h1><em>Cat-Egory</em> Hakkında</h1>
           <p className="lead">Dünyadaki web sitelerini açık ve sürümlü bir kategori kümesine ayıran, bunu nasıl yaptığını da
             gösteren bağımsız ve açık bir proje.</p>
@@ -111,23 +112,22 @@ function AboutTr() {
         </figure>
       </section>
 
-      <h2>Amacımız</h2>
+      <h2>Neden var</h2>
       <div className="panel stack">
         <p>Bir sitenin ne olduğunu bilmek her gün önemli: okullarda ve evlerde DNS filtreleri, alarmları ayıklayan güvenlik
           ekipleri, interneti inceleyen araştırmacılar. Bugün bu soruyu cevaplayan listeler çoğunlukla kapalı ve ücretli.
           Bir sitenin neden o etiketi aldığını göremiyor, yanlışsa düzeltemiyorsunuz.</p>
-        <p><b>Cat-Egory açık alternatiftir:</b> herkesin kullanabileceği, denetleyebileceği ve düzeltebileceği, her etiketin
-          nereden geldiğini açıkça kaydeden bir kategorilendirme.</p>
+        <p>Cat-Egory açık bir alternatif. Her etiketin nereden geldiği görünür ve yanlış bir etiketi herkes bildirebilir.</p>
       </div>
 
-      <h2>Neyi Savunuyoruz</h2>
+      <h2>Uyduğu kurallar</h2>
       <ul className="principles">
         {PRINCIPLES_TR.map(([title, text]) => (
           <li key={title} className="panel"><h3>{title}</h3><p className="muted">{text}</p></li>
         ))}
       </ul>
 
-      <h2>Biz Kimiz</h2>
+      <h2>Kim geliştiriyor</h2>
       <div className="panel stack">
         <p>Cat-Egory, Türkiye&apos;de <b>Ahmet Çetin</b> (GitHub&apos;da{" "}
           <a href="https://github.com/L4zyK0ala" rel="noopener">@L4zyK0ala</a>) tarafından başlatılan ve geliştirilen bağımsız
@@ -135,18 +135,20 @@ function AboutTr() {
           karşı erken uyarıya özel önem verir.</p>
         <p className="muted">Sınıflandırma, EVREN platformunun sunduğu dil modelleriyle yapılır. Cat-Egory&apos;nin EVREN ile
           bir bağı yoktur ve EVREN tarafından onaylanmış değildir.</p>
+        <p className="muted">Kodun ve bu sitedeki metinlerin büyük kısmı yapay zekâ yardımıyla yazıldı ve Ahmet tarafından
+          gözden geçirildi.</p>
       </div>
 
-      <h2>Nasıl Yardım Edebilirsiniz</h2>
+      <h2>Nasıl yardım edebilirsiniz</h2>
       <div className="grid2">
         <div className="panel stack">
-          <h3>Veriyi Düzeltin</h3>
+          <h3>Veriyi düzeltin</h3>
           <p className="muted">Bir siteye bakın ve sayfasından yanlış bir kategoriyi bildirin ya da henüz görmediğimiz bir
             siteyi önerin.</p>
           <p className="row"><Link href="/">Site Ara →</Link><Link href="/submit">Site Öner →</Link></p>
         </div>
         <div className="panel stack">
-          <h3>Veriyi Kullanın</h3>
+          <h3>Veriyi kullanın</h3>
           <p className="muted">Kategorileri TXT, hosts, CSV, JSON veya DNS RPZ dosyası olarak indirin ya da REST API&apos;yi
             sorgulayın. Lütfen &ldquo;Cat-Egory contributors&rdquo; diye kaynak gösterin.</p>
           <p className="row"><Link href="/feeds">Listeler →</Link><Link href="/categories">Kategoriler →</Link></p>
