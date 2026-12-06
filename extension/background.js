@@ -1,9 +1,10 @@
 /* Cat-Egory Guard — zero-tracking local threat & profile checker (Manifest V3).
  *
  * Privacy guarantee: only ONE periodic request is ever made to api.cat-egory.org:
- *   GET https://api.cat-egory.org/api/v1/feeds/guard.json[?profile=... | ?cats=...&security=...]
- * Every visited hostname is hashed locally with Web Crypto SHA-256 and checked against
- * the local prefix set in memory. No URL or hostname ever leaves the browser.
+ *   GET https://api.cat-egory.org/api/v1/feeds/guard.json?format=domains[&profile=... | &cats=...&security=...]
+ * It downloads the (public) list; nothing about the browser is sent. Since 0.3.0 the list goes to the browser's
+ * own blocker (declarativeNetRequest): a listed site is stopped before any request leaves, and our warning page
+ * is shown instead. No URL or hostname ever leaves the browser.
  */
 
 const API_BASE = "https://api.cat-egory.org/api/v1/feeds";
@@ -17,7 +18,7 @@ const PROFILE_LABELS = {
   custom: "Özel Liste",
 };
 
-let prefixSet = new Set();
+let domainSet = new Set();
 let enabled = true;
 let profileMode = "security";
 let customUrl = "";
@@ -59,15 +60,6 @@ async function updateBadge() {
   }
 }
 
-async function sha256Prefix16(text) {
-  const buf = new TextEncoder().encode(text);
-  const hash = await crypto.subtle.digest("SHA-256", buf);
-  const bytes = new Uint8Array(hash);
-  let hex = "";
-  for (let i = 0; i < 8; i++) hex += bytes[i].toString(16).padStart(2, "0");
-  return hex;
-}
-
 /** Generate candidate hostnames from exact host up to registrable parent (a.b.c -> a.b.c, b.c). */
 function hostCandidates(hostname) {
   const parts = hostname.toLowerCase().replace(/\.$/, "").split(".").filter(Boolean);
@@ -78,8 +70,15 @@ function hostCandidates(hostname) {
   return out;
 }
 
-/** Resolve any pasted Cat-Egory feed URL (custom.rpz, custom.txt, profile-family.*, or guard.json) to a guard.json URL. */
+/** The guard.json URL for a profile, asking for plain names (format=domains). */
 function resolveGuardUrl(mode, rawCustomUrl) {
+  const u = new URL(guardUrl(mode, rawCustomUrl));
+  u.searchParams.set("format", "domains");
+  return u.toString();
+}
+
+/** Resolve any pasted Cat-Egory feed URL (custom.rpz, custom.txt, profile-family.*, or guard.json) to a guard.json URL. */
+function guardUrl(mode, rawCustomUrl) {
   if (mode === "family") return `${API_BASE}/guard.json?profile=family`;
   if (mode === "business") return `${API_BASE}/guard.json?profile=business`;
   if (mode === "custom" && !String(rawCustomUrl || "").trim()) {
@@ -147,12 +146,69 @@ function isAllowedHost(host) {
   return false;
 }
 
+/* The browser's own blocker: one dynamic rule holds the whole list (subdomains included, as requestDomains
+ * matches them), the allow list and our own site excluded; "proceed" on the warning page adds a session rule
+ * that outranks it for that host until the browser closes. */
+const DNR = chrome.declarativeNetRequest;
+const RULE_BLOCK = 1;
+const RULE_PROCEED = 2;
+const NEVER_BLOCKED = ["cat-egory.org", "localhost"];
+
+/** Lower-case ASCII (punycode) form the blocker accepts, or "" for something that is not a hostname. */
+function asciiHost(host) {
+  try {
+    const h = new URL(`http://${host}/`).hostname;
+    return /^[a-z0-9.-]+$/.test(h) && h.includes(".") || h === "localhost" ? h : "";
+  } catch {
+    return "";
+  }
+}
+
+async function applyRules() {
+  if (!DNR?.updateDynamicRules) return;
+  const addRules = [];
+  if (enabled && domainSet.size) {
+    addRules.push({
+      id: RULE_BLOCK,
+      priority: 1,
+      action: { type: "block" },
+      condition: {
+        requestDomains: [...domainSet],
+        excludedRequestDomains: [...new Set([...NEVER_BLOCKED, ...[...allowlist].map(asciiHost).filter(Boolean)])],
+        resourceTypes: ["main_frame"],
+      },
+    });
+  }
+  try {
+    await DNR.updateDynamicRules({ removeRuleIds: [RULE_BLOCK], addRules });
+  } catch (err) {  // the navigation listeners still warn, a moment later
+    await chrome.storage.local.set({ lastError: `blocker: ${String(err.message || err)}` });
+  }
+}
+
+async function applyProceedRules() {
+  if (!DNR?.updateSessionRules) return;
+  const addRules = sessionAllowed.size
+    ? [{ id: RULE_PROCEED, priority: 2, action: { type: "allow" },
+         condition: { requestDomains: [...sessionAllowed], resourceTypes: ["main_frame"] } }]
+    : [];
+  await DNR.updateSessionRules({ removeRuleIds: [RULE_PROCEED], addRules });
+}
+
+/** The listed name a hostname falls under (itself or a parent), or "". */
+function listedName(host) {
+  for (const c of hostCandidates(host)) {
+    if (domainSet.has(c)) return c;
+  }
+  return "";
+}
+
 async function loadFromStorage() {
   const data = await chrome.storage.local.get([
-    "prefixes", "enabled", "profileMode", "customUrl", "allowlist",
+    "domains", "enabled", "profileMode", "customUrl", "allowlist",
     "blockedTotal", "blockedToday", "blockedDay",
   ]);
-  if (Array.isArray(data.prefixes)) prefixSet = new Set(data.prefixes);
+  if (Array.isArray(data.domains)) domainSet = new Set(data.domains);
   if (typeof data.enabled === "boolean") enabled = data.enabled;
   if (typeof data.profileMode === "string") profileMode = data.profileMode;
   if (typeof data.customUrl === "string") customUrl = data.customUrl;
@@ -212,22 +268,25 @@ async function syncFeed(force = false) {
     const res = await fetch(targetUrl, { headers, cache: "no-store" });
     if (res.status === 304) {
       await chrome.storage.local.set({ lastCheckedAt: new Date().toISOString(), lastError: null });
-      return { ok: true, unchanged: true, count: prefixSet.size };
+      await applyRules();
+      return { ok: true, unchanged: true, count: domainSet.size };
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const payload = await res.json();
-    if (!Array.isArray(payload.prefixes)) throw new Error("invalid guard index");
-    prefixSet = new Set(payload.prefixes);
+    if (!Array.isArray(payload.domains)) throw new Error("invalid guard index");
+    domainSet = new Set(payload.domains.map((d) => String(d).toLowerCase()));
+    await chrome.storage.local.remove("prefixes");  // 0.2.x kept hashes
     await chrome.storage.local.set({
-      prefixes: payload.prefixes,
-      count: payload.prefixes.length,
+      domains: [...domainSet],
+      count: domainSet.size,
       version: payload.version || null,
       feedUrl: targetUrl,
       etag: res.headers.get("ETag") || null,
       lastCheckedAt: new Date().toISOString(),
       lastError: null,
     });
-    return { ok: true, unchanged: false, count: prefixSet.size };
+    await applyRules();
+    return { ok: true, unchanged: false, count: domainSet.size };
   } catch (err) {
     await chrome.storage.local.set({ lastError: String(err.message || err) });
     return { ok: false, error: String(err.message || err) };
@@ -242,6 +301,7 @@ chrome.runtime.onInstalled.addListener(async () => {
 
 chrome.runtime.onStartup.addListener(async () => {
   await ensureLoaded();
+  await applyRules();
   chrome.alarms.create(ALARM_NAME, { periodInMinutes: SYNC_MINUTES });
 });
 
@@ -251,56 +311,64 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await syncFeed(false);
 });
 
-/* Last top-level host checked per tab. onBeforeNavigate only sees the first URL of a
- * navigation; HTTP redirects (URL shorteners, open redirects) and back/forward-cache
- * restores are caught in onCommitted, which skips the host onBeforeNavigate already
- * checked so a block is not counted twice. */
-const checkedHost = new Map();
+/* A blocked navigation can report both an error and a committed error page: warn once. */
+const warned = new Map();
 
-chrome.tabs.onRemoved?.addListener((tabId) => checkedHost.delete(tabId));
+async function showWarning(tabId, name, url) {
+  const last = warned.get(tabId);
+  if (last && last.url === url && Date.now() - last.at < 5000) return;
+  warned.set(tabId, { url, at: Date.now() });
+  const today = todayKey();
+  if (blockedDay !== today) {
+    blockedDay = today;
+    blockedToday = 0;
+  }
+  blockedToday += 1;
+  blockedTotal += 1;
+  await chrome.storage.local.set({ blockedToday, blockedTotal, blockedDay });
+  await updateBadge();
+  const label = PROFILE_LABELS[profileMode] || "Cat-Egory Guard";
+  const warnUrl = chrome.runtime.getURL(
+    `warning.html?host=${encodeURIComponent(name)}&url=${encodeURIComponent(url)}&profile=${encodeURIComponent(label)}`
+  );
+  chrome.tabs.update(tabId, { url: warnUrl });
+}
 
-async function checkNavigation(details, phase) {
-  if (details.frameId !== 0) return;
+/** A listed, not allowed top-level http(s) navigation: the name it falls under, else "". */
+async function blockedName(details) {
+  if (details.frameId !== 0) return "";
   let parsed;
   try {
     parsed = new URL(details.url);
   } catch {
-    return;
+    return "";
   }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
-  const host = parsed.hostname.toLowerCase();
-  if (phase === "committed" && checkedHost.get(details.tabId) === host) return;
-  checkedHost.set(details.tabId, host);
-
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return "";
   await ensureLoaded();
-  if (!enabled || prefixSet.size === 0) return;
-  if (host === "cat-egory.org" || host.endsWith(".cat-egory.org") || host === "localhost") return;
-  if (isAllowedHost(host)) return;
-
-  for (const candidate of hostCandidates(host)) {
-    const prefix = await sha256Prefix16(candidate);
-    if (prefixSet.has(prefix)) {
-      const today = todayKey();
-      if (blockedDay !== today) {
-        blockedDay = today;
-        blockedToday = 0;
-      }
-      blockedToday += 1;
-      blockedTotal += 1;
-      await chrome.storage.local.set({ blockedToday, blockedTotal, blockedDay });
-      await updateBadge();
-      const label = PROFILE_LABELS[profileMode] || "Cat-Egory Guard";
-      const warnUrl = chrome.runtime.getURL(
-        `warning.html?host=${encodeURIComponent(candidate)}&url=${encodeURIComponent(details.url)}&profile=${encodeURIComponent(label)}`
-      );
-      chrome.tabs.update(details.tabId, { url: warnUrl });
-      return;
-    }
-  }
+  if (!enabled || domainSet.size === 0) return "";
+  const host = parsed.hostname.toLowerCase();
+  if (NEVER_BLOCKED.some((n) => host === n || host.endsWith(`.${n}`)) || isAllowedHost(host)) return "";
+  return listedName(host);
 }
 
-chrome.webNavigation.onBeforeNavigate.addListener((details) => checkNavigation(details, "before"));
-chrome.webNavigation.onCommitted.addListener((details) => checkNavigation(details, "committed"));
+/* The browser's blocker stopped the request: the tab shows its error page, which we replace with ours. */
+chrome.webNavigation.onErrorOccurred.addListener(async (details) => {
+  const name = await blockedName(details);
+  if (name) await showWarning(details.tabId, name, details.url);
+});
+
+/* What reaches a page without a new request (back/forward cache), or arrives before the rule is in place,
+ * is caught when it commits. Browsers without declarativeNetRequest are checked before navigating too. */
+chrome.webNavigation.onCommitted.addListener(async (details) => {
+  const name = await blockedName(details);
+  if (name) await showWarning(details.tabId, name, details.url);
+});
+if (!DNR?.updateDynamicRules) {
+  chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
+    const name = await blockedName(details);
+    if (name) await showWarning(details.tabId, name, details.url);
+  });
+}
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (msg?.type === "sync") {
@@ -313,6 +381,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         enabled = Boolean(msg.enabled);
         return chrome.storage.local.set({ enabled });
       })
+      .then(() => applyRules())
       .then(() => updateBadge())
       .then(() => sendResponse({ ok: true, enabled }));
     return true;
@@ -327,7 +396,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         return chrome.storage.local.set({ profileMode, customUrl, allowlist: [...allowlist], etag: null });
       })
       .then(() => syncFeed(true))
-      .then(sendResponse);
+      .then(async (res) => {
+        await applyRules();  // the allow list changed even if the list could not be fetched
+        sendResponse(res);
+      });
     return true;
   }
   if (msg?.type === "allowOnce" && msg.host) {
@@ -339,6 +411,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
           ? chrome.storage.session.set({ sessionAllowed: [...sessionAllowed] })
           : undefined;
       })
+      .then(() => applyProceedRules())
       .then(() => sendResponse({ ok: true }));
     return true;
   }

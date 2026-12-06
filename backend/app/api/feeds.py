@@ -223,7 +223,12 @@ def guard_label(profile: str, cats: str) -> str:
     return "custom" if cats.strip() else (profile.strip().lower() or "security")
 
 
-def _render_guard(session: Session, profile: str = "security", cats: str = "", security: bool = True) -> tuple[bytes, str]:
+def _render_guard(session: Session, profile: str = "security", cats: str = "", security: bool = True,
+                  fmt: str = "prefixes") -> tuple[bytes, str]:
+    """The extension's list. ``prefixes``: sorted 16-hex SHA-256 prefixes (Guard 0.2.x hashes each visited name);
+    ``domains``: the names themselves, for Guard 0.3+, which hands them to the browser's own blocker
+    (declarativeNetRequest) so a listed site is stopped before any request leaves. Both are the same public list
+    (CC0 / CC BY 4.0); neither tells us what anyone visits."""
     if cats.strip():
         domains, _, has_content = _collect_custom_domains(session, cats, security)
         label = "custom"
@@ -241,16 +246,14 @@ def _render_guard(session: Session, profile: str = "security", cats: str = "", s
             lic = THREAT_LICENSE
         label = p
 
-    prefixes = sorted({hashlib.sha256(d.encode("ascii")).hexdigest()[:16] for d in domains})
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-    payload = {
-        "version": now.isoformat().replace("+00:00", "Z"),
-        "profile": label,
-        "license": lic,
-        "prefix_hex_len": 16,
-        "count": len(prefixes),
-        "prefixes": prefixes,
-    }
+    payload = {"version": now.isoformat().replace("+00:00", "Z"), "profile": label, "license": lic}
+    if fmt == "domains":
+        names = sorted(set(domains))
+        payload |= {"count": len(names), "domains": names}
+    else:
+        prefixes = sorted({hashlib.sha256(d.encode("ascii")).hexdigest()[:16] for d in domains})
+        payload |= {"prefix_hex_len": 16, "count": len(prefixes), "prefixes": prefixes}
     body = json.dumps(payload, separators=(",", ":")).encode("utf-8")
     etag = f'"{hashlib.sha256(body).hexdigest()}"'
     return body, etag
@@ -262,11 +265,13 @@ def guard_index(
     profile: str = Query("security", description="Built-in profile: security (default), family, or business"),
     cats: str = Query("", description="Optional comma-separated custom categories (overrides profile)"),
     security: bool = Query(True, description="Include all confirmed CC0 security threats when cats is set"),
+    format: str = Query("prefixes", pattern="^(prefixes|domains)$",
+                        description="prefixes: SHA-256 prefixes (Guard 0.2); domains: the names (Guard 0.3+)"),
     session: Session = Depends(get_session),
     principal: Principal = Depends(get_principal),
     client=Depends(get_redis),
 ) -> Response:
-    body, etag = _render_guard(session, profile=profile, cats=cats, security=security)
+    body, etag = _render_guard(session, profile=profile, cats=cats, security=security, fmt=format)
     # The extension's hourly sync, counted like any list download (daily totals, never who): guard-<profile>.json
     record_feed(client, request, principal, f"guard-{guard_label(profile, cats)}.json")
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900"}
@@ -281,9 +286,10 @@ def guard_index_head(
     profile: str = Query("security"),
     cats: str = Query(""),
     security: bool = Query(True),
+    format: str = Query("prefixes", pattern="^(prefixes|domains)$"),
     session: Session = Depends(get_session),
 ) -> Response:
-    _, etag = _render_guard(session, profile=profile, cats=cats, security=security)
+    _, etag = _render_guard(session, profile=profile, cats=cats, security=security, fmt=format)
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900", "Content-Type": "application/json"}
     return Response(status_code=304 if request.headers.get("if-none-match") == etag else 200, headers=headers)
 

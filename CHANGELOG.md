@@ -5,6 +5,17 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Browser extension
+- **Cat-Egory Guard 0.3.0 blocks before the page loads.** The list goes to the browser's own blocker
+  (`declarativeNetRequest`, one dynamic rule with the list's names; subdomains included, the allow list and
+  cat-egory.org excluded), so a listed site gets no request at all, not even for its favicon, and the warning page
+  replaces the browser's "blocked" page. 0.2.x hashed each visited name and redirected the tab afterwards, so a fast
+  site could start loading. "Proceed anyway" adds a session rule for that site; turning protection off removes the
+  rule. Tested in Chromium: direct, subdomain and redirect navigations blocked with zero requests, one count each;
+  10,000 names load into the rule in about 25 ms. The new permission makes Chrome ask once when updating.
+- `GET /api/v1/feeds/guard.json?format=domains` returns the names instead of SHA-256 prefixes (the default,
+  `format=prefixes`, stays for 0.2.x). Same public list; nothing about the browser is sent either way.
+
 ### Operations
 - The crawler's VPS tunnel is in Prometheus: `container_metrics.py` reads the last handshake and the bytes inside
   wg-exit (`wg show … latest-handshakes`/`transfer`, never commands that print keys) as `category_wg_exit_*`, the

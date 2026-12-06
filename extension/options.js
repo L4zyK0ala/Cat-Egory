@@ -6,7 +6,7 @@ async function load() {
   document.getElementById("customUrl").value = data.customUrl || "";
   document.getElementById("allowlist").value = Array.isArray(data.allowlist) ? data.allowlist.join("\n") : "";
   if (data.count) {
-    document.getElementById("summary").textContent = `Yüklü önek: ${Number(data.count).toLocaleString("tr-TR")}`;
+    document.getElementById("summary").textContent = `Listedeki alan adı: ${Number(data.count).toLocaleString("tr-TR")}`;
   }
 }
 
@@ -52,8 +52,8 @@ document.getElementById("form").addEventListener("submit", async (e) => {
   if (res?.ok) {
     const count = Number(res.count || 0).toLocaleString("tr-TR");
     msg.className = "msg ok";
-    msg.textContent = `Ayarlar kaydedildi. ${count} yerel alan adı öneki yüklendi.`;
-    document.getElementById("summary").textContent = `Yüklü önek: ${count}`;
+    msg.textContent = `Ayarlar kaydedildi. Listede ${count} alan adı var.`;
+    document.getElementById("summary").textContent = `Listedeki alan adı: ${count}`;
     // Show the allow list as stored (URLs pasted into it are reduced to hostnames).
     const stored = await chrome.storage.local.get(["allowlist"]);
     if (Array.isArray(stored.allowlist)) document.getElementById("allowlist").value = stored.allowlist.join("\n");

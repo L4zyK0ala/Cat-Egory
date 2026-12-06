@@ -5,11 +5,16 @@ Cat-Egory's open **CC0 1.0** confirmed threat index.
 
 ## Privacy Guarantee
 
-- The extension makes **only one** periodic network request: `GET https://api.cat-egory.org/api/v1/feeds/guard.json`
-  (hourly, cached with `ETag`), which downloads compact 8-byte SHA-256 prefixes of active confirmed threats (~20 KB).
-- Every visited hostname is hashed **locally inside your browser** using Web Crypto (`SHA-256`) and checked against
-  the local prefix set.
-- **No browsing history, URL or hostname ever leaves your device.**
+- The extension makes **only one** periodic network request:
+  `GET https://api.cat-egory.org/api/v1/feeds/guard.json?format=domains` (hourly, cached with `ETag`). It downloads
+  the chosen list, which is public anyway (CC0 / CC BY 4.0); nothing about your browser is sent.
+- Since 0.3.0 the list is handed to the browser's own blocker (`declarativeNetRequest`): a listed site, or any of its
+  subdomains, is stopped **before any request is sent to it**, and the extension's warning page is shown instead.
+  0.2.x hashed each visited name and redirected the tab, so a fast site could start loading for a moment.
+- **No browsing history, URL or hostname ever leaves your device.** "Proceed anyway" allows that site until the
+  browser closes; the allow list in the options excludes names (and their subdomains) for good.
+- The `declarativeNetRequest` permission is why the browser asks again when updating from 0.2.x ("block content on
+  any page").
 
 ## Install
 
