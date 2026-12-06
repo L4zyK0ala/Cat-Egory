@@ -817,6 +817,13 @@ peer, key-only SSH and unattended upgrades (reboot at 04:30 when needed).
 - **Health:** wg-exit is healthy while the last handshake is under 3 minutes old (ContainerUnhealthy after 10
   minutes; a dead tunnel also stops crawling, so CrawlerOutage pages). Recreating wg-exit needs egress-proxy
   recreated too (`make up` does both).
+- **Metrics and alerts:** `container_metrics.py` (`make container-metrics` after changing it) reads the tunnel inside
+  wg-exit with `wg show wg0 latest-handshakes` and `transfer`, never the commands that print keys:
+  `category_wg_exit_peers`, `…_latest_handshake_timestamp_seconds`, `…_received_bytes_total` (the pages fetched)
+  and `…_sent_bytes_total`; the Containers dashboard's "VPS exit tunnel" row shows them. Warnings:
+  WgExitHandshakeStale (no handshake for 10 minutes), WgExitPeers (not exactly one peer), WgExitTrafficUnusual
+  (over 1 MB/s and four times the week's hourly average for 30 minutes). These see the tunnel only; what happens on
+  the VPS itself (logins, its own traffic) needs a look there: SSH accepts only the home address, key only.
 - **Turn off:** remove `/etc/cat-egory/wg-exit/wg-exit.env` and `sudo make up`: egress-proxy is back on the
   `egress` network and leaves from home again.
 

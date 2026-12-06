@@ -101,3 +101,44 @@ def test_write_replaces_the_file_atomically(tmp_path):
     assert (tmp_path / cm.OUT_NAME).read_text() == "new\n"
     assert [p.name for p in tmp_path.iterdir()] == [cm.OUT_NAME]
     assert oct((tmp_path / cm.OUT_NAME).stat().st_mode & 0o777) == "0o644"
+
+
+def test_the_vps_tunnel_is_read_from_the_wg_exit_container():
+    calls = []
+
+    def wg(name):
+        calls.append(name)
+        return {"peers": 1, "handshake": 1765000000, "received": 20_000_000, "sent": 900_000}
+
+    text = cm.collect([container("wg-exit", pid=0), container("worker", pid=0),
+                       container("wg-exit", status="exited", service="wg-exit")], 1765000100.0, wg=wg).render()
+    assert calls == ["cat-egory-wg-exit-1"]  # only the running wg-exit container is asked
+    assert 'category_wg_exit_peers{name="cat-egory-wg-exit-1",project="cat-egory",service="wg-exit"} 1' in text
+    assert 'category_wg_exit_latest_handshake_timestamp_seconds{name="cat-egory-wg-exit-1"' in text
+    assert "category_wg_exit_received_bytes_total{" in text and "# TYPE category_wg_exit_sent_bytes_total counter" in text
+    # no tunnel yet, or wg failed: nothing about it, the rest still written
+    quiet = cm.collect([container("wg-exit", pid=0)], 1.0, wg=lambda name: None).render()
+    assert "category_wg_exit" not in quiet and "category_container_state" in quiet
+
+
+def test_wg_output_is_parsed_and_keys_are_never_asked_for(monkeypatch):
+    assert cm.parse_wg("Abc=\t1765000000\n", "Abc=\t123\t45\n") == {
+        "peers": 1, "handshake": 1765000000, "received": 123, "sent": 45}
+    assert cm.parse_wg("Abc=\t0\n", "Abc=\t0\t0\n")["handshake"] == 0  # never shook hands
+    assert cm.parse_wg("garbage", "Abc=\tx\t1\n") is None
+    seen = []
+
+    class Done:
+        returncode, stdout = 0, "Abc=\t1765000000\n"
+
+    def run(args, **kw):
+        seen.append(args)
+        out = Done()
+        if args[-1] == "transfer":
+            out.stdout = "Abc=\t10\t20\n"
+        return out
+
+    monkeypatch.setattr(cm.subprocess, "run", run)
+    assert cm.wg_stats("cat-egory-wg-exit-1") == {"peers": 1, "handshake": 1765000000, "received": 10, "sent": 20}
+    assert [a[-1] for a in seen] == ["latest-handshakes", "transfer"]
+    assert not any(word in a for a in seen for word in ("dump", "showconf", "private-key", "preshared-keys"))

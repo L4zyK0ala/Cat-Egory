@@ -18,6 +18,9 @@ env:            ## create .env with random secrets
 
 up:             ## build and start the stack
 	$(COMPOSE) up -d --build
+	@# alert rules and the Alertmanager config are bind-mounted files: a changed file does not recreate the container,
+	@# so tell both to read them again (Prometheus keeps the old rules if the new ones do not load)
+	-$(COMPOSE) kill -s SIGHUP prometheus alertmanager
 
 # `make up` keeps cached layers, so `apk upgrade` / `apt-get upgrade` steps do not run again and package fixes from
 # the CVE watch never arrive. This pulls the base images and builds without the cache. SERVICES=postgres limits it.

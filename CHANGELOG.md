@@ -5,6 +5,14 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Operations
+- The crawler's VPS tunnel is in Prometheus: `container_metrics.py` reads the last handshake and the bytes inside
+  wg-exit (`wg show … latest-handshakes`/`transfer`, never commands that print keys) as `category_wg_exit_*`, the
+  Containers dashboard has a "VPS exit tunnel" row, and three warnings watch it (WgExitHandshakeStale, WgExitPeers,
+  WgExitTrafficUnusual). Run `make container-metrics` to install the new collector.
+- `make up` now tells Prometheus and Alertmanager to reload their bind-mounted files (SIGHUP). Until now a changed
+  `alerts.yml` was not loaded until Prometheus restarted, so ThreatListUnchanged (2026-12-04) never ran.
+
 ### Threats
 - A certificate-log look-alike whose page the model calls parked is watched (re-checked weekly) instead of reviewed,
   however sure the model is; before, it needed 0.90 or a second model from 0.70. Reviewers kept "parked" on all

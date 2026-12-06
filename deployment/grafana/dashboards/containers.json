@@ -979,6 +979,140 @@
     }
    ],
    "id": 15
+  },
+  {
+   "type": "row",
+   "title": "VPS exit tunnel",
+   "gridPos": {
+    "x": 0,
+    "y": 42,
+    "w": 24,
+    "h": 1
+   },
+   "collapsed": false,
+   "panels": [],
+   "id": 16
+  },
+  {
+   "type": "stat",
+   "title": "Last handshake",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 0,
+    "y": 43,
+    "w": 6,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "s",
+     "decimals": 0,
+     "color": {
+      "mode": "thresholds"
+     },
+     "thresholds": {
+      "mode": "absolute",
+      "steps": [
+       {
+        "color": "green",
+        "value": null
+       },
+       {
+        "color": "orange",
+        "value": 180
+       },
+       {
+        "color": "red",
+        "value": 600
+       }
+      ]
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "reduceOptions": {
+     "calcs": [
+      "lastNotNull"
+     ],
+     "fields": "",
+     "values": false
+    },
+    "colorMode": "value",
+    "graphMode": "none",
+    "textMode": "auto",
+    "justifyMode": "auto"
+   },
+   "targets": [
+    {
+     "expr": "time() - category_wg_exit_latest_handshake_timestamp_seconds",
+     "refId": "A",
+     "instant": true
+    }
+   ],
+   "id": 17,
+   "description": "Seconds since the crawler's WireGuard tunnel last shook hands with the VPS (every 2 minutes while traffic flows)."
+  },
+  {
+   "type": "timeseries",
+   "title": "Tunnel traffic",
+   "datasource": {
+    "type": "prometheus",
+    "uid": "prometheus"
+   },
+   "gridPos": {
+    "x": 6,
+    "y": 43,
+    "w": 18,
+    "h": 8
+   },
+   "fieldConfig": {
+    "defaults": {
+     "unit": "Bps",
+     "custom": {
+      "lineWidth": 1,
+      "fillOpacity": 10,
+      "showPoints": "never",
+      "spanNulls": true,
+      "drawStyle": "line",
+      "stacking": {
+       "mode": "none",
+       "group": "A"
+      }
+     },
+     "color": {
+      "mode": "palette-classic"
+     }
+    },
+    "overrides": []
+   },
+   "options": {
+    "legend": {
+     "displayMode": "list",
+     "placement": "bottom",
+     "showLegend": true
+    },
+    "tooltip": {
+     "mode": "multi",
+     "sort": "desc"
+    }
+   },
+   "targets": [
+    {
+     "expr": "rate(category_wg_exit_received_bytes_total[5m])",
+     "refId": "A",
+     "legendFormat": "from the VPS (pages)"
+    },
+    {
+     "expr": "rate(category_wg_exit_sent_bytes_total[5m])",
+     "refId": "B",
+     "legendFormat": "to the VPS"
+    }
+   ],
+   "id": 18
   }
  ]
 }

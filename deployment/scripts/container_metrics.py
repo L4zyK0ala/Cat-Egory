@@ -25,6 +25,11 @@ never reads half a file. Metrics (``name``, ``project``, ``service`` on each):
   inactive file cache, what the OOM killer weighs), ``category_container_memory_limit_bytes``,
   ``category_container_oom_kills_total``
 * ``category_container_metrics_last_success_timestamp_seconds`` (no labels): ContainerMetricsStale watches it
+* the crawler's VPS tunnel, read inside the running ``wg-exit`` container with ``wg show wg0 latest-handshakes`` and
+  ``wg show wg0 transfer`` (never ``dump`` or ``showconf``, which print keys): ``category_wg_exit_peers``,
+  ``category_wg_exit_latest_handshake_timestamp_seconds``, ``category_wg_exit_received_bytes_total`` (from the VPS:
+  the pages fetched) and ``category_wg_exit_sent_bytes_total``. Alerts WgExitHandshakeStale, WgExitPeers and
+  WgExitTrafficUnusual watch them; the dashboard's "VPS exit tunnel" row shows them.
 """
 from __future__ import annotations
 
@@ -59,7 +64,13 @@ HELP = {
     "category_container_memory_limit_bytes": ("gauge", "Memory limit (only when one is set)."),
     "category_container_oom_kills_total": ("counter", "Processes the OOM killer ended inside the container."),
     "category_container_metrics_last_success_timestamp_seconds": ("gauge", "When container_metrics.py last wrote."),
+    "category_wg_exit_peers": ("gauge", "Peers on the crawler's VPS tunnel (one: the VPS)."),
+    "category_wg_exit_latest_handshake_timestamp_seconds": ("gauge", "Last WireGuard handshake with the VPS."),
+    "category_wg_exit_received_bytes_total": ("counter", "Bytes received through the VPS tunnel."),
+    "category_wg_exit_sent_bytes_total": ("counter", "Bytes sent through the VPS tunnel."),
 }
+WG_SERVICE = "wg-exit"  # deployment/docker-compose.vps-exit.yml
+WG_IFACE = "wg0"
 
 
 @dataclass
@@ -156,9 +167,34 @@ def read_cgroup(path: Path) -> dict[str, float]:
     return out
 
 
+def parse_wg(handshakes: str, transfer: str) -> dict[str, int] | None:
+    """``wg show <if> latest-handshakes`` ("<public key>\\t<epoch>" per peer) and ``transfer`` ("<key>\\t<rx>\\t<tx>")
+    -> peers, the newest handshake and the summed bytes. None when the output does not look like that."""
+    try:
+        hs = [line.split("\t") for line in handshakes.splitlines() if line.strip()]
+        tr = [line.split("\t") for line in transfer.splitlines() if line.strip()]
+        return {"peers": len(hs), "handshake": max((int(h[1]) for h in hs), default=0),
+                "received": sum(int(x[1]) for x in tr), "sent": sum(int(x[2]) for x in tr)}
+    except (IndexError, ValueError):
+        return None
+
+
+def wg_stats(container_name: str) -> dict[str, int] | None:
+    """Read the tunnel's handshake and byte counts inside ``container_name`` (the wg-exit container)."""
+    out = []
+    for what in ("latest-handshakes", "transfer"):  # never "dump"/"showconf": they print the private and preshared keys
+        res = subprocess.run([DOCKER, "exec", container_name, "wg", "show", WG_IFACE, what],  # noqa: S603
+                             stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=15)
+        if res.returncode != 0:
+            return None
+        out.append(res.stdout)
+    return parse_wg(*out)
+
+
 def collect(containers: list[dict], now: float, proc_root: Path = PROC_ROOT,
-            cgroup_root: Path = CGROUP_ROOT) -> Metrics:
-    """Build every metric from ``docker inspect`` output plus the running containers' cgroups."""
+            cgroup_root: Path = CGROUP_ROOT, wg=None) -> Metrics:
+    """Build every metric from ``docker inspect`` output plus the running containers' cgroups; ``wg(name)`` reads
+    the VPS tunnel of a running wg-exit container (``wg_stats``; tests pass a stand-in)."""
     m = Metrics()
     for c in containers:
         conf_labels = (c.get("Config") or {}).get("Labels") or {}
@@ -180,6 +216,12 @@ def collect(containers: list[dict], now: float, proc_root: Path = PROC_ROOT,
         if status != "running":
             m.add("category_container_exit_code", labels, int(state.get("ExitCode") or 0))
             continue
+        if wg is not None and labels["service"] == WG_SERVICE and (tunnel := wg(labels["name"])):
+            m.add("category_wg_exit_peers", labels, tunnel["peers"])
+            if tunnel["handshake"]:  # 0 = never shook hands
+                m.add("category_wg_exit_latest_handshake_timestamp_seconds", labels, tunnel["handshake"])
+            m.add("category_wg_exit_received_bytes_total", labels, tunnel["received"])
+            m.add("category_wg_exit_sent_bytes_total", labels, tunnel["sent"])
         pid = int(state.get("Pid") or 0)
         cg = cgroup_dir(pid, proc_root, cgroup_root) if pid > 0 else None
         if cg is None:
@@ -223,7 +265,7 @@ def write(text: str, directory: Path = TEXTFILE_DIR) -> None:
 
 
 def run_once(print_only: bool) -> None:
-    text = collect(docker_inspect(), time.time()).render()
+    text = collect(docker_inspect(), time.time(), wg=wg_stats).render()
     if print_only:
         sys.stdout.write(text)
     else:

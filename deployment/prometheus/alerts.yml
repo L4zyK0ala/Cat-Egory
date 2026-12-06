@@ -188,6 +188,35 @@ groups:
       # Warnings only: the outages they lead to already page (SchedulerStopped, CrawlerOutage, ApiDown ...); these say
       # which container. Only Cat-egory's containers; the dashboard shows every project's. Silent until the service
       # runs (`make container-metrics`): the metrics exist from its first write on.
+      # The crawler's VPS tunnel (deployment/vps-exit/, read by container_metrics.py). While it is down the kill
+      # switch stops every crawl, so CrawlerOutage follows; this says why.
+      - alert: WgExitHandshakeStale
+        expr: time() - category_wg_exit_latest_handshake_timestamp_seconds > 600
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "No handshake with the exit VPS for 10 minutes: the crawler cannot reach any site"
+          telegram: "VPS çıkış tüneli 10 dakikadır el sıkışmadı; tarayıcı sitelere ulaşamıyor. make wg-exit-check"
+      - alert: WgExitPeers
+        expr: category_wg_exit_peers != 1
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "The exit tunnel has {{ $value }} peers instead of one (the VPS)"
+          telegram: "VPS çıkış tünelinde {{ $value }} eş var, olması gereken bir (VPS)."
+      # Four times the week's hourly average and over 1 MB/s: more than the crawler's bursts (about 75 kB/s on average
+      # in December 2026). Nobody else can use the tunnel without our keys, so a spike is a crawler bug or a leak.
+      - alert: WgExitTrafficUnusual
+        expr: >
+          (rate(category_wg_exit_received_bytes_total[1h]) + rate(category_wg_exit_sent_bytes_total[1h])) > 1e6
+          and (rate(category_wg_exit_received_bytes_total[1h]) + rate(category_wg_exit_sent_bytes_total[1h]))
+          > 4 * avg_over_time((rate(category_wg_exit_received_bytes_total[1h])
+                               + rate(category_wg_exit_sent_bytes_total[1h]))[7d:1h])
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Exit tunnel traffic is four times the week's average"
+          telegram: "VPS çıkış tünelinde trafik haftalık ortalamanın dört katı; tarayıcıyı ve VPS'i kontrol edin."
       - alert: ContainerMetricsStale
         expr: time() - category_container_metrics_last_success_timestamp_seconds > 300
         for: 10m
