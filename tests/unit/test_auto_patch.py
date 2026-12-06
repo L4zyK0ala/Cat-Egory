@@ -215,3 +215,11 @@ def test_nothing_fixable_is_quiet(tmp_path, monkeypatch):
     monkeypatch.setattr(cve, "send", sent.append)
     monkeypatch.setattr(cve, "heartbeat", beats.append)
     assert ap.main([]) == 0 and sent == [] and beats == ["security.auto_patch"]
+
+
+def test_dry_run_plan_names_the_image_and_its_services(stack):
+    own = ap.own_images(stack)
+    lines = ap.plan(own, [finding("CVE-1"), finding("CVE-2")])
+    assert lines == ["would rebuild cat-egory/backend:dev, then restart if the new image fixes something: api, worker"
+                     " (next make up: migrate)"]
+    assert ap.plan(own, []) == ["would rebuild: nothing"]

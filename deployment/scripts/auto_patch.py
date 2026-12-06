@@ -176,6 +176,20 @@ def message(o: Outcome) -> str:
     return "\n".join(lines)
 
 
+def plan(own: dict[str, list[Service]], targets: list) -> list[str]:
+    """What tonight's run would do, per image (for --dry-run)."""
+    images = sorted({f.image for f in targets})
+    if not images:
+        return ["would rebuild: nothing"]
+    lines = []
+    for image in images:
+        restart = [s.name for s in own[image] if not s.one_shot]
+        later = [s.name for s in own[image] if s.one_shot]
+        lines.append(f"would rebuild {image}, then restart if the new image fixes something: {', '.join(restart)}"
+                     + (f" (next make up: {', '.join(later)})" if later else ""))
+    return lines
+
+
 # ---------------------------------------------------------------------------------------------------------- steps
 
 def git(*args: str) -> str:
@@ -332,8 +346,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.dry_run:
         for f, imgs in cve.grouped(targets):
             print(cve.line(f, imgs))
-        builders = sorted({next(s.name for s in own[f.image] if s.builds) for f in targets})
-        print(f"would rebuild: {', '.join(builders) or 'nothing'}")
+        print("\n".join(plan(own, targets)))
         return 0
     if not targets:
         cve.heartbeat(HEARTBEAT)
