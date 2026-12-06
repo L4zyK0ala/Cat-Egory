@@ -23,9 +23,9 @@ import redis
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
-from classification.engine import BRAND_WATCH_SOURCE
+from classification.engine import BRAND_WATCH_SOURCE, harmless_registrable
 from common.config import Settings, get_settings
-from common.domains import proxy_copy_name
+from common.domains import DomainError, normalize_domain, proxy_copy_name
 from common.logging import configure_logging
 from database.models import DataSource, Domain, DomainSourceRecord, ScanReason
 
@@ -149,9 +149,18 @@ def scan_mirrors(
 
 
 def store(hits: list[tuple[str, str]], client: redis.Redis, settings: Settings, session_factory) -> int:
-    """Admit (dedupe, hourly cap) and add the hits. Database and Redis I/O: runs in a worker thread."""
+    """Admit (dedupe, hourly cap) and add the hits. Database and Redis I/O: runs in a worker thread. A name under a
+    registrable domain a person already found harmless several times is dropped first (classification.engine
+    harmless_registrable), so it does not use the hourly budget either."""
     queued = 0
     for name, label in hits:
+        try:
+            registrable = normalize_domain(name).registrable
+        except DomainError:
+            registrable = None
+        with session_factory() as session:
+            if harmless_registrable(session, registrable):
+                continue
         if not admit(client, name, settings):
             continue
         with session_factory() as session, session.begin():

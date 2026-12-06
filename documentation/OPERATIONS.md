@@ -492,7 +492,15 @@ back to a person. (About 80 % of look-alike names are parked.) No threat flag is
 reviewer's flags on such pages were inconsistent (none, "suspicious", or "look-alike"), and the page proves nothing
 yet, so a flag waits for a person when the page changes. Older open reviews:
 `$DC exec api python -m backend.cli triage-lookalikes [--yes]` (the dry run says why the rest stay open; an unsure
-"parked" that a later answer contradicted stays with a person). Liveness: heartbeat `ct-watch.stream`, alert
+"parked" that a later answer contradicted stays with a person).
+
+**Names a person already judged harmless.** A short brand token can match an unrelated owner everywhere: "teb"
+(TEB) matched every subdomain of teb.pl, a Polish school group, and each one went to review. Once a person has
+decided `HARMLESS_AFTER` (3) certificate-log look-alikes under one registrable name and none of them was flagged,
+new names under it are not queued again (`classification.engine.harmless_registrable`; checked before the hourly
+budget is used), and `triage-lookalikes` closes the open ones. Any threat record under that name brings it back to
+people. Shared hosting platforms missing from the public suffix list (`temporary.site`, `mybluehost.me`, …:
+`SHARED_HOSTING`) are never judged as a whole, as every subdomain there is a different customer's site. Liveness: heartbeat `ct-watch.stream`, alert
 `CtWatchStopped`. To pause it: `$DC stop certstream ct-watch`.
 
 Parsing the CT logs costs about one CPU core, so one host should run one relay. `certstream` also joins the

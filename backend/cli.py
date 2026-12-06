@@ -311,18 +311,28 @@ def _lookalike_verdicts(session: Session):
 def triage_lookalikes(session: Session, *, dry_run: bool = False) -> tuple[list[str], dict[str, int]]:
     """Close open look-alike reviews whose page the model calls parked with auto-approve confidence and no risk
     beyond the name (the rule new classifications follow, classification.engine.parked_check). The domains stay
-    watched: re-checked every ``lookalike_recheck_days``; a changed page comes back to a person. Returns the
-    closed domains and how many of the rest were left, by reason."""
-    from classification.engine import watch_parked_lookalike
+    watched: re-checked every ``lookalike_recheck_days``; a changed page comes back to a person. Certificate-log
+    look-alikes under a registrable name a person already found harmless (classification.engine
+    harmless_registrable) are closed too. Returns the closed domains and how many of the rest were left, by reason."""
+    from classification.engine import close_lookalike_reviews, harmless_registrable, watch_parked_lookalike
     from database.models import Domain
 
     settings = get_settings()
-    names, left = [], {}
+    names, left, harmless = [], {}, {}
     for task, pred, verdict in list(_lookalike_verdicts(session)):
+        domain = session.get(Domain, task.domain_id)
+        if verdict != "parked" and (task.reason == "brand_lookalike" or task.reason.startswith("lookalike_of:")):
+            reg = domain.registrable_domain
+            if reg not in harmless:
+                harmless[reg] = harmless_registrable(session, reg)
+            if harmless[reg]:  # a person found this registrable harmless several times already
+                names.append(domain.normalized_domain)
+                if not dry_run:
+                    close_lookalike_reviews(session, domain, f"harmless registrable {reg}: decided before")
+                continue
         if verdict != "parked":
             left[verdict] = left.get(verdict, 0) + 1
             continue
-        domain = session.get(Domain, task.domain_id)
         names.append(domain.normalized_domain)
         if not dry_run:
             watch_parked_lookalike(session, domain, f"parked look-alike (prediction {pred.id}); watched",
@@ -701,7 +711,8 @@ def main(argv: list[str] | None = None) -> int:
             elif args.command == "triage-lookalikes":
                 names, left = triage_lookalikes(session, dry_run=not args.yes)
                 verb = "closed" if args.yes else "dry run: would close"
-                print(f"{verb} {len(names)} parked look-alike reviews" + (f": {', '.join(names[:10])} ..." if names else ""))
+                print(f"{verb} {len(names)} parked or already-judged look-alike reviews"
+                      + (f": {', '.join(names[:10])} ..." if names else ""))
                 hints = {"second_opinion": "parked, 0.70-0.89 sure: run second-opinion",
                          "low_confidence": "parked, under 0.70: a person decides",
                          "models_disagree": "the second model disagreed: a person decides",

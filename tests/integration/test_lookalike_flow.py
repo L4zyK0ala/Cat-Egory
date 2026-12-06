@@ -8,7 +8,7 @@ from integrations import lookalike
 from integrations.brand_watch import default_watchlist
 from integrations.ct_watch import handle
 from integrations.engine import sync
-from tests.integration.test_classification import Scripted, make_scan, run
+from tests.integration.test_classification import Scripted, domain, make_scan, run
 from tests.integration.test_integrations import approved
 
 TOP_CSV = b"GlobalRank,TldRank,Domain\n1,1,google.com\n2,2,amazon.com\n3,3,wikipedia.org\n"
@@ -202,3 +202,52 @@ def test_a_second_opinion_queued_twice_asks_the_model_once(engine, top_source):
     assert (first.calls, again.calls) == (1, 0)
     with Session(engine) as s:
         assert cli.second_opinion_tasks(s) == []
+
+
+def test_a_registrable_already_judged_harmless_is_not_queued_again(engine, top_source, capsys):
+    """teb.pl: a Polish school group; every subdomain matched the "teb" token and went to a person."""
+    from sqlalchemy import select
+
+    from backend import cli
+    from classification.engine import harmless_registrable
+    from database.models import ReviewStatus, ReviewTask, ThreatIntelligence
+
+    def judged(name):  # the watcher queued it, a person decided its look-alike review, with no threat flag
+        queued([name])
+        out = run(engine, make_scan(engine, name), Scripted(primary_category="education", confidence=0.95))
+        assert out.reason == "brand_lookalike"
+        with Session(engine) as s, s.begin():
+            for t in s.scalars(select(ReviewTask).where(ReviewTask.status == ReviewStatus.OPEN)):
+                t.status = ReviewStatus.DONE
+
+    def queued(names):
+        return handle(names, default_watchlist(), fakeredis.FakeRedis(), Settings(_env_file=None), sessionmaker(bind=engine))
+
+    for name in ("portal.teb.pl", "moodle.teb.pl"):
+        judged(name)
+    with Session(engine) as s:
+        assert not harmless_registrable(s, "teb.pl")  # two are not enough
+    judged("rekrutacja.teb.pl")
+    with Session(engine) as s:
+        assert harmless_registrable(s, "teb.pl")
+        assert not harmless_registrable(s, "temporary.site")  # shared hosting: every subdomain a different site
+    assert queued(["dziennik.teb.pl"]) == 0
+    assert queued(["teb-giris.com"]) == 1  # another registrable still comes
+
+    # an open review under it from before is closed by the triage command
+    with Session(engine) as s, s.begin():  # as if the watcher had queued it before the rule
+        from database.models import DataSource, DomainSourceRecord
+        make_scan(engine, "kursy.teb.pl")
+        src = s.scalar(select(DataSource.id).where(DataSource.slug == "ct-brand-watch"))
+        s.add(DomainSourceRecord(domain_id=domain(engine, "kursy.teb.pl").id, source_id=src))
+    run(engine, make_scan(engine, "kursy.teb.pl"), Scripted(primary_category="education", confidence=0.95))
+    with Session(engine) as s:
+        names, _ = cli.triage_lookalikes(s, dry_run=True)
+    assert "kursy.teb.pl" in names
+
+    # a threat flag anywhere under it brings it back to people
+    from classification.engine import record_threats
+    with Session(engine) as s, s.begin():
+        record_threats(s, s.merge(domain(engine, "moodle.teb.pl")), ["phishing"])
+    with Session(engine) as s:
+        assert not harmless_registrable(s, "teb.pl") and s.scalar(select(ThreatIntelligence.id)) is not None

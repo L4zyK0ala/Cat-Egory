@@ -5,6 +5,17 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Threats
+- Certificate-log look-alikes under a registrable name a person already judged harmless (3 decided, none flagged)
+  are no longer queued: "teb" matched every subdomain of the Polish school group teb.pl. Any threat record under the
+  name lifts it; shared hosting missing from the public suffix list (temporary.site, mybluehost.me, …) is never
+  judged as a whole. `triage-lookalikes --yes` closes the open ones.
+- A certificate-log look-alike whose page the model calls parked is watched (re-checked weekly) instead of reviewed,
+  however sure the model is; before, it needed 0.90 or a second model from 0.70. Reviewers kept "parked" on all
+  400 such pages in two weeks. No threat flag is set automatically; a page that turns into something comes back
+  to a person, and an unsure "parked" that a later answer contradicted stays open. `triage-lookalikes --yes`
+  settles the open queue.
+
 ### Browser extension
 - **Cat-Egory Guard 0.3.0 blocks before the page loads.** The list goes to the browser's own blocker
   (`declarativeNetRequest`, one dynamic rule with the list's names; subdomains included, the allow list and
@@ -15,6 +26,8 @@ release may contain breaking changes.
   10,000 names load into the rule in about 25 ms. The new permission makes Chrome ask once when updating.
 - `GET /api/v1/feeds/guard.json?format=domains` returns the names instead of SHA-256 prefixes (the default,
   `format=prefixes`, stays for 0.2.x). Same public list; nothing about the browser is sent either way.
+- Cat-Egory Guard 0.2.2 is published on all three stores: Chrome Web Store, Firefox Add-ons and Microsoft Edge
+  Add-ons (2026-12-05). The README, `extension/README.md` and the site's setup page link to them.
 
 ### Operations
 - The crawler's VPS tunnel is in Prometheus: `container_metrics.py` reads the last handshake and the bytes inside
@@ -24,23 +37,12 @@ release may contain breaking changes.
 - `make up` now tells Prometheus and Alertmanager to reload their bind-mounted files (SIGHUP). Until now a changed
   `alerts.yml` was not loaded until Prometheus restarted, so ThreatListUnchanged (2026-12-04) never ran.
 
-### Threats
-- A certificate-log look-alike whose page the model calls parked is watched (re-checked weekly) instead of reviewed,
-  however sure the model is; before, it needed 0.90 or a second model from 0.70. Reviewers kept "parked" on all
-  400 such pages in two weeks. No threat flag is set automatically; a page that turns into something comes back
-  to a person, and an unsure "parked" that a later answer contradicted stays open. `triage-lookalikes --yes`
-  settles the open queue.
-
 ### Classification
 - Illegal-betting mirrors from `ct-mirror-watch` no longer fill the review queue: an `illegal-gambling` answer is
   published from 0.50 confidence (reviewers kept 187 of 187 in a week), and a parked mirror whose name says betting
   is labelled `illegal-gambling` by a rule (origin `rule`, source `cat-egory-mirror-rule`), as the reviewer chose.
   Threat claims, prompt injection and a person's category still go to review. `backend.cli settle-mirrors [--yes]`
   applies it to reviews opened before. The accuracy page's "Registry rule" is now "Rule (registry, betting mirror)".
-
-### Browser extension
-- Cat-Egory Guard 0.2.2 is published on all three stores: Chrome Web Store, Firefox Add-ons and Microsoft Edge
-  Add-ons (2026-12-05). The README, `extension/README.md` and the site's setup page link to them.
 
 ### Site
 - The setup page (`/integrations`) has a "Browser" section with the three stores' official badges, unmodified

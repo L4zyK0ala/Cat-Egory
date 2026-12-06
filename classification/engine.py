@@ -19,7 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
-from sqlalchemy import ColumnElement, or_, select, update
+from sqlalchemy import ColumnElement, func, or_, select, update
 from sqlalchemy.orm import Session
 
 from ai_providers.base import AIProvider
@@ -305,6 +305,31 @@ def close_lookalike_reviews(session: Session, domain: Domain, note: str) -> int:
     for task in tasks:
         task.status, task.decided_at, task.decision_note = ReviewStatus.SKIPPED, datetime.now(UTC), note
     return len(tasks)
+
+
+# Hosting where every subdomain is a different customer's site, missing from the public suffix list (so the
+# registrable name is the platform): never judged as a whole. Found among open look-alike reviews on 2026-12-06.
+SHARED_HOSTING = frozenset({
+    "temporary.site", "mybluehost.me", "mybluehostin.me", "000webhostapp.com", "godaddysites.com", "square.site",
+    "framer.website", "webflow.io", "wixsite.com", "weebly.com", "glitch.me", "onrender.com", "replit.app", "surge.sh",
+    "r2.dev", "ngrok-free.app", "trycloudflare.com", "azurewebsites.net", "firebaseapp.com", "web.app",
+})
+HARMLESS_AFTER = 3  # certificate-log look-alikes under one registrable name, all decided, none ever flagged
+
+
+def harmless_registrable(session: Session, registrable: str | None) -> bool:
+    """Has a person already looked at ``HARMLESS_AFTER`` look-alikes under ``registrable`` (teb.pl: a Polish school
+    group whose every subdomain matched the "teb" token) and never flagged any of them? Then new names under it are
+    not queued again. A threat record of any kind under it, or a shared hosting platform, keeps it in the queue."""
+    if not registrable or registrable in SHARED_HOSTING:
+        return False
+    under = select(Domain.id).where(Domain.registrable_domain == registrable)
+    if session.scalar(select(ThreatIntelligence.id).where(ThreatIntelligence.domain_id.in_(under)).limit(1)):
+        return False
+    decided = session.scalar(select(func.count(func.distinct(ReviewTask.domain_id))).where(
+        ReviewTask.domain_id.in_(under), ReviewTask.status == ReviewStatus.DONE,
+        or_(ReviewTask.reason == "brand_lookalike", ReviewTask.reason.startswith("lookalike_of:")))) or 0
+    return decided >= HARMLESS_AFTER
 
 
 MIRROR_WATCH_SOURCE = "ct-mirror-watch"  # integrations/mirror_watch.py
