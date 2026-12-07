@@ -27,7 +27,7 @@ import time
 import httpx
 
 from .base import AIProvider, ProviderError
-from .schemas import ClassificationInput, Completion, ProviderHealth
+from .schemas import ClassificationInput, Completion, ProviderHealth, cached_tokens
 
 _RETRY_STATUSES = (429, 500, 502, 503, 504)
 _ERROR_KINDS = {401: "auth", 402: "credit", 403: "permission", 404: "config", 429: "rate"}
@@ -140,6 +140,7 @@ class OpenAICompatibleProvider(AIProvider):
             model=str(payload.get("model") or self._model),
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),
+            cached_input_tokens=cached_tokens(usage),
             request_id=payload.get("id") or resp.headers.get("x-request-id"),
             finish_reason=choice.get("finish_reason"),
         )

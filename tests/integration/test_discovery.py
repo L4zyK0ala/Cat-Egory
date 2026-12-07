@@ -301,6 +301,23 @@ def test_discovery_stops_at_the_daily_token_cap(engine, clean):
 
 
 
+def test_cached_input_tokens_count_three_percent(engine, clean):
+    from backend.app.discovery import tokens_since
+    from database.models import AIPrediction, ValidationStatus
+
+    with Session(engine) as s, s.begin():
+        approved(s, "test-top", TOP)
+        sync(s, "test-top", data=CSV, entry=TOP)
+        d = s.scalar(select(Domain).limit(1))
+        for cached in (3000, None, 9999):  # 9999 > input: never counts below zero
+            s.add(AIPrediction(domain_id=d.id, provider="evren", model="m", prompt_version="1", taxonomy_version="1",
+                               validation_status=ValidationStatus.VALID, input_tokens=7000,
+                               cached_input_tokens=cached, output_tokens=500))
+    with Session(engine) as s:
+        # 4000 + 90 + 500, then 7000 + 500, then 0 + 210 + 500
+        assert tokens_since(s, datetime.now(UTC) - timedelta(hours=1)) == 4590 + 7500 + 710
+
+
 def test_discovery_waits_while_evrens_daily_limit_is_used_up(engine, clean, quota_gate):
     with Session(engine) as s, s.begin():
         approved(s, "test-top", TOP)

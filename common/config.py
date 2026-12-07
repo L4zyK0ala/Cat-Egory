@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     evren_deadline_seconds: float = Field(
         default=270.0, description="total time for one EVREN call incl. retries and waiting for an in-flight request; "
                                    "keep 2x below the classify task's 600 s soft limit (second opinion)")
+    evren_thinking: bool | None = Field(
+        default=None,
+        description="Send thinking=true/false with every EVREN chat call; unset = the key's own default. Thinking is "
+                    "billed as output and shares max_tokens with the answer. Compare both first "
+                    "(evaluation compare --models qwen3.8-flash-next,qwen3.8-flash-next:nothink).",
+    )
     evren_json_mode: bool = Field(
         default=False,
         description="Send response_format={'type':'json_object'}. Off until the gateway is verified to support it.",
@@ -68,7 +74,8 @@ class Settings(BaseSettings):
     openai_supports_images: bool = Field(default=False, description="send the screenshot (vision models only)")
     openai_temperature: float | None = Field(default=None, ge=0, le=2, description="sent only when set")
 
-    @field_validator("openai_temperature", "openai_model", "openai_second_model", mode="before")
+    @field_validator("openai_temperature", "openai_model", "openai_second_model", "evren_thinking",
+                     mode="before")
     @classmethod
     def _empty_is_unset(cls, value):
         """compose passes an unset variable as an empty string"""

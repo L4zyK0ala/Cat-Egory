@@ -73,6 +73,7 @@ class AIProvider(abc.ABC):
         result.model = completion.model or self.model
         result.raw_text = completion.text
         result.input_tokens, result.output_tokens = completion.input_tokens, completion.output_tokens
+        result.cached_input_tokens = completion.cached_input_tokens
         result.request_id = completion.request_id
 
         parsed = parse_answer(completion.text, self.taxonomy, data.domain)

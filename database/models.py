@@ -536,6 +536,7 @@ class AIPrediction(Base):
     used_screenshot: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     raw_response: Mapped[dict | None] = mapped_column(JSONB)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer)  # part of input_tokens read from the prompt cache
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     request_id: Mapped[str | None] = mapped_column(String(100))
@@ -577,6 +578,7 @@ class ModelComparison(Base):
     injection_suspected: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
     raw_response: Mapped[dict | None] = mapped_column(JSONB)
     input_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer)  # part of input_tokens read from the prompt cache
     output_tokens: Mapped[int | None] = mapped_column(Integer)
     latency_ms: Mapped[int | None] = mapped_column(Integer)
     request_id: Mapped[str | None] = mapped_column(String(100))

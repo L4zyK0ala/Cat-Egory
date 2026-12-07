@@ -27,8 +27,9 @@ def _mock(settings: Settings) -> AIProvider:
     return MockProvider(max_text_chars=settings.max_text_chars, max_html_chars=settings.max_html_chars)
 
 
-def evren_provider(settings: Settings, model: str) -> EvrenProvider:
-    """An EVREN client for ``model`` with the production settings (key, timeouts, limits, prompt sizes)."""
+def evren_provider(settings: Settings, model: str, *, thinking: bool | None = None) -> EvrenProvider:
+    """An EVREN client for ``model`` with the production settings (key, timeouts, limits, prompt sizes).
+    ``thinking`` overrides ``evren_thinking`` (used by model comparisons)."""
     return EvrenProvider(
         api_key=settings.evren_api_key.get_secret_value() if settings.evren_api_key else None,
         base_url=settings.evren_base_url, model=model, timeout=settings.evren_timeout_seconds,
@@ -38,6 +39,7 @@ def evren_provider(settings: Settings, model: str) -> EvrenProvider:
         max_html_chars=settings.max_html_chars,
         quota_gate=_quota.quota_gate(settings), quota_reset_utc_hour=settings.evren_quota_reset_utc_hour,
         concurrency_gate=_quota.concurrency_gate(settings),
+        thinking=settings.evren_thinking if thinking is None else thinking,
     )
 
 

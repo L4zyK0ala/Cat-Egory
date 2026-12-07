@@ -137,6 +137,17 @@ class ValidationStatus(StrEnum):
     PROVIDER_ERROR = "provider_error"
 
 
+def cached_tokens(usage: dict) -> int | None:
+    """Input tokens read from the prompt cache, as OpenAI-compatible gateways report them
+    (``prompt_tokens_details.cached_tokens``, or DeepSeek's ``prompt_cache_hit_tokens``); None if not reported."""
+    details = usage.get("prompt_tokens_details")
+    for value in ((details or {}).get("cached_tokens") if isinstance(details, dict) else None,
+                  usage.get("prompt_cache_hit_tokens"), usage.get("cached_tokens")):
+        if isinstance(value, int) and not isinstance(value, bool) and value >= 0:
+            return value
+    return None
+
+
 @dataclass(slots=True)
 class Completion:
     """Raw answer from a provider before parsing."""
@@ -147,6 +158,7 @@ class Completion:
     output_tokens: int | None = None
     request_id: str | None = None
     finish_reason: str | None = None
+    cached_input_tokens: int | None = None  # part of input_tokens read from the gateway's prompt cache
 
 
 @dataclass(slots=True)
@@ -163,6 +175,7 @@ class ProviderResult:
     used_screenshot: bool = False
     injection_signals: list[str] = field(default_factory=list)
     input_tokens: int | None = None
+    cached_input_tokens: int | None = None
     output_tokens: int | None = None
     latency_ms: int | None = None
     request_id: str | None = None

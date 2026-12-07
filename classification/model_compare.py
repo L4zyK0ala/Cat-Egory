@@ -46,16 +46,30 @@ STOP_KINDS = ("auth", "credit", "permission", "rate", "config")
 MODEL_KINDS = ("rate",)
 
 
+# A model name may end in one of these to ask it with EVREN's thinking switch set; the answers are stored under the
+# full name ("qwen3.8-flash-next:nothink"), so both ways of asking one model sit side by side in the report.
+THINKING_SUFFIXES = {":think": True, ":nothink": False}
+
+
+def split_model(name: str) -> tuple[str, bool | None]:
+    """"model:nothink" -> ("model", False); "model:think" -> ("model", True); "model" -> ("model", None)."""
+    for suffix, thinking in THINKING_SUFFIXES.items():
+        if name.endswith(suffix):
+            return name[:-len(suffix)], thinking
+    return name, None
+
+
 def check_models(raw: str) -> list[str]:
     """Comma-separated model names -> list (order kept, duplicates removed). Only models known to work through the
-    gateway (``ai_providers.evren.KNOWN_MODELS``) are accepted, so a typo cannot burn calls on errors."""
+    gateway (``ai_providers.evren.KNOWN_MODELS``) are accepted, so a typo cannot burn calls on errors. A name may
+    end in ``:think`` or ``:nothink`` (``THINKING_SUFFIXES``)."""
     models = list(dict.fromkeys(m.strip() for m in raw.split(",") if m.strip()))
     if not models:
         raise ValueError("no models given")
-    retired = [m for m in models if m in RETIRED_MODELS]
+    retired = [m for m in models if split_model(m)[0] in RETIRED_MODELS]
     if retired:
-        raise ValueError("; ".join(f"{m} is {RETIRED_MODELS[m]}" for m in retired))
-    unknown = [m for m in models if m not in KNOWN_MODELS]
+        raise ValueError("; ".join(f"{m} is {RETIRED_MODELS[split_model(m)[0]]}" for m in retired))
+    unknown = [m for m in models if split_model(m)[0] not in KNOWN_MODELS]
     if unknown:
         raise ValueError(f"unknown model(s) {', '.join(unknown)}; known: {', '.join(KNOWN_MODELS)}")
     return models
@@ -63,7 +77,8 @@ def check_models(raw: str) -> list[str]:
 
 def takes_images(model: str) -> bool | None:
     """True / False for models in the capability table, None for others (e.g. a test double)."""
-    return KNOWN_MODELS[model]["images"] if model in KNOWN_MODELS else None
+    base = split_model(model)[0]
+    return KNOWN_MODELS[base]["images"] if base in KNOWN_MODELS else None
 
 
 # ----------------------------------------------------------------------------- planning
@@ -163,7 +178,8 @@ def record(session: Session, target: Target, model: str, result: ProviderResult,
         confidence=Decimal(str(round(out.confidence, 3))) if out else None,
         screenshot_available=screenshot_available, used_screenshot=result.used_screenshot,
         injection_suspected=bool(result.injection_signals), raw_response=result.raw_json,
-        input_tokens=result.input_tokens, output_tokens=result.output_tokens, latency_ms=result.latency_ms,
+        input_tokens=result.input_tokens, cached_input_tokens=result.cached_input_tokens,
+        output_tokens=result.output_tokens, latency_ms=result.latency_ms,
         request_id=result.request_id,
     )
     session.add(row)
@@ -363,7 +379,8 @@ def render(sites: list[Site], models: list[str], answers: dict[tuple[str, str], 
 def make_provider(settings, model: str) -> AIProvider:
     from ai_providers.registry import evren_provider
 
-    return evren_provider(settings, model)
+    base, thinking = split_model(model)
+    return evren_provider(settings, base, thinking=thinking)
 
 
 def make_store(settings):

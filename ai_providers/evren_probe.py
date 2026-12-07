@@ -4,6 +4,7 @@
     python -m ai_providers.evren_probe moderation   # the moderation endpoint on three fixed sample texts
     python -m ai_providers.evren_probe clef         # the decision endpoint (/v1/systemone) on one sample text
     python -m ai_providers.evren_probe quota        # the account's token and credit status
+    python -m ai_providers.evren_probe cache        # the classification prompt twice: prompt cache and thinking
     python -m ai_providers.evren_probe terms        # the terms of use this key accepted, in full
 
 Nothing here classifies a site or changes the database. The key is sent only to the gateway and never printed.
@@ -16,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import time
 
 import httpx
 
@@ -108,11 +110,57 @@ def decision(http: httpx.Client, model: str = DECISION_MODEL) -> int:
 
 
 def quota(http: httpx.Client) -> int:
+    """``remaining_cr`` in /v1/quota can read "0" while the balance is positive (EVREN's 25M guide, Dec 2026); the
+    ``X-Evren-Credits-Remaining`` header that API answers carry is the figure to trust, so it is printed too."""
     base, headers = _auth()
     r = http.get(f"{base}/v1/quota", headers=headers)
     print(f"GET /v1/quota -> HTTP {r.status_code}")
+    for k, v in _headers_of_interest(r).items():
+        print(f"header {k}: {v}")
     print(_body(r, 2000))
+    balance = http.get(f"{base}/api/v1/billing/balance", headers=headers)
+    print(f"\nGET /api/v1/billing/balance -> HTTP {balance.status_code}")
+    if balance.status_code < 400:
+        print(_body(balance, 1000))
     return 0 if r.status_code < 400 else 1
+
+
+def cache(http: httpx.Client, model: str, thinking: bool | None) -> int:
+    """Send the production system prompt twice with a tiny made-up page (no real site) and print each answer's
+    ``usage``, time and credit headers: the second call should report cached input tokens if the gateway's prompt
+    cache works for this model, and output tokens show what thinking costs."""
+    from ai_providers.prompting import build_prompt
+    from ai_providers.schemas import ClassificationInput, cached_tokens
+    from classification.taxonomy import default_taxonomy
+
+    base, headers = _auth()
+    page = ClassificationInput(url="https://example.com/", domain="example.com", final_url="https://example.com/",
+                               http_status=200, title="Example Domain",
+                               text="This domain is for use in illustrative examples in documents.")
+    system, user, _ = build_prompt(page, default_taxonomy())
+    body: dict = {"model": model, "max_tokens": 4096, "stream": False,
+                  "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if thinking is not None:
+        body["thinking"] = thinking
+    print(f"model {model}, thinking {'not sent' if thinking is None else thinking}, "
+          f"system prompt {len(system)} characters")
+    for attempt in (1, 2):
+        started = time.monotonic()
+        r = http.post(f"{base}/v1/chat/completions", headers=headers, json=body, timeout=300.0)
+        took = time.monotonic() - started
+        print(f"\n[{attempt}] POST /v1/chat/completions -> HTTP {r.status_code} in {took:.1f} s")
+        for k, v in _headers_of_interest(r).items():
+            print(f"header {k}: {v}")
+        if r.status_code >= 400:
+            print(_body(r, 1000))
+            return 1
+        payload = r.json()
+        usage = payload.get("usage") or {}
+        choice = (payload.get("choices") or [{}])[0]
+        print("usage:", json.dumps(usage, ensure_ascii=False))
+        print(f"cached input tokens: {cached_tokens(usage)}  finish_reason: {choice.get('finish_reason')}")
+        print("answer:", ((choice.get("message") or {}).get("content") or "")[:300].replace("\n", " "))
+    return 0
 
 
 def terms(http: httpx.Client) -> int:
@@ -143,6 +191,9 @@ def main(argv: list[str] | None = None) -> int:
     dec.add_argument("--model", default=DECISION_MODEL)
     sub.add_parser("quota", help="the account's token and credit status")
     sub.add_parser("terms", help="the terms of use and whether this key accepted them")
+    cac = sub.add_parser("cache", help="the classification prompt twice on a made-up page: prompt cache and thinking")
+    cac.add_argument("--model", default=get_settings().evren_model)
+    cac.add_argument("--thinking", choices=("on", "off", "default"), default="default")
     args = parser.parse_args(argv)
     with _client() as http:
         try:
@@ -152,6 +203,8 @@ def main(argv: list[str] | None = None) -> int:
                 return quota(http)
             if args.command == "terms":
                 return terms(http)
+            if args.command == "cache":
+                return cache(http, args.model, {"on": True, "off": False}.get(args.thinking))
             return decision(http, args.model) if args.command == "clef" else moderation(http, args.model)
         except httpx.HTTPError as exc:
             print(f"could not reach the gateway: {type(exc).__name__}", file=sys.stderr)

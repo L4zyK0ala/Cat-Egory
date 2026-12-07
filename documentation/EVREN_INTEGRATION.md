@@ -21,6 +21,9 @@ Verified on **2026-10-31** by a separate, working production client (not by this
 | Concurrency | `429` "en fazla 1 (or 2) eşzamanlı istek" per model and account (seen 28.11–01.12); an ordinary `rate` error, retried |
 | Response | standard `choices[0].message.content`, `usage.prompt_tokens/completion_tokens`, `id`; `model` may include a vendor prefix (`qwen/qwen3.8-flash-next`) |
 | `reasoning_effort` | accepted by some models |
+| Prompt cache | per EVREN's 25M guide (forum, 2026-12-04, not yet checked by us): a request's opening tokens are read from a cache when they match an earlier request, at 3 % of the daily limit and 5-50x below the input credit price. Anything that changes near the top (a date, a nonce) defeats it, so the classification prompt keeps its system message identical on every call since prompt version 2026-12-07.1. `evren_probe cache` sends it twice and shows what `usage` reports; the cached count is stored as `cached_input_tokens` and counts 3 % in our daily total |
+| `thinking` | per the same guide: `true`/`false` in the body switches hidden reasoning on or off; it is billed as output and shares `max_tokens` with the answer (a small limit gives an empty answer). Sent only when `CATEGORY_EVREN_THINKING` is set; compare first with `evaluation compare --models MODEL,MODEL:nothink` |
+| Credit balance | `remaining_cr` in `GET /v1/quota` can read "0" while the balance is positive; the `X-Evren-Credits-Remaining` header on API answers is the one to trust (`evren_probe quota` prints both) |
 
 Models seen working then:
 

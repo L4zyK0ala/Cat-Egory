@@ -107,7 +107,8 @@ def record_prediction(session: Session, domain: Domain, scan: ScanResult | None,
         description=out.description if out else None,
         requires_human_review=bool(out.requires_human_review) if out else True,
         used_screenshot=result.used_screenshot, raw_response=result.raw_json,
-        input_tokens=result.input_tokens, output_tokens=result.output_tokens, latency_ms=result.latency_ms,
+        input_tokens=result.input_tokens, cached_input_tokens=result.cached_input_tokens,
+        output_tokens=result.output_tokens, latency_ms=result.latency_ms,
         request_id=result.request_id,
     )
     session.add(pred)

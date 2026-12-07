@@ -26,7 +26,7 @@ from common.timeutil import next_quota_reset
 
 from .base import AIProvider, ProviderError
 from .quota import ConcurrencyGate, QuotaGate, busy_limit, is_daily_limit
-from .schemas import ClassificationInput, Completion, ProviderHealth
+from .schemas import ClassificationInput, Completion, ProviderHealth, cached_tokens
 
 # Models seen working through the gateway on 2026-10-31. Availability can change without notice: list what the
 # gateway serves now with `python -m ai_providers.evren_probe models` (in the worker).
@@ -59,12 +59,14 @@ class EvrenProvider(AIProvider):
     def __init__(self, *, api_key: str | None, base_url: str, model: str, timeout: float = 180.0,
                  deadline: float = 270.0, json_mode: bool = False, max_output_tokens: int = 3000,
                  max_attempts: int = 3, client: httpx.Client | None = None, quota_gate: QuotaGate | None = None,
-                 quota_reset_utc_hour: int = 0, concurrency_gate: ConcurrencyGate | None = None, **kwargs) -> None:
+                 quota_reset_utc_hour: int = 0, concurrency_gate: ConcurrencyGate | None = None,
+                 thinking: bool | None = None, **kwargs) -> None:
         super().__init__(**kwargs)
         self._api_key = api_key
         self._base_url = base_url.rstrip("/")
         self._model = model
         self._json_mode = json_mode
+        self._thinking = thinking  # None: leave it to the key's setting on the gateway
         self._max_output = min(max_output_tokens, KNOWN_MODELS.get(model, {}).get("max_output", max_output_tokens))
         self._max_attempts = max_attempts
         self._timeout = timeout
@@ -120,6 +122,8 @@ class EvrenProvider(AIProvider):
         body: dict = {"model": self._model, "messages": messages, "max_tokens": max_tokens, "stream": False}
         if self._json_mode:
             body["response_format"] = {"type": "json_object"}
+        if self._thinking is not None:
+            body["thinking"] = self._thinking  # EVREN's switch for the model's hidden reasoning (billed as output)
         headers = {
             "Authorization": f"Bearer {self._api_key}",
             "Content-Type": "application/json",
@@ -199,6 +203,7 @@ class EvrenProvider(AIProvider):
             model=model,
             input_tokens=usage.get("prompt_tokens"),
             output_tokens=usage.get("completion_tokens"),
+            cached_input_tokens=cached_tokens(usage),
             request_id=payload.get("id") or resp.headers.get("x-request-id"),
             finish_reason=choice.get("finish_reason"),
         )

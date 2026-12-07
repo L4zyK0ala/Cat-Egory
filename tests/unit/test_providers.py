@@ -104,6 +104,37 @@ def test_unknown_model_is_treated_as_text_only():
 
 
 @respx.mock
+def test_thinking_switch_is_sent_only_when_set():
+    route = respx.post(URL).mock(return_value=httpx.Response(200, json=_completion(_answer())))
+    _provider().classify(_input())
+    assert "thinking" not in json.loads(route.calls.last.request.content)  # the key's own default
+    _provider(thinking=False).classify(_input())
+    assert json.loads(route.calls.last.request.content)["thinking"] is False
+
+
+@pytest.mark.parametrize(("usage", "cached"), [
+    ({"prompt_tokens": 1200, "completion_tokens": 150, "prompt_tokens_details": {"cached_tokens": 1000}}, 1000),
+    ({"prompt_tokens": 1200, "completion_tokens": 150, "prompt_cache_hit_tokens": 900}, 900),
+    ({"prompt_tokens": 1200, "completion_tokens": 150, "prompt_tokens_details": None}, None),
+    ({"prompt_tokens": 1200, "completion_tokens": 150}, None),
+])
+@respx.mock
+def test_cached_input_tokens_are_recorded(usage, cached):
+    body = _completion(_answer()) | {"usage": usage}
+    respx.post(URL).mock(return_value=httpx.Response(200, json=body))
+    result = _provider().classify(_input())
+    assert result.ok and result.input_tokens == 1200 and result.cached_input_tokens == cached
+
+
+def test_blank_thinking_setting_is_unset():
+    assert Settings(_env_file=None, evren_thinking="").evren_thinking is None
+    assert Settings(_env_file=None, evren_thinking="false").evren_thinking is False
+    provider = get_provider("evren", Settings(_env_file=None, ai_provider="evren", evren_api_key="k",
+                                              evren_thinking="false"))
+    assert provider._thinking is False
+
+
+@respx.mock
 def test_json_mode_flag():
     route = respx.post(URL).mock(return_value=httpx.Response(200, json=_completion(_answer())))
     _provider(json_mode=True).classify(_input())

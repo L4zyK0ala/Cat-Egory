@@ -98,14 +98,21 @@ def infra_failures_last_hour(session: Session, now: datetime | None = None) -> i
         ScanJob.status == JobStatus.FAILED, ScanJob.error_code.in_(INFRA_ERRORS), ScanJob.finished_at >= since)) or 0
 
 
+# EVREN counts input tokens read from its prompt cache as 3 % against the daily limit (its 25M guide, 4 Dec 2026).
+CACHED_QUOTA_PERCENT = 3
+
+
 def tokens_since(session: Session, since: datetime) -> int:
     """AI tokens (in + out) used since ``since`` by real providers (the offline mock costs nothing), including
-    model comparisons (``classification/model_compare.py``): they spend the same account's quota."""
+    model comparisons (``classification/model_compare.py``): they spend the same account's quota. Input tokens read
+    from the prompt cache count ``CACHED_QUOTA_PERCENT`` of their number (rounded up), as EVREN counts them."""
     total = 0
     for table in (AIPrediction, ModelComparison):
-        total += int(session.scalar(select(func.coalesce(func.sum(
-            func.coalesce(table.input_tokens, 0) + func.coalesce(table.output_tokens, 0)), 0))
-            .where(table.created_at >= since, table.provider != "mock")) or 0)
+        cached = func.least(func.coalesce(table.cached_input_tokens, 0), func.coalesce(table.input_tokens, 0))
+        counted = (func.coalesce(table.input_tokens, 0) - cached
+                   + (cached * CACHED_QUOTA_PERCENT + 99) // 100 + func.coalesce(table.output_tokens, 0))
+        total += int(session.scalar(select(func.coalesce(func.sum(counted), 0))
+                                    .where(table.created_at >= since, table.provider != "mock")) or 0)
     return total
 
 

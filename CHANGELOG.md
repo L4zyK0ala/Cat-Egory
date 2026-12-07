@@ -38,6 +38,13 @@ release may contain breaking changes.
   `alerts.yml` was not loaded until Prometheus restarted, so ThreatListUnchanged (2026-12-04) never ran.
 
 ### Classification
+- The classification prompt's system message is now the same on every call (prompt version `2026-12-07.1`): the
+  per-request marker code moved to the first line of the user message. EVREN can then read the ~3,000-token system
+  message from its prompt cache instead of at full price. Cached input tokens are stored (`cached_input_tokens`,
+  migration 0020) and count 3 % towards the daily token total, as EVREN counts them.
+- `CATEGORY_EVREN_THINKING` sends EVREN's thinking switch (unset: the key's default), and `evaluation compare`
+  takes `MODEL:nothink` / `MODEL:think` to measure both ways of asking one model side by side.
+  `evren_probe cache` shows whether the prompt cache works; `evren_probe quota` prints the credit header.
 - EVREN's "model busy" 429 ("en fazla 1 eşzamanlı istek") no longer loses calls: all workers share request slots
   per model through Redis, learn the limit the gateway states (2 normally, 1 when busy), and a refused call waits
   and asks again with the same Idempotency-Key within its deadline. On 2026-12-06 about 60 calls an hour failed
