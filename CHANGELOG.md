@@ -67,6 +67,7 @@ release may contain breaking changes.
   model is among them. `GET /api/v1/accuracy` adds `threats.active_domains_by_source`.
 
 ### Admin console
+- "Keep me signed in" now lasts 30 days instead of 7. Without it a sign-in still ends with the tab (at most 12 hours).
 - Moderation: "Change category" accepts a submission with another main category and up to five secondary ones
   (threat reports excepted), for a real site with a wrong proposal. On a new-domain suggestion the chosen category is
   published at once; the scan still runs.

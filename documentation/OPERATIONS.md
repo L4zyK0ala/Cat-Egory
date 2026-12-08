@@ -17,7 +17,7 @@ $DC exec crawler python -m crawler.selftest    # sandbox, isolation, proxy (inst
 ```
 
 **Admin UI sign-in.** Give an admin or moderator a password once, then sign in at the admin UI with email and
-password (`POST /api/v1/admin/session`): it returns a short-lived key (12 h, or 7 days with "keep me signed in"),
+password (`POST /api/v1/admin/session`): it returns a short-lived key (12 h, or 30 days with "keep me signed in"),
 revoked on sign-out. At most 5 wrong passwords per email per 15 minutes. Long-lived `cat_` keys still work for
 scripts ("Use an API key").
 

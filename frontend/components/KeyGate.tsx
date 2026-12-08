@@ -5,7 +5,7 @@ import { useT } from "./LocaleProvider";
 
 type Me = { user_id: number; role: string; scopes: string[] };
 
-/** Admin pages: sign in once with email and password (a short-lived key, kept in this tab or for 7 days on this
+/** Admin pages: sign in once with email and password (a short-lived key, kept in this tab or for 30 days on this
  *  device) or with an API key. Every admin page shares the same stored key. */
 export default function KeyGate({ api, children }: { api: string; children: (me: Me) => React.ReactNode }) {
   const t = useT();
@@ -83,7 +83,7 @@ export default function KeyGate({ api, children }: { api: string; children: (me:
                            placeholder={t("6-digit code (or a backup code)", "6 haneli kod (ya da bir yedek kod)")}
                            aria-label={t("Authenticator code", "Doğrulama kodu")} onChange={(e) => setOtp(e.target.value)} />}
         <label className="muted"><input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />{" "}
-          {t("Keep me signed in on this device for 7 days", "Bu cihazda 7 gün oturumum açık kalsın")}</label>
+          {t("Keep me signed in on this device for 30 days", "Bu cihazda 30 gün oturumum açık kalsın")}</label>
         <div className="row">
           <button type="submit" disabled={busy}>{t("Sign In", "Giriş Yap")}</button>
           <button type="button" className="secondary" onClick={() => { setMode("key"); setError(""); }}>{t("Use an API Key", "API Anahtarı Kullan")}</button>

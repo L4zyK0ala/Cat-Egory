@@ -43,7 +43,7 @@ def test_sign_in_gives_a_working_short_lived_key_and_sign_out_revokes_it(engine,
     assert client.get("/api/v1/admin/me", headers=headers).status_code == 401
 
     remembered = client.post(SIGN_IN, json={"email": "mod@example.org", "password": PASSWORD, "remember": True}).json()
-    assert datetime.fromisoformat(remembered["expires_at"]) - datetime.now(UTC) > timedelta(days=6)
+    assert datetime.fromisoformat(remembered["expires_at"]) - datetime.now(UTC) > timedelta(days=29)
 
 
 def test_wrong_passwords_are_limited_and_look_the_same(engine, client, clean):

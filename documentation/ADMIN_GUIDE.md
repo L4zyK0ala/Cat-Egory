@@ -20,7 +20,7 @@ $DC exec api python -m backend.cli revoke-sessions [--email you@example.org]
 
 `list-keys` shows each key as `active`, `expired` (past its expiry date; no longer accepted) or `revoked`;
 `--active` lists only the keys that still work. Every admin UI sign-in creates a `web sign-in` key (12 hours,
-7 days with "remember me"); `revoke-sessions` revokes all of them, signing every browser out.
+30 days with "remember me"); `revoke-sessions` revokes all of them, signing every browser out.
 
 The key (`cat_<prefix>_<secret>`) is printed **once**; only its hash is stored. Keep it in a password
 manager or an environment variable, never in the repository. A key's effective permissions are its scopes

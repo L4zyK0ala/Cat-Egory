@@ -1,6 +1,6 @@
 """Admin sign-in with email and password (admin instance only).
 
-A successful sign-in creates a short-lived API key ("web sign-in": 12 hours, or 7 days with ``remember``) with
+A successful sign-in creates a short-lived API key ("web sign-in": 12 hours, or 30 days with ``remember``) with
 the user's role scopes, so the admin UI never needs a long-lived ``cat_`` key pasted in. Everything else keeps
 working with Bearer keys as before. Sign-out revokes the key.
 
@@ -38,7 +38,7 @@ router = APIRouter(prefix="/api/v1/admin/session", tags=["admin"], dependencies=
 SESSION_KEY_NAME = "web sign-in"
 LOGIN_FAILURES = 5
 LOGIN_WINDOW = 900  # seconds
-SHORT, LONG = timedelta(hours=12), timedelta(days=7)
+SHORT, LONG = timedelta(hours=12), timedelta(days=30)
 STAFF = (Role.ADMIN, Role.MODERATOR)
 # Checked when the account does not exist or cannot sign in, so both cases take as long as a wrong password and
 # the response time does not reveal which e-mail addresses have accounts.
@@ -48,7 +48,7 @@ _NO_ACCOUNT_HASH = hash_password(secrets.token_urlsafe(32))
 class SignIn(BaseModel):
     email: str = Field(min_length=3, max_length=320)
     password: str = Field(min_length=1, max_length=1000)
-    remember: bool = Field(default=False, description="7 days instead of 12 hours")
+    remember: bool = Field(default=False, description="30 days instead of 12 hours")
     otp: str | None = Field(default=None, max_length=32,
                             description="6-digit code from the authenticator app, or a backup code (abcd-ef01-2345)")
 
