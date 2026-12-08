@@ -1,0 +1,14 @@
+// Maintenance page for cat-egory.org when the home server is offline (documentation/OPERATIONS.md, "Maintenance
+// page"). Deploy from this folder: npx wrangler@4 deploy
+// The route is the site only. api.cat-egory.org stays without a Worker: list downloads must fail with an error
+// (Pi-hole and AdGuard Home then keep their last list), never get an HTML page with status 200.
+{
+  "name": "cat-egory-maintenance",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "cat-egory.org/*", "zone_name": "cat-egory.org" }],
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
+  "observability": { "enabled": false }
+}

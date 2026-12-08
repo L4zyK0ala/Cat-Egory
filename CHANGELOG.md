@@ -30,6 +30,9 @@ release may contain breaking changes.
   Add-ons (2026-12-05). The README, `extension/README.md` and the site's setup page link to them.
 
 ### Operations
+- Maintenance page: a Cloudflare Worker (`deployment/maintenance-worker/`, deployed by hand with wrangler) shows a
+  page with Kostüm asleep instead of Cloudflare's error 1033 when the home server is offline. It is on the site only.
+  `api.cat-egory.org` keeps failing with an error, so list tools keep their last list.
 - The crawler's VPS tunnel is in Prometheus: `container_metrics.py` reads the last handshake and the bytes inside
   wg-exit (`wg show … latest-handshakes`/`transfer`, never commands that print keys) as `category_wg_exit_*`, the
   Containers dashboard has a "VPS exit tunnel" row, and three warnings watch it (WgExitHandshakeStale, WgExitPeers,

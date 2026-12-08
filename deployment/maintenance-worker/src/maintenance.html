@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="refresh" content="60">
+<meta name="robots" content="noindex">
+<title>Cat-Egory · Kısa bir kesinti</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M12 26 8 6l16 11M52 26l4-20-16 11' fill='%23858C97' stroke='%232A1E1A' stroke-width='3.5' stroke-linejoin='round'/%3E%3Cellipse cx='32' cy='36' rx='23' ry='20' fill='%23858C97' stroke='%232A1E1A' stroke-width='3.5'/%3E%3Ccircle cx='23' cy='33' r='6' fill='%23B9C96B' stroke='%232A1E1A' stroke-width='2.5'/%3E%3Ccircle cx='41' cy='33' r='6' fill='%23B9C96B' stroke='%232A1E1A' stroke-width='2.5'/%3E%3C/svg%3E">
+<style>
+/* the site's tokens (frontend/app/globals.css), copied because the origin with the real stylesheet is offline */
+:root {
+  --red: #C8352B; --red-deep: #9E2620; --bg: #FBF6EE; --panel: #FFFDF9; --text: #2A1E1A; --muted: #5C4A42;
+  --line: #E3D3BD; --radius: 16px; --shadow: 0 1px 2px rgba(42, 30, 26, .06), 0 8px 24px rgba(42, 30, 26, .07);
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, "Book Antiqua", Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --red: #E2574B; --red-deep: #F07A6F; --bg: #1B1412; --panel: #251B18; --text: #F4E8D6; --muted: #CDB9A6;
+    --line: #3E2E28; --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 10px 28px rgba(0, 0, 0, .3);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; min-height: 100vh; min-height: 100dvh; display: flex; flex-direction: column; background: var(--bg);
+  color: var(--text); font: 16px/1.6 var(--sans); }
+a { color: var(--red-deep); text-underline-offset: 3px; }
+header, main, footer { width: 100%; max-width: 640px; margin: 0 auto; padding: 0 16px; }
+header { display: flex; align-items: center; gap: 10px; min-height: 64px; border-bottom: 1px solid var(--line);
+  font: 700 1.2rem/1 var(--serif); }
+header b, footer b { color: var(--red); }
+main { flex: 1; padding-top: 28px; padding-bottom: 40px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 8px 20px 20px; }
+@media (min-width: 560px) { .card { padding: 12px 32px 28px; } }
+h1, h2 { font-family: var(--serif); line-height: 1.15; letter-spacing: -.01em; }
+h1 { font-size: clamp(1.7rem, 6vw, 2.3rem); margin: 0 0 12px; }
+h2 { font-size: 1.25rem; margin: 0 0 8px; }
+p { margin: 0 0 12px; }
+.muted { color: var(--muted); }
+.en { margin-top: 28px; padding-top: 20px; border-top: 1px solid var(--line); font-size: .95rem; }
+.en p:last-child, .card > p:last-child { margin-bottom: 0; }
+footer { padding-top: 16px; padding-bottom: 32px; font-size: 13px; color: var(--muted); }
+
+/* Kostüm asleep (CatNap in frontend/components/CatScene.tsx, drawn once as static SVG) */
+.nap { display: flex; justify-content: center; padding: 18px 0 14px; }
+.nap svg { display: block; width: min(220px, 62vw); height: auto; overflow: visible; }
+.kitty { --fur: #858C97; --white: #FBFAF7; --pink: #EFAFB0; --ink: #2A1E1A; }
+.kitty .fur { fill: var(--fur); stroke: var(--ink); stroke-width: 5; stroke-linejoin: round; }
+.kitty .white { fill: var(--white); }
+.kitty .outline { fill: none; stroke: var(--ink); stroke-width: 5; }
+.kitty .ear-in { fill: var(--pink); }
+.kitty .cheek { fill: var(--pink); opacity: .55; }
+.kitty .nose { fill: #E8949A; stroke: var(--ink); stroke-width: 2.5; stroke-linejoin: round; }
+.kitty .line, .kitty .whisker { stroke: var(--ink); stroke-width: 3.5; stroke-linecap: round; fill: none; }
+.kitty .whisker { stroke-width: 2.2; }
+.kitty .tail-o { stroke: var(--ink); stroke-width: 26; stroke-linecap: round; fill: none; }
+.kitty .tail { stroke: var(--fur); stroke-width: 16; stroke-linecap: round; fill: none; }
+.kitty .paw { fill: var(--white); stroke: var(--ink); stroke-width: 4; }
+.kitty .zzz { fill: var(--muted); font: 700 20px var(--serif); }
+.kitty .breathe, .kitty .zzz { transform-box: fill-box; }
+@media (prefers-reduced-motion: no-preference) {
+  .kitty .breathe { transform-origin: 50% 100%; animation: breathe 3.6s ease-in-out infinite; }
+  .kitty .zzz { opacity: 0; animation: float-up 3.6s ease-out infinite; }
+  .kitty .z2 { animation-delay: 1.2s; }
+  .kitty .z3 { animation-delay: 2.4s; }
+}
+@keyframes breathe { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.04); } }
+@keyframes float-up { 0% { opacity: 0; transform: translateY(8px) scale(.8); } 20% { opacity: 1; }
+  100% { opacity: 0; transform: translateY(-26px) scale(1.1); } }
+</style>
+</head>
+<body>
+<header>
+  <svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true">
+    <defs><clipPath id="logo-head"><ellipse cx="32" cy="36" rx="23" ry="20"/></clipPath></defs>
+    <path d="M12 26 8 6l16 11M52 26l4-20-16 11" fill="#858C97" stroke="#2A1E1A" stroke-width="3.5" stroke-linejoin="round"/>
+    <path d="M13 20 11 11l8 6zM51 20l2-9-8 6z" fill="#EFAFB0"/>
+    <ellipse cx="32" cy="36" rx="23" ry="20" fill="#858C97"/>
+    <path clip-path="url(#logo-head)" d="M32 30c-1 4-2 7-6 9-5 3-10 5-11 12h34c-1-7-6-9-11-12-4-2-5-5-6-9z" fill="#FBFAF7"/>
+    <ellipse cx="32" cy="36" rx="23" ry="20" fill="none" stroke="#2A1E1A" stroke-width="3.5"/>
+    <circle cx="23" cy="33" r="6" fill="#B9C96B" stroke="#2A1E1A" stroke-width="2.5"/>
+    <circle cx="41" cy="33" r="6" fill="#B9C96B" stroke="#2A1E1A" stroke-width="2.5"/>
+    <circle cx="23.8" cy="33.6" r="3" fill="#2A1E1A"/>
+    <circle cx="41.8" cy="33.6" r="3" fill="#2A1E1A"/>
+    <path d="M29.5 41h5l-2.5 3z" fill="#E8949A" stroke="#2A1E1A" stroke-width="1.2" stroke-linejoin="round"/>
+  </svg>
+  <span>Cat-<b>Egory</b></span>
+</header>
+<main>
+  <div class="card">
+    <div class="nap" aria-hidden="true">
+      <svg class="kitty" viewBox="0 0 280 170">
+        <defs>
+          <clipPath id="nap-body"><ellipse cx="124" cy="118" rx="80" ry="42"/></clipPath>
+          <clipPath id="nap-head"><ellipse cx="0" cy="0" rx="36" ry="30"/></clipPath>
+        </defs>
+        <text class="zzz z1" x="214" y="52">z</text>
+        <text class="zzz z2" x="230" y="34">z</text>
+        <text class="zzz z3" x="248" y="18">Z</text>
+        <g class="breathe">
+          <path class="tail-o" d="M52 132L28 146"/>
+          <path class="tail" d="M52 132L28 146"/>
+          <ellipse class="fur" cx="124" cy="118" rx="80" ry="42"/>
+          <path class="white" clip-path="url(#nap-body)" d="M52 140c40 20 120 20 150 0v30H52z"/>
+          <ellipse class="outline" cx="124" cy="118" rx="80" ry="42"/>
+          <ellipse class="paw" cx="168" cy="152" rx="14" ry="8"/>
+          <ellipse class="paw" cx="194" cy="154" rx="14" ry="8"/>
+          <g transform="translate(186 118) rotate(10)">
+            <polygon class="fur" points="-31,-10 -29,-47 -5,-26"/>
+            <polygon class="ear-in" points="-26,-16 -25,-38 -11,-26"/>
+            <polygon class="fur" points="31,-10 29,-47 5,-26"/>
+            <polygon class="ear-in" points="26,-16 25,-38 11,-26"/>
+            <ellipse class="fur" cx="0" cy="0" rx="36" ry="30"/>
+            <path class="white" clip-path="url(#nap-head)" d="M0-12C-3-3-6 3-13 8-23 14-30 22-32 34H32C30 22 23 14 13 8 6 3 3-3 0-12Z"/>
+            <ellipse class="outline" cx="0" cy="0" rx="36" ry="30"/>
+            <circle class="cheek" cx="-22" cy="9" r="6"/>
+            <circle class="cheek" cx="22" cy="9" r="6"/>
+            <path class="line" d="M-21-4q7 6 14 0M7-4q7 6 14 0"/>
+            <path class="nose" d="M-5 7h10l-5 6z"/>
+            <path class="line" d="M0 13q-4 6-9 3M0 13q4 6 9 3"/>
+            <path class="whisker" d="M-24 9-50 4M-24 14-50 18M24 9 50 4M24 14 50 18"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <h1>Cat-Egory kısa bir süre kapalı</h1>
+    <p>Site evdeki bir sunucuda çalışıyor. Elektrik ya da internet kesildiğinde site de kapanıyor. Güncelleme sırasında da birkaç dakika açılmayabilir.</p>
+    <p>Sunucu geri gelince bu sayfa kendiliğinden kaybolur. Sayfa dakikada bir kendini yeniliyor.</p>
+    <p class="muted">Liste adresleri (api.cat-egory.org) bu sürede hata döner. Pi-hole ve AdGuard Home gibi araçlar indirme başarısız olunca ellerindeki son listeyle çalışmaya devam eder.</p>
+
+    <section class="en" lang="en">
+      <h2>Cat-Egory is offline for a moment</h2>
+      <p>The site runs on a server at home. It goes offline when the power or the internet is cut, and for a few minutes during updates.</p>
+      <p>This page goes away by itself when the server is back. It reloads every minute.</p>
+      <p class="muted">The list addresses (api.cat-egory.org) return an error meanwhile. Pi-hole, AdGuard Home and similar tools keep using the last list they downloaded.</p>
+    </section>
+  </div>
+</main>
+<footer>
+  Cat-<b>Egory</b> · <a href="https://github.com/L4zyK0ala/Cat-Egory">GitHub</a>
+</footer>
+</body>
+</html>

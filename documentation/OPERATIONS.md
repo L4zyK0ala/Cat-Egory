@@ -952,6 +952,35 @@ before `crawl`.
 Celery beat stores its last-run times in the `beatdata` volume, so a restart or rebuild does not delay hourly
 tasks (feeds, source syncs) by up to an hour.
 
+### Maintenance page (home server offline)
+
+When the home server is off (power or internet cut) Cloudflare cannot reach the tunnel and shows its own error 1033.
+`deployment/maintenance-worker/` is a small Cloudflare Worker on `cat-egory.org/*` that passes every request to the
+origin unchanged. Only when the origin cannot answer (530, 52x, or 502/503/504 while `make up` restarts the
+containers) does a page load get a self-contained maintenance page: status 503 with `Retry-After: 60`, Kostüm
+asleep, Turkish and English, reloading itself every minute. Scripts, styles and data requests keep the origin's
+own error. The page loads nothing, because the origin with the real stylesheet is the thing that is down.
+
+`api.cat-egory.org` has no Worker on purpose. Pi-hole, AdGuard Home and the other list tools treat a failed download
+as "keep the last list". An HTML page with status 200 in its place could break someone's list.
+
+- **Test:** `node --test deployment/maintenance-worker/test/*.test.mjs` (Node 22, no packages). Open
+  `src/maintenance.html` in a browser to see the page.
+- **Deploy** (Cloudflare account; `npx` fetches wrangler):
+  `cd deployment/maintenance-worker && npx wrangler@4 login && npx wrangler@4 deploy`. Then, in the dashboard,
+  Workers Routes → `cat-egory.org/*` → *Request limit failure mode*: **Fail open**. The Free plan allows 100,000
+  Worker requests a day. Past that, fail open sends requests straight to the origin, so the site keeps working and
+  only the maintenance page is missing that day.
+- **Check after deploying:** the origin must still see visitors' own addresses, because the rate limits use them.
+  Open the site, then confirm that the origin logged your own public address for that request, not a Cloudflare
+  one. To see the page itself, stop the tunnel for a minute: `sudo $DC stop cloudflared`, then
+  `sudo $DC start cloudflared`. This takes the API offline for that minute too.
+- **Too many requests:** if the site gets near 100,000 requests a day, add a route `cat-egory.org/_next/*` with
+  *Worker: None*. Static files then skip the Worker. A page load is what needs the maintenance page.
+- **Undo:** delete the route in the dashboard, or `npx wrangler@4 delete` in that folder.
+- Only one Worker can serve a route. If another Worker is ever put in front of this site, the fallback has to
+  move into that Worker.
+
 ## 6. Upgrades
 
 ```bash

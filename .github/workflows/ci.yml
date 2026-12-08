@@ -69,6 +69,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run build
+      - name: Maintenance Worker tests
+        run: node --test ../deployment/maintenance-worker/test/*.test.mjs
 
   compose:
     name: Compose file is valid
