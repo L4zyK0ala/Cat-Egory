@@ -136,9 +136,9 @@ flowchart TD
   and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid. A
   [custom list builder](https://cat-egory.org/feeds) makes a list from any categories; the lists are also listed on
   [FilterLists](https://filterlists.com/lists/2902).
-- **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: every visited hostname is hashed
-  and compared with the list inside the browser, so no address leaves the device. Security, family, business or a
-  custom list. [Chrome Web Store](https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh) ·
+- **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: it downloads the chosen list and
+  hands it to the browser's own blocker, so a listed site is stopped before any request reaches it and no address
+  leaves the device. Security, family, business or a custom list. [Chrome Web Store](https://chromewebstore.google.com/detail/cat-egory-guard/gijbgonihkfbijbbimehhlgfflngkekh) ·
   [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/cat-egory-guard/) · [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk) ([extension/](extension/README.md)).
 - Read-only developer API keys without an account (daily quota).
 - Community reports, category suggestions, votes and moderation; corrections from trusted contributors apply at
@@ -300,8 +300,8 @@ herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile ke
   makine dışına da kopyalanır. Doğrulanmış tehditler USOM'a bildirilebilir.
 - **Yaş Mama:** Yerel sınıflandırıcı, kendini insan kararlarıyla kanıtladığı kategorilerde (şimdilik e-ticaret,
   haber, yazılım) yapay zekâya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekâya gider.
-- **Cat-Egory Guard:** Chrome, Edge, Brave ve Firefox için tarayıcı eklentisi. Ziyaret edilen adresler tarayıcının
-  içinde karşılaştırılır, hiçbir adres cihazdan çıkmaz.
+- **Cat-Egory Guard:** Chrome, Edge, Brave ve Firefox için tarayıcı eklentisi. Seçilen listeyi indirip tarayıcının
+  kendi engelleyicisine verir. Listedeki bir siteye hiç istek gitmez ve hiçbir adres cihazdan çıkmaz.
 
 Proje alfa aşamasındadır; tüm bileşenler tek makinede Docker üzerinde, gerçek tarama ve gerçek yapay zekâ
 sınıflandırmasıyla çalışır: [cat-egory.org](https://cat-egory.org).

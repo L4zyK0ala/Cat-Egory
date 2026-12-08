@@ -127,8 +127,8 @@ rpz:
 
       <h2 id="browser">{t("Browser Extension", "Tarayıcı eklentisi")}</h2>
       <div className="panel stack">
-        <p>{t("Cat-Egory Guard warns before a listed site opens: security, family, business or a custom list. Visited addresses are hashed and compared inside the browser; none leaves the device.",
-               "Cat-Egory Guard, listedeki bir site açılmadan önce uyarır: güvenlik, aile, iş yeri ya da özel liste. Ziyaret edilen adresler tarayıcının içinde özetlenip karşılaştırılır. Hiçbiri cihazdan çıkmaz.")}</p>
+        <p>{t("Cat-Egory Guard stops a listed site before it opens: security, family, business or a custom list. The extension downloads the list and the browser's own blocker applies it, so no visited address leaves the device.",
+               "Cat-Egory Guard, listedeki bir siteyi açılmadan durdurur: güvenlik, aile, iş yeri ya da özel liste. Eklenti listeyi indirir, tarayıcının kendi engelleyicisi uygular. Ziyaret edilen adreslerin hiçbiri cihazdan çıkmaz.")}</p>
         {/* The stores' own badges, unmodified (their rules): same height, a quarter of it as clear space, each a link
             to the listing. Files in public/badges. */}
         <div className="store-badges">
