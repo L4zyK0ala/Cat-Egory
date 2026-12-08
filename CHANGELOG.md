@@ -36,6 +36,9 @@ release may contain breaking changes.
   WgExitTrafficUnusual). Run `make container-metrics` to install the new collector.
 - `make up` now tells Prometheus and Alertmanager to reload their bind-mounted files (SIGHUP). Until now a changed
   `alerts.yml` was not loaded until Prometheus restarted, so ThreatListUnchanged (2026-12-04) never ran.
+- Monitor watch (`make monitor-watch`): a host timer checks every 5 minutes that Prometheus and Alertmanager run.
+  After a power cut on 2026-12-07 Docker left both exited and nothing alerted for 13 hours. On two failed checks in a
+  row it runs `docker compose start` for them and sends one Telegram message (one more if the start did not help).
 
 ### Classification
 - The classification prompt's system message is now the same on every call (prompt version `2026-12-07.1`): the

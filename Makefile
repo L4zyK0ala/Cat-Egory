@@ -11,7 +11,7 @@ COMPOSE = docker compose -f deployment/docker-compose.yml $(if $(NOSANDBOX),-f d
 	--env-file .env $(if $(PUBLIC),--profile public)
 PY ?= .venv/bin/python
 
-.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check patch-timer patch-check container-guard container-metrics container-metrics-check wg-exit-selftest wg-exit-vps wg-exit-check
+.PHONY: env up rebuild down logs ps test test-unit lint migrate seed sandbox-profile selftest backup backup-timer restore-test docker-after-vpn offsite-init offsite-check cve-timer cve-check patch-timer patch-check monitor-watch monitor-check container-guard container-metrics container-metrics-check wg-exit-selftest wg-exit-vps wg-exit-check
 
 env:            ## create .env with random secrets
 	./deployment/scripts/generate-env.sh
@@ -100,6 +100,15 @@ patch-timer:    ## install the nightly patch (03:30: rebuild own images with an 
 
 patch-check:    ## show what the nightly patch would rebuild now (changes nothing; needs sudo)
 	sudo python3 deployment/scripts/auto_patch.py --dry-run
+
+monitor-watch:  ## install the monitor watch (every 5 min: start Prometheus/Alertmanager if down, Telegram; needs sudo)
+	sed 's#@ROOT@#$(CURDIR)#' deployment/systemd/cat-egory-monitor-watch.service | sudo tee /etc/systemd/system/cat-egory-monitor-watch.service > /dev/null
+	sudo cp deployment/systemd/cat-egory-monitor-watch.timer /etc/systemd/system/
+	sudo systemctl daemon-reload
+	sudo systemctl enable --now cat-egory-monitor-watch.timer
+
+monitor-check:  ## say whether Prometheus and Alertmanager are up (starts, sends and remembers nothing; needs sudo)
+	sudo python3 deployment/scripts/monitor_watch.py --check
 
 container-metrics: ## install the per-container metrics service (state, health, restarts, CPU, memory -> Grafana "Containers"; needs sudo)
 	sudo install -d -m 755 /var/lib/node_exporter/textfile

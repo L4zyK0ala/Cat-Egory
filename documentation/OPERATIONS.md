@@ -909,6 +909,20 @@ when it is safe, so OS-package fixes reach our images without waiting for a pers
 - **Health:** the daily summary shows when it last completed; **AutoPatchStale** fires after 3 days without a
   complete run (a rollback or a failed build records none). Logs: `journalctl -u cat-egory-auto-patch`.
 
+**Monitor watch.** A stopped Prometheus sends no alert about itself: after a power cut (07.12.2026) Docker brought
+the stack back but left `prometheus` and `alertmanager` exited, and nothing alerted for 13 hours.
+`deployment/scripts/monitor_watch.py` runs on the host every 5 minutes (and 5 minutes after boot), outside the stack.
+- **Healthy:** both containers running and Prometheus answering `/-/ready` on its published port
+  (`CATEGORY_ADMIN_BIND` / `PROMETHEUS_PORT`).
+- **When not:** after two failed checks in a row (so the restarts of `make up` pass quietly) it runs
+  `docker compose start prometheus alertmanager` and checks again a minute later. `start` only starts containers
+  that exist: after `make down` it does nothing. A container stopped on purpose with `docker compose stop` is started
+  again, so use `make down` or `systemctl stop cat-egory-monitor-watch.timer` for maintenance.
+- **Messages:** one Telegram message per incident, saying whether the start fixed it; if it did not, one more when it
+  is over. Nothing while all is well. Same bot and chat as the alerts.
+- **Setup:** `make monitor-watch`; `make monitor-check` prints the current state (starts, sends and remembers
+  nothing). State: `/var/lib/cat-egory/monitor-watch/state.json`. Logs: `journalctl -u cat-egory-monitor-watch`.
+
 **Container guard.** Every Docker network, internal ones included, has an address on the host (its gateway). A
 container that is taken over can open any port the host listens on for all addresses (nginx and the projects behind
 it, dev servers, SSH, the DNS admin page), and one on an ordinary bridge also reaches the home network, the VPN peers

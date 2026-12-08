@@ -1,0 +1,11 @@
+# Installed by `make monitor-watch`, which fills in the repository path.
+[Unit]
+Description=Cat-egory monitor watch (Telegram when Prometheus or Alertmanager is down; starts them once)
+Wants=docker.service network-online.target
+After=docker.service network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+ExecStart=/usr/bin/python3 @ROOT@/deployment/scripts/monitor_watch.py
+TimeoutStartSec=5min
