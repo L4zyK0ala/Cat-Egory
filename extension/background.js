@@ -139,9 +139,8 @@ function parseAllowlist(raw) {
 }
 
 function isAllowedHost(host) {
-  if (sessionAllowed.has(host)) return true;
   for (const c of hostCandidates(host)) {
-    if (allowlist.has(c)) return true;
+    if (allowlist.has(c) || sessionAllowed.has(c)) return true;
   }
   return false;
 }
@@ -311,6 +310,38 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await syncFeed(false);
 });
 
+/* The last page each tab showed that was not blocked, for "Güvenli sayfaya dön": going back in history would
+ * reach the blocked address again. Kept in session storage (memory, cleared when the browser closes) because the
+ * background can be stopped between navigations; it never leaves the browser. */
+async function lastSafe(tabId) {
+  if (!chrome.storage.session) return "";
+  const { safePages } = await chrome.storage.session.get(["safePages"]);
+  return (safePages && safePages[tabId]) || "";
+}
+
+async function rememberSafe(details) {
+  if (details.frameId !== 0 || !chrome.storage.session) return;
+  let parsed;
+  try {
+    parsed = new URL(details.url);
+  } catch {
+    return;
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return;
+  const { safePages = {} } = await chrome.storage.session.get(["safePages"]);
+  safePages[details.tabId] = details.url;
+  await chrome.storage.session.set({ safePages });
+}
+
+chrome.tabs.onRemoved.addListener(async (tabId) => {
+  if (!chrome.storage.session) return;
+  const { safePages } = await chrome.storage.session.get(["safePages"]);
+  if (safePages && tabId in safePages) {
+    delete safePages[tabId];
+    await chrome.storage.session.set({ safePages });
+  }
+});
+
 /* A blocked navigation can report both an error and a committed error page: warn once. */
 const warned = new Map();
 
@@ -328,8 +359,10 @@ async function showWarning(tabId, name, url) {
   await chrome.storage.local.set({ blockedToday, blockedTotal, blockedDay });
   await updateBadge();
   const label = PROFILE_LABELS[profileMode] || "Cat-Egory Guard";
+  const back = await lastSafe(tabId);
   const warnUrl = chrome.runtime.getURL(
     `warning.html?host=${encodeURIComponent(name)}&url=${encodeURIComponent(url)}&profile=${encodeURIComponent(label)}`
+    + (back ? `&back=${encodeURIComponent(back)}` : "")
   );
   chrome.tabs.update(tabId, { url: warnUrl });
 }
@@ -362,6 +395,7 @@ chrome.webNavigation.onErrorOccurred.addListener(async (details) => {
 chrome.webNavigation.onCommitted.addListener(async (details) => {
   const name = await blockedName(details);
   if (name) await showWarning(details.tabId, name, details.url);
+  else await rememberSafe(details);
 });
 if (!DNR?.updateDynamicRules) {
   chrome.webNavigation.onBeforeNavigate.addListener(async (details) => {
@@ -401,6 +435,10 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
         sendResponse(res);
       });
     return true;
+  }
+  if (msg?.type === "closeTab" && _sender.tab?.id != null) {
+    chrome.tabs.remove(_sender.tab.id);
+    return false;
   }
   if (msg?.type === "allowOnce" && msg.host) {
     const h = String(msg.host).toLowerCase();

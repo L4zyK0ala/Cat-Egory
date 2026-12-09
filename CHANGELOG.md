@@ -5,6 +5,22 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Website
+- The home page and the other fixed pages (`/feeds`, `/radar`, `/accuracy`, `/about`…) name their canonical
+  address, as domain and category pages already did. Google Search Console listed 4 pages as duplicates without a
+  chosen canonical: the same page reached with extra parameters.
+
+### Browser extension
+- **Cat-Egory Guard 0.3.1: "Güvenli sayfaya dön" goes back to the last safe page.** It used to step back in the
+  tab's history, which is the blocked address itself: Brave showed its own blocked-page error, and Firefox could
+  open the site from its back-forward cache. The extension now remembers the last page each tab showed that was not
+  blocked (session storage, cleared when the browser closes, never sent anywhere) and returns there; without one,
+  such as a link opened in a new tab, the tab closes.
+- Guard 0.3.1: "Riski anladım, bu oturumda yine de devam et" needs one click again when the site redirects to its
+  `www.` or another subdomain. The browser's own allow rule already covered subdomains, but the extension's second
+  check only knew the exact host and showed the warning a second time. The session permission now covers the
+  listed name and everything under it, the same as the browser's rule.
+
 ## [0.6.0] – 2026-12-09
 
 ### Community
