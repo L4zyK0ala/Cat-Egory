@@ -144,3 +144,24 @@ def test_cve_scan_and_nightly_patch_numbers(clean, session):
     old = {k: {**v, "at": now - 40 * 3600} for k, v in security.items()}   # stale numbers are left out
     text = report_tasks.build(session, NOW, beats, old)
     assert "• CVE taraması: 20 dakika önce ✓\n• Gece yaması: 5 saat önce ✓" in text and "↳" not in text
+
+
+def test_community_intake_and_the_models_opinion(clean, session):
+    from backend.app.community_tasks import INTAKE_NOTE
+    from database.models import CommunitySubmission, ModerationStatus, SubmissionType
+
+    yesterday = NOW - timedelta(hours=12)
+    for i in range(3):
+        session.add(CommunitySubmission(type=SubmissionType.NEW_DOMAIN, submitted_domain=f"s{i}.example.com",
+                                        status=ModerationStatus.ACCEPTED, moderation_note=INTAKE_NOTE,
+                                        resolved_at=yesterday))
+    for v in ("agree", "agree", "disagree"):
+        session.add(CommunitySubmission(type=SubmissionType.CATEGORY_CORRECTION, submitted_domain="x.example.com",
+                                        model_opinion={"state": "done", "verdict": v}))
+    session.add(CommunitySubmission(type=SubmissionType.VERIFICATION, submitted_domain="y.example.com",
+                                    model_opinion={"state": "waiting_scan"}))
+    session.flush()
+    lines = report_tasks.build(session, NOW, {}).splitlines()
+    waiting = lines.index("• Topluluktan bekleyen bildirim: 4")
+    assert lines[waiting + 1] == "   ↳ model görüşü: katılıyor 2, kısmen 0, katılmıyor 1"
+    assert lines[waiting + 2] == "• Önerilen alan adlarından otomatik sıraya giren (dün): 3"

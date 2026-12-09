@@ -125,6 +125,27 @@ report of the *primary* category requires the new primary category.
 are published as checked by a person. On a new-domain suggestion this publishes the category at once (otherwise a
 new domain is only added and scanned, and the proposal is never applied); the scan still runs.
 
+**New domains wait less.** Every 15 minutes `category.maintenance.community_intake` accepts suggested domains
+without a moderator, within limits (per Türkiye day): a submitter's first 20 suggestions
+(`CATEGORY_COMMUNITY_INTAKE_PER_SUBMITTER`), 200 in all (`CATEGORY_COMMUNITY_INTAKE_DAILY`, 0 turns it off), at most
+3 community names under one registrable domain (`CATEGORY_COMMUNITY_INTAKE_PER_REGISTRABLE`), never for a submitter
+with a submission marked spam, and only names that resolve to public addresses. A `www.` name whose bare name is
+known or suggested, a name already listed, and a name that does not resolve are rejected with a note; a temporary DNS
+failure is tried again next run. Everything else stays here for you. An accepted name is not published: it joins
+discovery (right after the names visitors looked up, under discovery's budget and the AI token cap), and its scan
+decides the category. These decisions have no moderator, so they never count towards a contributor's trust. Marking
+one submission as spam stops intake for that submitter (account or hashed IP).
+
+**The model's opinion.** A category correction, a wrong or missing category report and a confirmation get the
+model's view of the site's latest page before you decide (`category.classify.community_opinions`, every 15 minutes,
+10 at a time): agrees, partly or disagrees, with its categories, how sure it is and its one-line description of the
+site. A page older than 14 days (`CATEGORY_COMMUNITY_OPINION_MAX_AGE_DAYS`) is scanned again first (priority 6);
+after two days without a new page the old one is used. The answer the page already got is reused, so most opinions
+cost no tokens; a new question is skipped while EVREN's daily limit or the token cap is used up. The model sees the
+page only, never the submitter's comment. **Apply the model's categories** accepts with them (as **Change category**
+would); **Apply the submitter's proposal** is the plain accept. Nothing is applied on its own, and threat reports
+get no opinion: those stay with a person.
+
 ## Feeds
 
 Built hourly by `category.feeds.build`; build now with

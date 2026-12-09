@@ -832,6 +832,9 @@ class CommunitySubmission(Base):
     )
     moderator_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     moderation_note: Mapped[str | None] = mapped_column(Text)
+    # What the model makes of a category submission before a moderator decides (backend/app/community_tasks.py):
+    # {"state": "waiting_scan" | "done" | "no_page" | "no_answer", "verdict": "agree" | "partly" | "disagree", ...}
+    model_opinion: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = _now()
     resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

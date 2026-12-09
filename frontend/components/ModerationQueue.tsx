@@ -5,8 +5,12 @@ import { categoryName } from "@/lib/i18n";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
 
+/** The model's view of the site's latest page (backend/app/community_tasks.py); the moderator decides. */
+type Opinion = { state: "done" | "waiting_scan" | "no_page" | "no_answer" | "skipped"; verdict?: "agree" | "partly" | "disagree";
+  primary?: string | null; secondary?: string[]; confidence?: number | null; description?: string | null; model?: string;
+  page_scanned_at?: string; injection?: boolean };
 type Sub = { id: number; type: string; domain: string; proposed_categories: string[]; score: number; comment: string | null;
-  category: string | null; evidence: string[]; reporters_for_domain: number; created_at: string;
+  category: string | null; evidence: string[]; reporters_for_domain: number; created_at: string; model_opinion?: Opinion | null;
   submitter?: { account: boolean; accepted: number; rejected: number; spam: number; trusted: boolean } | null };
 type Cat = { id: string; kind: string; is_group: boolean };
 type Choice = { primary: string; secondary: string[] };
@@ -33,6 +37,37 @@ function Queue({ api }: { api: string }) {
     });
   }, [api]);
   const sorted = [...content].sort((a, b) => name(a).localeCompare(name(b), locale));
+  const verdicts: Record<string, [string, string]> = { agree: [t("agrees", "katılıyor"), "verified"],
+    partly: [t("partly agrees", "kısmen katılıyor"), "pending"], disagree: [t("disagrees", "katılmıyor"), "danger"] };
+  /** The model's opinion, for a category submission; null for new domains and threat reports. */
+  function opinion(s: Sub) {
+    if (s.type === "new_domain" || isThreat(s)) return null;
+    const o = s.model_opinion;
+    if (!o) return <div className="muted">{t("The model has not looked yet (every 15 minutes).", "Model henüz bakmadı (15 dakikada bir bakıyor).")}</div>;
+    if (o.state === "waiting_scan") return <div className="muted">{t("The page is being scanned again; the model looks after that.",
+                                                                     "Sayfa yeniden taranıyor; model ondan sonra bakacak.")}</div>;
+    if (o.state === "no_page") return <div className="muted">{t("The site could not be scanned: no opinion from the model.",
+                                                                "Site taranamadı: model görüşü yok.")}</div>;
+    if (o.state !== "done" || !o.verdict) return <div className="muted">{t("The model gave no usable answer.", "Model kullanılabilir bir yanıt vermedi.")}</div>;
+    const [label, cls] = verdicts[o.verdict] ?? [o.verdict, ""];
+    return (
+      <div className="stack model-opinion">
+        <div className="row"><b>{t("Model", "Model")}</b><span className={`badge ${cls}`}>{label}</span>
+          {o.confidence != null && <span className="muted">{t(`${Math.round(o.confidence * 100)}% sure`, `%${Math.round(o.confidence * 100)} emin`)}</span>}
+          {o.page_scanned_at && <span className="muted">{t("page of", "sayfa:")} {new Date(o.page_scanned_at).toLocaleDateString(locale)}</span>}</div>
+        {o.primary && <div>{t("Model's categories", "Modelin kategorileri")}: <span className="chip">{name(o.primary)}</span>
+          {(o.secondary ?? []).map((c) => <span key={c} className="chip">{name(c)}</span>)}</div>}
+        {o.description && <div className="muted" style={{ whiteSpace: "pre-wrap" }}>{o.description}</div>}
+        {o.injection && <div className="notice error">{t("The page contains text aimed at automated classifiers: trust the model less here.",
+                                                          "Sayfada otomatik sınıflandırıcılara yönelik metin var: burada modele daha az güvenin.")}</div>}
+      </div>);
+  }
+  /** The model's categories as a moderation choice, when they can be applied as they are. */
+  function modelChoice(s: Sub): Choice | null {
+    const o = s.model_opinion;
+    if (!o || o.state !== "done" || !o.primary || !content.includes(o.primary) || isThreat(s)) return null;
+    return { primary: o.primary, secondary: (o.secondary ?? []).filter((c) => content.includes(c)).slice(0, MAX_SECONDARY) };
+  }
   /** A threat report is settled by accepting or rejecting it; any other submission may get another category. */
   const isThreat = (s: Sub) => [s.category, s.proposed_categories[0]].some((c) => c && risk.has(c));
   function startEditing(s: Sub) {
@@ -75,6 +110,7 @@ function Queue({ api }: { api: string }) {
             <div>{t("Proposed", "Önerilen")}: {s.proposed_categories.map((c) => <span key={c} className="chip">{name(c)}</span>)}</div>)}
           {s.comment && <div style={{ whiteSpace: "pre-wrap" }}>{s.comment}</div>}
           {s.evidence.length > 0 && <ul>{s.evidence.map((u) => <li key={u} className="mono">{u}</li>)}</ul>}
+          {opinion(s)}
           {editing === s.id && (
             <div className="stack moderation-choice">
               <label>{t("Main category", "Ana kategori")}{" "}
@@ -101,7 +137,10 @@ function Queue({ api }: { api: string }) {
                   {t("Accept with this category", "Bu kategoriyle kabul et")}</button>
                 <button className="secondary" onClick={() => setEditing(null)}>{t("Cancel", "Vazgeç")}</button></div>
             </div>)}
-          <div className="row"><button onClick={() => act(s.id, "accept")}>{t("Accept", "Kabul Et")}</button>
+          <div className="row">{(() => { const m = modelChoice(s); return m && (
+              <button onClick={() => act(s.id, "accept", m)}>{t("Apply the model's categories", "Modelin önerisini uygula")}</button>); })()}
+            <button onClick={() => act(s.id, "accept")}>{modelChoice(s) ? t("Apply the submitter's proposal", "Gönderenin önerisini uygula")
+                                                                         : t("Accept", "Kabul Et")}</button>
             <button className="secondary" onClick={() => act(s.id, "reject")}>{t("Reject", "Reddet")}</button>
             <button className="danger" onClick={() => act(s.id, "spam")}>{t("Spam", "Spam")}</button>
             {!isThreat(s) && editing !== s.id && content.length > 0 && (

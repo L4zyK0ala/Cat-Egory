@@ -5,6 +5,19 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Community
+- **Suggested domains no longer wait for a moderator** when they are within limits: a submitter's first 20 a day,
+  200 a day in all, at most 3 community names under one registrable domain, nothing from a submitter with a
+  submission marked spam, and only names that resolve to public addresses. They join discovery right after the
+  names visitors looked up, under its budget and the AI token cap; the scan decides the category and nothing is
+  published before it. A `www.` copy, an already listed name and a name that does not resolve are rejected with a
+  note; the rest waits for a moderator as before. On 9 December one visitor suggested 104 domains in two hours.
+- **The model gives its opinion on category submissions** before the moderator decides: agrees, partly or
+  disagrees, with its categories and description of the site's latest page (scanned again first when older than 14
+  days). It sees the page, never the submitter's comment. The moderation card can apply the model's categories or
+  the submitter's proposal; nothing is applied on its own, and threat reports get no opinion.
+- The daily summary shows what the model makes of the waiting submissions and how many suggestions intake accepted.
+
 ### Threats
 - Certificate-log look-alikes under a registrable name a person already judged harmless (3 decided, none flagged)
   are no longer queued: "teb" matched every subdomain of the Polish school group teb.pl. An active or expired

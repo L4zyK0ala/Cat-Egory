@@ -13,7 +13,8 @@ under a daily budget so that crawling and the AI provider's quota grow slowly an
   starts again) reach ``ai_daily_token_cap``, so discovery never eats into the share of the account's quota that
   other projects and visitors' lookups need, and nothing while that limit is used up (``ai_providers/quota.py``),
 * first the names several visitors looked up while we did not know them (``demand`` source, added nightly by
-  ``backend/app/demand.py``),
+  ``backend/app/demand.py``), then the names people suggested that passed the community intake limits
+  (``community`` source, ``backend/app/community_tasks.py``),
 * each domain once: by the source's ``discover_priority`` in sources.yaml (CrUX Türkiye, then .tr, then the world),
   then most popular first (``domain_source_records.source_rank``: the row in the source file or its own rank); later
   scans are scheduled by ``category.scan.schedule`` like any other domain,
@@ -54,6 +55,7 @@ from .services.domains import queue_scans
 from .worker import celery_app
 
 DEMAND_SOURCE = "demand"  # backend/app/demand.py (kept apart: that module is imported by the API)
+COMMUNITY_SOURCE = "community"  # suggestions accepted by backend/app/community_tasks.py intake
 PRIORITY = 8  # after manual (5), evaluation (4) and scheduled re-scans (7)
 # Thin categories and a name hint for each (PostgreSQL regex, case-insensitive, on the ASCII name). Kept narrow:
 # "gun" would catch every "gunes" (güneş), "estate" every "state", "bira" every "birazoku", "ammo" "backgammon".
@@ -165,8 +167,11 @@ def queue_discovery(session: Session, settings: Settings, *, entries: dict[str, 
     priorities = discovery_sources(session, entries)
     source_ids = list(priorities)
     # names several visitors looked up while we did not know them (backend/app/demand.py): before the lists
-    demand_id = session.scalar(select(DataSource.id).where(DataSource.slug == DEMAND_SOURCE, DataSource.enabled))
-    if not source_ids and demand_id is None:
+    # names several visitors looked up while we did not know them (backend/app/demand.py), then the names people
+    # suggested (community intake): both before the lists
+    first = [sid for sid in (session.scalar(select(DataSource.id).where(DataSource.slug == slug, DataSource.enabled))
+                             for slug in (DEMAND_SOURCE, COMMUNITY_SOURCE)) if sid is not None]
+    if not source_ids and not first:
         return 0
     now = now or datetime.now(UTC)
     day_start = local_midnight(now, settings.app_utc_offset_hours)
@@ -201,7 +206,11 @@ def queue_discovery(session: Session, settings: Settings, *, entries: dict[str, 
                        Domain.last_scanned.is_(None), ~ever_queued)
                 .group_by(Domain.id).order_by(place, Domain.id))
 
-    ids = list(session.scalars(candidates([demand_id]).limit(n))) if demand_id is not None else []
+    ids: list[int] = []
+    for sid in first:
+        if len(ids) < n:
+            ids += list(session.scalars(candidates([sid]).where(Domain.id.not_in(ids) if ids else true())
+                                        .limit(n - len(ids))))
     if source_ids and len(ids) < n:
         listed = candidates(source_ids).where(Domain.id.not_in(ids) if ids else true())
         room = n - len(ids)

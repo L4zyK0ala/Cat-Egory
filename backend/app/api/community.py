@@ -100,6 +100,8 @@ class SubmissionDetail(SubmissionOut):
     category: str | None
     evidence: list[str]
     reporters_for_domain: int
+    model_opinion: dict | None = Field(default=None, description="the model's view of the site's latest page "
+                                       "(backend/app/community_tasks.py); for the moderator, never applied on its own")
     moderation_note: str | None
 
 
@@ -317,7 +319,7 @@ def _detail(session: Session, s: CommunitySubmission) -> SubmissionDetail:
     return SubmissionDetail(**_out(session, s).model_dump(), comment=s.comment, category=fp.category_id if fp else None,
                             evidence=[u for u in urls if u], moderation_note=s.moderation_note,
                             reporters_for_domain=_reporters(session, s.domain_id) if s.domain_id else 0,
-                            submitter=reputation(session, s.submitter_id))
+                            submitter=reputation(session, s.submitter_id), model_opinion=s.model_opinion)
 
 
 @moderation.get("", response_model=list[SubmissionDetail], summary="Moderation queue (highest score first)")
@@ -346,8 +348,8 @@ def moderate(submission_id: int, body: ModerateIn, request: Request,
     result: dict = {"action": body.action}
     if body.action == "accept":
         result |= _accept(session, sub, body, principal.user_id)
-    _resolve(session, sub, {"accept": ModerationStatus.ACCEPTED, "reject": ModerationStatus.REJECTED,
-                            "spam": ModerationStatus.SPAM}[body.action], principal.user_id, body.note)
+    resolve_submission(session, sub, {"accept": ModerationStatus.ACCEPTED, "reject": ModerationStatus.REJECTED,
+                                      "spam": ModerationStatus.SPAM}[body.action], principal.user_id, body.note)
     audit.record(session, action="community.moderate", target_type="community_submission", target_id=sub.id,
                  before={"status": "pending"}, after=result, principal=principal,
                  request_id=getattr(request.state, "request_id", None))
@@ -388,8 +390,8 @@ def _accept(session: Session, sub: CommunitySubmission, body: ModerateIn, user_i
     return result
 
 
-def _resolve(session: Session, sub: CommunitySubmission, status: ModerationStatus, moderator_id: int | None,
-             note: str | None) -> None:
+def resolve_submission(session: Session, sub: CommunitySubmission, status: ModerationStatus,
+                       moderator_id: int | None, note: str | None) -> None:
     sub.status, sub.moderator_id, sub.moderation_note, sub.resolved_at = status, moderator_id, note, datetime.now(UTC)
     session.execute(FalsePositiveReport.__table__.update()
                     .where(FalsePositiveReport.community_submission_id == sub.id)
@@ -415,7 +417,7 @@ def _auto_accept(session: Session, sub: CommunitySubmission, principal: Principa
         result = _accept(session, sub, ModerateIn(action="accept", note=AUTO_NOTE), principal.user_id)
     except ApiError:
         return None  # e.g. the main category would go and no new one was given
-    _resolve(session, sub, ModerationStatus.ACCEPTED, None, AUTO_NOTE)
+    resolve_submission(session, sub, ModerationStatus.ACCEPTED, None, AUTO_NOTE)
     return result
 
 

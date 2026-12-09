@@ -139,6 +139,18 @@ class Settings(BaseSettings):
     community_trust_min_accepted: int = Field(default=10, ge=1, description="moderator-accepted submissions needed")
     community_trust_min_share: float = Field(default=0.9, ge=0, le=1, description="accepted / all moderated")
     dispute_threshold: int = Field(default=3, description="distinct reporters needed before a domain shows as disputed")
+    # Community intake (backend/app/community_tasks.py): suggested new domains join discovery without a moderator,
+    # within these limits; the rest wait for one. Every limit counts per Türkiye day.
+    community_intake_daily: int = Field(default=200, ge=0, description="suggested domains accepted automatically "
+                                        "per day, all submitters together; 0 = off (every suggestion waits)")
+    community_intake_per_submitter: int = Field(default=20, ge=0, description="the first this many suggestions of "
+                                                "one submitter (account or hashed IP) a day; later ones wait")
+    community_intake_per_registrable: int = Field(default=3, ge=1, description="community names under one "
+                                                  "registrable domain (a1.example.com, a2.example.com ...)")
+    community_opinion_batch: int = Field(default=10, ge=0, description="category submissions the model looks at "
+                                         "per 15-minute run; 0 = off")
+    community_opinion_max_age_days: int = Field(default=14, ge=1, description="an older page is scanned again "
+                                                "before the model gives its opinion")
     max_text_chars: int = 12_000
     max_html_chars: int = 6_000
 

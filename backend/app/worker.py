@@ -30,7 +30,8 @@ settings = get_settings()
 celery_app = Celery("category", broker=settings.redis_url, backend=settings.redis_url,
                     include=["backend.app.scan_tasks", "backend.app.classify_tasks", "backend.app.feed_tasks",
                              "backend.app.ingest_tasks", "backend.app.discovery", "backend.app.threat_tasks",
-                             "backend.app.report_tasks", "backend.app.demand_tasks"])
+                             "backend.app.report_tasks", "backend.app.demand_tasks",
+                             "backend.app.community_tasks"])
 celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",
@@ -55,6 +56,10 @@ celery_app.conf.update(
         "feeds-build": {"task": "category.feeds.build", "schedule": 3600.0},
         "sources-sync": {"task": "category.ingest.sync_due", "schedule": 3600.0},
         "discovery-queue": {"task": "category.discovery.queue", "schedule": 900.0, "options": {"expires": 800}},
+        "community-intake": {"task": "category.maintenance.community_intake", "schedule": 900.0,
+                             "options": {"expires": 800}},
+        "community-opinions": {"task": "category.classify.community_opinions", "schedule": 900.0,
+                               "options": {"expires": 800}},
         "sgb-check": {"task": "category.threats.sgb_check", "schedule": 3600.0, "options": {"expires": 3000}},
         "octryx-sync": {"task": "category.threats.octryx_sync", "schedule": 3600.0, "options": {"expires": 3000}},
         "virustotal-check": {"task": "category.threats.virustotal_check", "schedule": 900.0,

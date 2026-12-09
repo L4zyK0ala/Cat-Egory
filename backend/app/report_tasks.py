@@ -12,7 +12,7 @@ from datetime import UTC, datetime, timedelta, timezone
 
 import httpx
 import redis
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, literal_column, select
 from sqlalchemy.orm import Session
 
 from classification.engine import threat_candidate
@@ -39,6 +39,7 @@ from database.models import (
 )
 from database.session import session_factory
 
+from .community_tasks import INTAKE_NOTE
 from .discovery import tokens_since
 from .worker import HEARTBEAT_KEY, celery_app
 
@@ -157,6 +158,15 @@ def build(session: Session, now: datetime, heartbeats: dict[str, float] | None =
                        .where(CommunitySubmission.status == ModerationStatus.PENDING))
                  + count(select(func.count()).select_from(FalsePositiveReport)
                          .where(FalsePositiveReport.status == ModerationStatus.PENDING)))
+    intake = count(select(func.count()).select_from(CommunitySubmission).where(
+        CommunitySubmission.moderation_note == INTAKE_NOTE, CommunitySubmission.status == ModerationStatus.ACCEPTED,
+        in_day(CommunitySubmission.resolved_at)))
+    verdict = CommunitySubmission.model_opinion.op("->>")(literal_column("'verdict'"))
+    opinion = dict(session.execute(
+        select(verdict, func.count())
+        .where(CommunitySubmission.status == ModerationStatus.PENDING,
+               CommunitySubmission.model_opinion.op("->>")(literal_column("'state'")) == "done")
+        .group_by(verdict)).all())
 
     # ---- feeds
     feed = session.execute(select(FeedRelease.generated_at, FeedRelease.version)
@@ -188,8 +198,11 @@ def build(session: Session, now: datetime, heartbeats: dict[str, float] | None =
     lines += ["🛡 Tehditler",
               f"• Etkin: {num(threats_active)} (dün +{num(threats_new)} yeni, −{num(threats_gone)} kaldırıldı)",
               f"• Gönderilmeyi bekleyen kötüye kullanım taslağı: {num(drafts)}",
-              f"• Topluluktan bekleyen bildirim: {num(community)}",
-              ""]
+              f"• Topluluktan bekleyen bildirim: {num(community)}"]
+    if opinion:
+        lines.append(f"   ↳ model görüşü: katılıyor {num(opinion.get('agree', 0))}, kısmen {num(opinion.get('partly', 0))}, "
+                     f"katılmıyor {num(opinion.get('disagree', 0))}")
+    lines += [f"• Önerilen alan adlarından otomatik sıraya giren (dün): {num(intake)}", ""]
     lines.append("📦 Listeler ve yedek")
     if feed:
         lines.append(f"• Son liste derlemesi: {feed.generated_at.astimezone(zone):%H:%M} (sürüm {feed.version})")

@@ -124,6 +124,8 @@ $DC exec api python -m backend.cli retry-infra-failures --yes
 | `category.ingest.sync_due` | 1 h | syncs approved third-party sources whose interval elapsed |
 | `category.maintenance.purge_artifacts` | 1 h | deletes screenshots and page content past `artifact_retention_days` (180), as `/privacy` promises |
 | `category.discovery.queue` | 15 min | first scans of domains from discovery sources, under a daily budget (failed, blocked and cancelled scans do not use it up; pauses after 20 failures on our side in an hour) |
+| `category.maintenance.community_intake` | 15 min | accepts suggested domains within the community intake limits; they join discovery (`ADMIN_GUIDE.md`, Moderation) |
+| `category.classify.community_opinions` | 15 min | the model's opinion on up to 10 pending category submissions, for the moderator |
 | `category.threats.sgb_check` | 1 h | up to 30 threat domains checked against the national SGB/USOM list (internal; `THREATS.md`) |
 | `category.threats.virustotal_check` | 15 min | up to 4 threat domains looked up on VirusTotal; off without `CATEGORY_VIRUSTOTAL_API_KEY` (internal; `THREATS.md`) |
 | `ct-watch` (service, not Celery) | continuous | certificate names → brand look-alikes → priority-3 scans |
@@ -543,7 +545,8 @@ $DC exec api python -m integrations.cli sync urlhaus
 
 Entries with `discover: true` in `integrations/sources.yaml` only bring domains in; syncing never scans. The
 `category.discovery.queue` task then queues their first scans slowly at priority 8 (after manual and scheduled
-work): by the source's `discover_priority` first (1 `crux-top-tr`: what people in Türkiye open; 2 `majestic-million-tr`;
+work): first the names visitors looked up while we did not know them, then suggested domains accepted by the
+community intake (`ADMIN_GUIDE.md`, Moderation), then by the source's `discover_priority` (1 `crux-top-tr`: what people in Türkiye open; 2 `majestic-million-tr`;
 3 `majestic-million-top`: the world's popular sites), then most popular first within it. A domain in several lists
 takes its best place. Popularity is the row in the source file, so both Majestic cuts agree, or the source's own rank
 (CrUX gives buckets: 1000, 5000, 10000, 50000; random order inside a bucket). Half of
@@ -742,7 +745,8 @@ while it lasts, plus a message when it ends. Messages are in Turkish: each rule'
 
 **Daily summary.** With the same two settings, the main worker sends one Turkish message a day at 09:00 Türkiye time:
 yesterday's newly categorised sites, scans, AI answers and tokens against the cap, the
-review queue, threats added and removed, abuse drafts and community reports waiting, the newest feed build, the
+review queue, threats added and removed, abuse drafts and community reports waiting (with what the model makes of
+them, and how many suggested domains intake accepted), the newest feed build, the
 age of the backups, and what the CVE watch and the nightly patch found (below). It only reads the database and
 Redis. Preview it, or send it now:
 `$DC exec worker python -m backend.cli daily-report [--send]`. Turn it off with `CATEGORY_DAILY_REPORT_ENABLED=false`.
