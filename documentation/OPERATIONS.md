@@ -742,12 +742,15 @@ Docker network of its own, and stops it afterwards. The token stays on this mach
    ssh -L 53682:127.0.0.1:53682 <server>
    sudo ./deployment/scripts/offsite-backup.sh rclone-config
    ```
-   Answer: `n` (new remote), name `gdrive`, storage `drive`, leave client ID and secret empty (rclone's own app:
-   its sign-in does not expire), scope **`drive.file`** (rclone sees only the files it created, never the rest of
-   the Drive), no service account, no advanced config, **`y`** to use a web browser. Open the URL it prints in the
-   browser on the other end of the tunnel and allow access; then `n` (no shared drive), `y`, `q`. With a client ID of
-   your own, publish its consent screen to *In production*: while it is in *Testing*, Google ends the sign-in after
-   7 days and the nightly copy stops.
+   rclone's shared client ID stops working during 2026, so create your own first (once): in the Google Cloud
+   console make a project, enable the **Google Drive API**, set up the OAuth consent screen (External) with the
+   scope `.../auth/drive.file`, **publish it to *In production*** (while it is in *Testing*, Google ends the sign-in
+   after 7 days and the nightly copy stops; `drive.file` needs no verification), and create an OAuth client of type
+   **Desktop app**. Then answer: `n` (new remote), name `gdrive`, storage `drive`, your client ID and secret, scope
+   **`drive.file`** (rclone sees only the files it created, never the rest of the Drive), no service account, no
+   advanced config, **`y`** to use a web browser. Open the URL it prints in the browser on the other end of the
+   tunnel; Google warns that the app is unverified (it is yours: Advanced, then continue) and asks for access. Then
+   `n` (no shared drive), `y`, `q`.
 2. Add the target to `/etc/cat-egory/offsite.env` (`sudo nano`): `RCLONE_REMOTE=gdrive:cat-egory-backup`. A
    `RESTIC_REPOSITORY` line in the file is then only the old target for `copy-old`.
 3. Moving from a bucket: `sudo ./deployment/scripts/offsite-backup.sh copy-old` creates the repository on Drive with
