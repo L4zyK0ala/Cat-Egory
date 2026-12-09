@@ -86,6 +86,9 @@ def test_env_value_reads_one_line_and_strips_quotes(tmp_path):
     assert cve.env_value("MISSING", env) == ""
 
 
+RECORDS: list[tuple[str, dict]] = []
+
+
 @pytest.fixture
 def stack(tmp_path, monkeypatch):
     """main() with Docker, Trivy and Telegram replaced: two images, a fixed report, messages collected."""
@@ -100,6 +103,8 @@ def stack(tmp_path, monkeypatch):
     sent, beats = [], []
     monkeypatch.setattr(cve, "send", sent.append)
     monkeypatch.setattr(cve, "heartbeat", lambda: beats.append(1))
+    monkeypatch.setattr(cve, "record", lambda name, data: RECORDS.append((name, data)))
+    RECORDS.clear()
     return reports, sent, beats
 
 
@@ -153,3 +158,52 @@ def test_an_unscanned_image_keeps_its_findings_and_skips_the_heartbeat(stack, tm
     assert cve.main([]) == 1
     assert beats == [1] and len(sent) == 1
     assert json.loads((tmp_path / "state" / "seen.json").read_text()) == seen
+
+
+def test_a_successful_scan_leaves_its_counts_for_the_daily_summary(stack):
+    assert cve.main([]) == 0
+    assert RECORDS == [("cve_scan", {"open": 2, "critical": 1, "new": 2, "patch": 1, "code": 0, "image": 0,
+                                     "no_fix": 1})]
+    assert cve.main(["--dry-run"]) == 0 and len(RECORDS) == 1
+
+
+def test_an_unscanned_image_leaves_no_counts(stack, monkeypatch):
+    def broken(image):
+        raise cve.subprocess.CalledProcessError(1, ["trivy"], stderr="FATAL boom")
+    monkeypatch.setattr(cve, "scan", broken)
+    assert cve.main([]) == 1 and RECORDS == []
+
+
+def test_tally_says_who_can_close_each_finding():
+    own, other = "cat-egory/backend:dev", "redis:8.6.8-alpine"
+    found = [
+        cve.Finding("CVE-1", "HIGH", "libssl3", "1.0", "1.1", own, "os-pkgs"),       # nightly patch
+        cve.Finding("CVE-1", "HIGH", "libssl3", "1.0", "1.1", other, "os-pkgs"),     # same finding: counted once
+        cve.Finding("CVE-2", "CRITICAL", "jinja2", "3.0", "3.1", own, "lang-pkgs"),  # code change
+        cve.Finding("CVE-3", "HIGH", "redis", "8.6", "8.7", other, "os-pkgs"),       # new third-party tag
+        cve.Finding("CVE-4", "CRITICAL", "zlib", "1.2", "", own, "os-pkgs"),         # nobody yet
+    ]
+    assert cve.tally(found, found[:1]) == {"open": 4, "critical": 2, "new": 1, "patch": 1, "code": 1, "image": 1,
+                                           "no_fix": 1}
+    assert cve.tally([], []) == {"open": 0, "critical": 0, "new": 0, "patch": 0, "code": 0, "image": 0, "no_fix": 0}
+
+
+def test_record_passes_values_as_arguments_not_shell_text(monkeypatch):
+    calls = []
+    monkeypatch.setattr(cve, "dc", lambda: ["dc"])
+    monkeypatch.setattr(cve, "run", lambda cmd, **kw: calls.append(cmd))
+    cve.record("cve_scan", {"open": 1, "note": "a'b\"$(x)"})
+    cmd = calls[0]
+    assert cmd[:6] == ["dc", "exec", "-T", "redis", "sh", "-c"]
+    assert "$(x)" not in cmd[6] and cmd[7:9] == ["category:security-summary", "cve_scan"]
+    value = json.loads(cmd[9])
+    assert value["open"] == 1 and value["note"] == "a'b\"$(x)" and isinstance(value["at"], int)
+
+
+def test_record_failure_is_not_fatal(monkeypatch, capsys):
+    def down(cmd, **kw):
+        raise cve.subprocess.CalledProcessError(1, cmd)
+    monkeypatch.setattr(cve, "dc", lambda: ["dc"])
+    monkeypatch.setattr(cve, "run", down)
+    cve.record("cve_scan", {})
+    assert "summary not recorded" in capsys.readouterr().err

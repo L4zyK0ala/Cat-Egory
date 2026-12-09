@@ -18,7 +18,8 @@ Installed as a daily timer by ``make cve-timer``. How it works:
 * Nothing new means no message. The Telegram bot and chat are the alert ones (CATEGORY_ALERT_TELEGRAM_TOKEN /
   _CHAT_ID in ``.env``); they are read here and never printed.
 * A successful run records the ``security.cve_scan`` heartbeat: the daily summary shows it and CveScanStale fires
-  after three days without one.
+  after three days without one. It also leaves its counts for the daily summary (``record``): how many findings
+  are open and who can close them (the nightly patch, a code change, a new third-party image, or nobody yet).
 """
 from __future__ import annotations
 
@@ -42,7 +43,9 @@ IGNORE = Path("/etc/cat-egory/cve-ignore.txt")
 TUNNEL_KEY = "CATEGORY_TUNNEL_TOKEN"
 VPS_EXIT_ENV = Path("/etc/cat-egory/wg-exit/wg-exit.env")
 HEARTBEAT = "security.cve_scan"
-MAX_LINES = 12                           # per Telegram message; the rest is in STATE/last.txt
+SUMMARY_KEY = "category:security-summary"   # one JSON value per script; backend/app/report_tasks.py reads it
+OWN_PREFIX = "cat-egory/"                   # images this repository builds
+MAX_LINES = 12                          # per Telegram message; the rest is in STATE/last.txt
 RANK = {"CRITICAL": 0, "HIGH": 1}
 
 
@@ -229,6 +232,38 @@ def heartbeat(task: str = HEARTBEAT) -> None:
          f'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli hset category:task-heartbeat {task} "$(date +%s)"'])
 
 
+def record(name: str, data: dict) -> None:
+    """Leave this run's numbers for the daily summary. A failure only costs the summary its detail line."""
+    value = json.dumps({"at": int(dt.datetime.now().timestamp()), **data}, separators=(",", ":"), ensure_ascii=False)
+    try:  # the values travel as arguments ($0..$2), never inside the shell text
+        run([*dc(), "exec", "-T", "redis", "sh", "-c",
+             'REDISCLI_AUTH="$REDIS_PASSWORD" redis-cli hset "$0" "$1" "$2" > /dev/null', SUMMARY_KEY, name, value])
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError) as exc:
+        print(f"summary not recorded: {type(exc).__name__}", file=sys.stderr)
+
+
+def tally(found: list[Finding], new: list[Finding]) -> dict:
+    """Open findings (CVE, package, version) and who can close each: the nightly patch (OS package with a fix in our
+    own image), a code change (a library pin in our own image), a new tag of a third-party image, or nobody yet."""
+    by_key: dict[str, list[Finding]] = {}
+    for f in found:
+        by_key.setdefault(f.key, []).append(f)
+    out = {"open": len(by_key), "critical": 0, "new": len({f.key for f in new}),
+           "patch": 0, "code": 0, "image": 0, "no_fix": 0}
+    for items in by_key.values():
+        out["critical"] += items[0].severity == "CRITICAL"
+        own = [f for f in items if f.image.startswith(OWN_PREFIX)]
+        if not own:
+            out["image"] += 1
+        elif not own[0].fixed:
+            out["no_fix"] += 1
+        elif any(f.kind == "lang-pkgs" for f in own):
+            out["code"] += 1
+        else:
+            out["patch"] += 1
+    return out
+
+
 def prune_sboms(keep: set[str]) -> None:
     for path in (STATE / "sbom").glob("*.json"):
         if path.stem not in keep:
@@ -289,6 +324,7 @@ def main(argv: list[str] | None = None) -> int:
         pass  # an image vanished mid-run; its list is pruned next time
     if failed:
         return 1  # no heartbeat: a scan that keeps failing ends in CveScanStale
+    record("cve_scan", tally(found, new))
     heartbeat()
     return 0
 

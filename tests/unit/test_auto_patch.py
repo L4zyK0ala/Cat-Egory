@@ -193,8 +193,12 @@ def test_skipped_notice_is_sent_once_per_waiting_set(tmp_path, monkeypatch):
     monkeypatch.setattr(cve, "send", sent.append)
     monkeypatch.setattr(cve, "heartbeat", beats.append)
     monkeypatch.setattr(ap, "patch", lambda *a: pytest.fail("must not build from a dirty tree"))
+    records = []
+    monkeypatch.setattr(cve, "record", lambda name, data: records.append((name, data)))
 
     assert ap.main([]) == 0 and ap.main([]) == 0
+    assert records[-1] == ("auto_patch", {"result": "skipped", "fixed": 0, "left": 1,
+                                          "reason": "çalışma dizininde commit edilmemiş değişiklik var"})
     assert len(sent) == 1 and "commit edilmemiş değişiklik" in sent[0]
     assert beats == ["security.auto_patch"] * 2
     assert json.loads((tmp_path / "state" / "skipped.json").read_text()) == [finding("CVE-1").key]
@@ -214,7 +218,10 @@ def test_nothing_fixable_is_quiet(tmp_path, monkeypatch):
     sent, beats = [], []
     monkeypatch.setattr(cve, "send", sent.append)
     monkeypatch.setattr(cve, "heartbeat", beats.append)
+    records = []
+    monkeypatch.setattr(cve, "record", lambda name, data: records.append((name, data)))
     assert ap.main([]) == 0 and sent == [] and beats == ["security.auto_patch"]
+    assert records == [("auto_patch", {"result": "nothing", "fixed": 0, "left": 0, "reason": None})]
 
 
 def test_dry_run_plan_names_the_image_and_its_services(stack):
@@ -223,3 +230,15 @@ def test_dry_run_plan_names_the_image_and_its_services(stack):
     assert lines == ["would rebuild cat-egory/backend:dev, then restart if the new image fixes something: api, worker"
                      " (next make up: migrate)"]
     assert ap.plan(own, []) == ["would rebuild: nothing"]
+
+
+def test_summary_for_the_daily_report():
+    a, b, c = finding("CVE-1"), finding("CVE-2"), finding("CVE-3")
+    waiting = {a.key, b.key, c.key}
+    assert ap.summary(None, waiting) == {"result": "nothing", "fixed": 0, "left": 3, "reason": None}
+    patched = ap.Outcome(rebuilt=["backend"], fixed=[a, a], remaining=[b])
+    assert ap.summary(patched, waiting) == {"result": "patched", "fixed": 1, "left": 2, "reason": None}
+    assert ap.summary(ap.Outcome(unchanged=[BACKEND], remaining=[a]), waiting)["result"] == "unchanged"
+    assert ap.summary(ap.Outcome(rebuilt=["backend"], rolled_back="api /readyz"), waiting) == {
+        "result": "rolled_back", "fixed": 0, "left": 3, "reason": "api /readyz"}
+    assert ap.summary(ap.Outcome(error="TimeoutExpired"), set())["result"] == "error"

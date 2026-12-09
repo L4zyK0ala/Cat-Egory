@@ -20,6 +20,8 @@ Installed as a nightly timer (03:30, after the 02:30 backup) by ``make patch-tim
 * Findings a rebuild could not fix (no package in the distribution yet) are not tried again for seven days.
 * A run that ends without an error records the ``security.auto_patch`` heartbeat; AutoPatchStale fires after three
   days without one. The CVE watch (cve_watch.py, 08:30) keeps reporting new findings as before.
+* Every run (not ``--dry-run``) leaves the night in numbers for the daily summary (``cve_watch.record``): what it
+  did, how many findings closed and how many OS findings with a fix are still open in our images.
 """
 from __future__ import annotations
 
@@ -174,6 +176,18 @@ def message(o: Outcome) -> str:
         lines.append(f"Kütüphanelerde {o.lang_pkgs} açık var. Onlar kod değişikliği ister (Dependabot).")
     lines.append("Sağlık kontrolleri geçti.")
     return "\n".join(lines)
+
+
+def summary(o: Outcome | None, waiting: set[str]) -> dict:
+    """The night for the daily summary. ``o`` is None when there was nothing to try. ``waiting``: keys of the OS
+    findings with a fix in our images, including those tried in vain lately (they are still open)."""
+    if o is None:
+        return {"result": "nothing", "fixed": 0, "left": len(waiting), "reason": None}
+    fixed = {f.key for f in o.fixed}
+    result = ("error" if o.error else "rolled_back" if o.rolled_back else "skipped" if o.skipped
+              else "patched" if o.rebuilt else "unchanged")
+    return {"result": result, "fixed": len(fixed), "left": len(waiting - fixed),
+            "reason": o.error or o.rolled_back or o.skipped}
 
 
 def plan(own: dict[str, list[Service]], targets: list) -> list[str]:
@@ -348,7 +362,9 @@ def main(argv: list[str] | None = None) -> int:
             print(cve.line(f, imgs))
         print("\n".join(plan(own, targets)))
         return 0
+    still_open = {f.key for f in fixable(found, set(own), {}, today)}   # tried lately or not
     if not targets:
+        cve.record("auto_patch", summary(None, still_open))
         cve.heartbeat(HEARTBEAT)
         return 0
 
@@ -386,6 +402,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"not sent: {exc}", file=sys.stderr)
     print(text if (outcome.rebuilt or outcome.rolled_back or outcome.skipped or outcome.error)
           else "rebuilt, but nothing was fixed yet; old images kept")
+    cve.record("auto_patch", summary(outcome, still_open))
     if outcome.error or outcome.rolled_back:
         return 1   # no heartbeat
     cve.heartbeat(HEARTBEAT)

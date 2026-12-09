@@ -742,8 +742,9 @@ while it lasts, plus a message when it ends. Messages are in Turkish: each rule'
 
 **Daily summary.** With the same two settings, the main worker sends one Turkish message a day at 09:00 Türkiye time:
 yesterday's newly categorised sites, scans, AI answers and tokens against the cap, the
-review queue, threats added and removed, abuse drafts and community reports waiting, the newest feed build and the
-age of the backups. It only reads the database. Preview it, or send it now:
+review queue, threats added and removed, abuse drafts and community reports waiting, the newest feed build, the
+age of the backups, and what the CVE watch and the nightly patch found (below). It only reads the database and
+Redis. Preview it, or send it now:
 `$DC exec worker python -m backend.cli daily-report [--send]`. Turn it off with `CATEGORY_DAILY_REPORT_ENABLED=false`.
 The token reaches the alertmanager and the main worker only.
 
@@ -877,6 +878,10 @@ third-party ones: Postgres, Redis, SeaweedFS, cloudflared, Prometheus, Grafana, 
 - **Health:** the full list of the last run is in `/var/lib/cat-egory/cve-watch/last.txt`. The daily summary shows
   when the watch last completed, and **CveScanStale** fires after 3 days without a complete run
   (`journalctl -u cat-egory-cve-watch`).
+- **In the daily summary:** a complete run leaves its counts in Redis (`category:security-summary`, field
+  `cve_scan`): open findings, how many are CRITICAL and new, and who can close them: the nightly patch (OS package
+  with a fix in our image), a code change (library pin, Dependabot), a new third-party image tag, or nobody yet (no
+  fix published). Accepted findings (`cve-ignore.txt`) are not counted. Numbers older than 36 hours are left out.
 - **Fixing:** for our images, rebuild after the base image or `requirements/constraints.txt` moves (`make up`); for
   third-party images, raise the tag in `deployment/docker-compose.yml`. Dependabot proposes both. When the fix is
   only a newer OS package (the tag did not move), `make up` reuses the cached upgrade layer and changes nothing:
@@ -908,6 +913,9 @@ when it is safe, so OS-package fixes reach our images without waiting for a pers
   Run `make up` once afterwards so `.deployed-commit` exists.
 - **Health:** the daily summary shows when it last completed; **AutoPatchStale** fires after 3 days without a
   complete run (a rollback or a failed build records none). Logs: `journalctl -u cat-egory-auto-patch`.
+- **In the daily summary:** every run leaves the night in Redis (`category:security-summary`, field `auto_patch`):
+  how many findings closed and how many OS findings with a fix stay open in our images ("dağıtımda paket yok": the
+  distribution has no package yet). A skipped night, a rollback or a failed run shows its reason with ⚠️.
 
 **Monitor watch.** A stopped Prometheus sends no alert about itself: after a power cut (07.12.2026) Docker brought
 the stack back but left `prometheus` and `alertmanager` exited, and nothing alerted for 13 hours.

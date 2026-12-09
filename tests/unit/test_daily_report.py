@@ -20,8 +20,9 @@ def configured(monkeypatch):
     settings = get_settings().model_copy(update={"alert_telegram_token": SecretStr(TOKEN), "alert_telegram_chat_id": "-100"})
     monkeypatch.setattr(report_tasks, "get_settings", lambda: settings)
     monkeypatch.setattr(report_tasks, "session_factory", lambda: lambda: nullcontext(None))
-    monkeypatch.setattr(report_tasks, "build", lambda session, now, beats: "özet")
+    monkeypatch.setattr(report_tasks, "build", lambda session, now, beats, security: "özet")
     monkeypatch.setattr(report_tasks, "read_heartbeats", dict)
+    monkeypatch.setattr(report_tasks, "read_security", dict)
     return settings
 
 
@@ -79,3 +80,47 @@ def test_numbers_read_the_turkish_way():
     assert report_tasks.tokens(6_100_000) == "6,1 milyon" and report_tasks.tokens(850_400) == "850 bin"
     assert report_tasks.share(1, 4) == "%25" and report_tasks.share(1, 0) == "—"
     assert report_tasks.reason_label("lookalike_of:garanti.com.tr") == "marka taklidi"
+
+
+AT = int(NOW.timestamp()) - 3600
+
+
+@pytest.mark.parametrize(("run", "expected"), [
+    ({"open": 0}, ("açık yok", False)),
+    ({"open": 12, "critical": 1, "new": 0}, ("açık 12, kritik 1", False)),
+    ({"open": 1200, "critical": 0, "new": 3}, ("açık 1.200, yeni 3", False)),
+])
+def test_cve_scan_detail(run, expected):
+    assert report_tasks.security_detail("security.cve_scan", run) == expected
+
+
+@pytest.mark.parametrize(("run", "expected"), [
+    ({"result": "patched", "fixed": 3, "left": 1}, ("kapanan 3, kapanmayan 1 (dağıtımda paket yok)", False)),
+    ({"result": "patched", "fixed": 3, "left": 0}, ("kapanan 3, kapanmayan 0", False)),
+    ({"result": "nothing", "fixed": 0, "left": 0}, ("kapatılacak açık yoktu", False)),
+    ({"result": "nothing", "fixed": 0, "left": 2}, ("kapanan 0, kapanmayan 2 (dağıtımda paket yok)", False)),
+    ({"result": "skipped", "fixed": 0, "left": 2, "reason": "son make up'tan sonra yeni commit var"},
+     ("atlandı: son make up'tan sonra yeni commit var · bekleyen 2", True)),
+    ({"result": "rolled_back", "reason": "api /readyz"}, ("geri alındı: api /readyz", True)),
+    ({"result": "error", "reason": "TimeoutExpired"}, ("tamamlanamadı: TimeoutExpired", True)),
+])
+def test_nightly_patch_detail(run, expected):
+    assert report_tasks.security_detail("security.auto_patch", run) == expected
+
+
+def test_no_numbers_no_detail():
+    assert report_tasks.security_detail("security.auto_patch", None) == ("", False)
+    assert report_tasks.owners({"open": 0, "patch": 0}) == []
+
+
+def test_owners_line_names_only_what_is_there():
+    run = {"open": 9, "patch": 2, "code": 5, "image": 2, "no_fix": 0}
+    assert report_tasks.owners(run) == ["   ↳ gece yamasıyla 2 · kod değişikliğiyle 5 · dış imaj güncellemesiyle 2"]
+
+
+def test_read_security_skips_what_it_cannot_read(monkeypatch):
+    store = fakeredis.FakeRedis()
+    store.hset(report_tasks.SECURITY_KEY, mapping={"cve_scan": '{"at": 1, "open": 2}', "auto_patch": "not json",
+                                                   "other": "[1]"})
+    monkeypatch.setattr(report_tasks.redis.Redis, "from_url", lambda *a, **k: store)
+    assert report_tasks.read_security() == {"cve_scan": {"at": 1, "open": 2}}

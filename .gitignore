@@ -40,3 +40,6 @@ demo-dist/
 extension/dist/
 extension/*.pdf
 extension/store-assets/
+
+# wrangler cache (deployment/maintenance-worker)
+.wrangler/

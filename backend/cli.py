@@ -584,10 +584,10 @@ def main(argv: list[str] | None = None) -> int:
 
     args = parser.parse_args(argv)
     if args.command == "daily-report":  # read-only; the optional send is a network call
-        from backend.app.report_tasks import build, read_heartbeats, send_telegram
+        from backend.app.report_tasks import build, read_heartbeats, read_security, send_telegram
 
         with session_factory()() as session:
-            text = build(session, datetime.now(UTC), read_heartbeats())
+            text = build(session, datetime.now(UTC), read_heartbeats(), read_security())
         print(text)
         if args.send:
             settings = get_settings()

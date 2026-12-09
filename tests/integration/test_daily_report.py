@@ -122,3 +122,25 @@ def test_an_empty_system_still_reads_well(clean, session):
     assert "• Sayfası değişmediği için sorulmayan: 0" in text
     assert "• Yedek: 31 saat önce ⚠️" in text
     assert "En çok" not in text and "None" not in text
+
+
+def test_cve_scan_and_nightly_patch_numbers(clean, session):
+    now = NOW.timestamp()
+    beats = {"backup.nightly": now - 6 * 3600, "security.cve_scan": now - 1200, "security.auto_patch": now - 5 * 3600}
+    security = {"cve_scan": {"at": now - 1200, "open": 12, "critical": 1, "new": 0, "patch": 2, "code": 5, "image": 4,
+                             "no_fix": 1},
+                "auto_patch": {"at": now - 5 * 3600, "result": "patched", "fixed": 3, "left": 1, "reason": None}}
+    lines = report_tasks.build(session, NOW, beats, security).splitlines()
+    scan = lines.index("• CVE taraması: 20 dakika önce ✓ · açık 12, kritik 1")
+    assert lines[scan + 1] == ("   ↳ gece yamasıyla 2 · kod değişikliğiyle 5 · dış imaj güncellemesiyle 4"
+                               " · düzeltmesi yok 1")
+    assert lines[scan + 2] == "• Gece yaması: 5 saat önce ✓ · kapanan 3, kapanmayan 1 (dağıtımda paket yok)"
+
+    security["auto_patch"] = {"at": now - 5 * 3600, "result": "rolled_back", "fixed": 0, "left": 4,
+                              "reason": "api /readyz"}
+    text = report_tasks.build(session, NOW, beats, security)
+    assert "• Gece yaması: 5 saat önce ⚠️ · geri alındı: api /readyz" in text
+
+    old = {k: {**v, "at": now - 40 * 3600} for k, v in security.items()}   # stale numbers are left out
+    text = report_tasks.build(session, NOW, beats, old)
+    assert "• CVE taraması: 20 dakika önce ✓\n• Gece yaması: 5 saat önce ✓" in text and "↳" not in text

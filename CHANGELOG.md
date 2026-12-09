@@ -30,6 +30,10 @@ release may contain breaking changes.
   Add-ons (2026-12-05). The README, `extension/README.md` and the site's setup page link to them.
 
 ### Operations
+- The daily summary shows the numbers behind the CVE watch and the nightly patch, not only when they ran: open
+  findings (critical, new) and who can close them (nightly patch, code change, third-party image, no fix yet), and
+  how many findings the night closed and how many stayed open. The host scripts leave them in Redis
+  (`category:security-summary`).
 - Maintenance page: a Cloudflare Worker (`deployment/maintenance-worker/`, deployed by hand with wrangler) shows a
   page with Kostüm asleep instead of Cloudflare's error 1033 when the home server is offline. It is on the site only.
   `api.cat-egory.org` keeps failing with an error, so list tools keep their last list.

@@ -6,6 +6,7 @@ reaches only the main worker. Read-only: it counts and changes nothing. Preview 
 """
 from __future__ import annotations
 
+import json
 import logging
 from datetime import UTC, datetime, timedelta, timezone
 
@@ -47,6 +48,8 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 logging.getLogger("httpcore").setLevel(logging.WARNING)
 
 SENT_KEY = "category:daily-report:{day}"  # one message per day, even if beat fires twice
+SECURITY_KEY = "category:security-summary"  # written on the host by deployment/scripts/cve_watch.record
+SECURITY_FRESH_HOURS = 36                   # older numbers are left out (the heartbeat line still shows the age)
 MONTHS = ("Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık")
 DAYS = ("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
 # The review queue's own words (frontend/components/QuickReview.tsx), shortened.
@@ -90,7 +93,8 @@ def ago(seconds: float) -> str:
     return f"{hours} saat önce" if hours else f"{int(seconds // 60)} dakika önce"
 
 
-def build(session: Session, now: datetime, heartbeats: dict[str, float] | None = None) -> str:
+def build(session: Session, now: datetime, heartbeats: dict[str, float] | None = None,
+          security: dict[str, dict] | None = None) -> str:
     """Yesterday (00:00-24:00 Türkiye time) in numbers, plus the state right now."""
     settings = get_settings()
     zone = timezone(timedelta(hours=settings.app_utc_offset_hours))
@@ -191,16 +195,75 @@ def build(session: Session, now: datetime, heartbeats: dict[str, float] | None =
         lines.append(f"• Son liste derlemesi: {feed.generated_at.astimezone(zone):%H:%M} (sürüm {feed.version})")
     else:
         lines.append("• Henüz liste derlenmedi")
-    beats = heartbeats or {}
+    beats, found = heartbeats or {}, security or {}
     for key, label, stale_hours in (("backup.nightly", "Yedek", 30), ("backup.offsite", "Sunucu dışı yedek", 36),
                                     ("security.cve_scan", "CVE taraması", 72),
                                     ("security.auto_patch", "Gece yaması", 72)):
+        run = found.get(key.removeprefix("security."))
+        run = run if run and now.timestamp() - run.get("at", 0) < SECURITY_FRESH_HOURS * 3600 else None
+        detail, trouble = security_detail(key, run)
         if key not in beats:
-            lines.append(f"• {label}: kayıt yok" if key == "backup.nightly" else f"• {label}: kurulmadı")
+            lines.append(f"• {label}: {detail} ⚠️" if detail else
+                         f"• {label}: kayıt yok" if key == "backup.nightly" else f"• {label}: kurulmadı")
             continue
         age = now.timestamp() - beats[key]
-        lines.append(f"• {label}: {ago(age)}" + (" ⚠️" if age > stale_hours * 3600 else " ✓"))
+        lines.append(f"• {label}: {ago(age)}" + (" ⚠️" if trouble or age > stale_hours * 3600 else " ✓")
+                     + (f" · {detail}" if detail else ""))
+        if key == "security.cve_scan" and run:
+            lines += owners(run)
     return "\n".join(lines)
+
+
+def security_detail(key: str, run: dict | None) -> tuple[str, bool]:
+    """The numbers a host script left (deployment/scripts/cve_watch.record) and whether they need a look."""
+    if not run:
+        return "", False
+    if key == "security.cve_scan":
+        if not run.get("open"):
+            return "açık yok", False
+        text = f"açık {num(run['open'])}"
+        if run.get("critical"):
+            text += f", kritik {num(run['critical'])}"
+        if run.get("new"):
+            text += f", yeni {num(run['new'])}"
+        return text, False
+    result, reason = run.get("result"), run.get("reason") or "?"
+    fixed, left = run.get("fixed", 0), run.get("left", 0)
+    if result == "error":
+        return f"tamamlanamadı: {reason}", True
+    if result == "rolled_back":
+        return f"geri alındı: {reason}", True
+    if result == "skipped":
+        return f"atlandı: {reason} · bekleyen {num(left)}", True
+    if not fixed and not left:
+        return "kapatılacak açık yoktu", False
+    text = f"kapanan {num(fixed)}, kapanmayan {num(left)}"
+    return text + (" (dağıtımda paket yok)" if left else ""), False
+
+
+def owners(run: dict) -> list[str]:
+    """Who can close the open findings, one sub-line under the CVE scan."""
+    parts = [f"{label} {num(run[k])}" for k, label in (("patch", "gece yamasıyla"), ("code", "kod değişikliğiyle"),
+                                                         ("image", "dış imaj güncellemesiyle"),
+                                                         ("no_fix", "düzeltmesi yok")) if run.get(k)]
+    return ["   ↳ " + " · ".join(parts)] if parts and run.get("open") else []
+
+
+def read_security() -> dict[str, dict]:
+    """What the host's CVE scan and nightly patch left in Redis (cve_watch.record); {} when unreadable."""
+    try:
+        raw = redis.Redis.from_url(get_settings().redis_url, socket_timeout=2).hgetall(SECURITY_KEY)
+    except redis.RedisError:
+        return {}
+    out = {}
+    for k, v in raw.items():
+        try:
+            value = json.loads(v)
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            out[k.decode() if isinstance(k, bytes) else k] = value
+    return out
 
 
 def read_heartbeats() -> dict[str, float]:
@@ -239,7 +302,7 @@ def run_daily_report(now: datetime | None = None, *, client: httpx.Client | None
         return "already sent"
     try:
         with session_factory()() as session:
-            text = build(session, now, read_heartbeats())
+            text = build(session, now, read_heartbeats(), read_security())
         send_telegram(text, token.get_secret_value(), chat, client)
     except Exception:
         store.delete(key)  # a retry may send it
