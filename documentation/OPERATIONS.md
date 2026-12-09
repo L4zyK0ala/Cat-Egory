@@ -732,8 +732,36 @@ sudo ./deployment/scripts/restore-test.sh /tmp/offsite-restore     # restores th
 sudo rm -rf /tmp/offsite-restore
 ```
 
-The bucket token sits on this server, so someone who takes over the server could also delete the off-site copies.
-For that case, copy a backup to a disk kept elsewhere every few months.
+**Google Drive (or another rclone remote) instead of a bucket.** restic reaches Drive through rclone: with
+`RCLONE_REMOTE` set in `offsite.env`, every command starts the official rclone image (pinned) next to restic, on a
+Docker network of its own, and stops it afterwards. The token stays on this machine in
+`/etc/cat-egory/rclone/rclone.conf` (root only). Drive gets the same ciphertext a bucket would.
+
+1. Create the remote. Over SSH, forward the sign-in port from the machine with the browser first:
+   ```bash
+   ssh -L 53682:127.0.0.1:53682 <server>
+   sudo ./deployment/scripts/offsite-backup.sh rclone-config
+   ```
+   Answer: `n` (new remote), name `gdrive`, storage `drive`, leave client ID and secret empty (rclone's own app:
+   its sign-in does not expire), scope **`drive.file`** (rclone sees only the files it created, never the rest of
+   the Drive), no service account, no advanced config, **`y`** to use a web browser. Open the URL it prints in the
+   browser on the other end of the tunnel and allow access; then `n` (no shared drive), `y`, `q`. With a client ID of
+   your own, publish its consent screen to *In production*: while it is in *Testing*, Google ends the sign-in after
+   7 days and the nightly copy stops.
+2. Add the target to `/etc/cat-egory/offsite.env` (`sudo nano`): `RCLONE_REMOTE=gdrive:cat-egory-backup`. A
+   `RESTIC_REPOSITORY` line in the file is then only the old target for `copy-old`.
+3. Moving from a bucket: `sudo ./deployment/scripts/offsite-backup.sh copy-old` creates the repository on Drive with
+   the same password and chunking, copies every snapshot from `RESTIC_REPOSITORY` (the bucket keeps them too) and
+   checks the result. Run it away from 03:00, when the nightly backup locks the repository. Starting fresh instead:
+   `make offsite-init` (the existing password is kept).
+4. `make offsite-check`. From now on the nightly copy goes to Drive only; delete the bucket and its token when a
+   few nightly runs and a restore drill have passed.
+
+Files restic prunes go to the Drive trash and leave it after 30 days, so the space used is a little more than
+the repository itself.
+
+The bucket token (or the rclone token) sits on this server, so someone who takes over the server could also delete
+the off-site copies. For that case, copy a backup to a disk kept elsewhere every few months.
 
 ## 5. Monitoring
 

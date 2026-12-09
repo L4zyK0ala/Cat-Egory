@@ -5,6 +5,12 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Operations
+- The off-site backup can go to Google Drive (or any rclone remote) instead of a bucket: `RCLONE_REMOTE` in
+  `offsite.env` runs the official rclone image (pinned) next to restic for the length of each command.
+  `offsite-backup.sh rclone-config` sets up the remote (scope `drive.file`: only its own files), `copy-old` moves
+  every snapshot over from the bucket. Still encrypted on this machine first.
+
 ### Community
 - **Suggested domains no longer wait for a moderator** when they are within limits: a submitter's first 20 a day,
   200 a day in all, at most 3 community names under one registrable domain, nothing from a submitter with a
