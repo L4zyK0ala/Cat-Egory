@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Bulk Lookup", "Toplu sorgu"),
+  return { alternates: { canonical: "/lookup" }, title: t("Bulk Lookup", "Toplu sorgu"),
            description: t("Check the categories and threat flags of many domains at once.", "Birçok alan adının kategorisine ve tehdit işaretine tek seferde bakın.") };
 }
 

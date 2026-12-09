@@ -7,8 +7,12 @@ import Hint from "@/components/Hint";
 import ScanChart, { lastDays } from "@/components/ScanChart";
 import { categoryName, formatDay, formatWhen, intl, type Locale } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
+import type { Metadata } from "next";
 
 export const dynamic = "force-dynamic";
+
+// one address for the home page: links with ?utm=… or other parameters count as the same page
+export const metadata: Metadata = { alternates: { canonical: "/" } };
 
 function Tile({ label, value, hint, locale }: { label: string; value: string | number; hint: string; locale: Locale }) {
   return (

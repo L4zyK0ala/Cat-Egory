@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Contact", "İletişim"),
+  return { alternates: { canonical: "/contact" }, title: t("Contact", "İletişim"),
            description: t("How to reach Cat-Egory, correct a category or report a security issue.",
                           "Cat-Egory'ye nasıl ulaşılır, bir kategori nasıl düzeltilir, güvenlik sorunu nasıl bildirilir.") };
 }

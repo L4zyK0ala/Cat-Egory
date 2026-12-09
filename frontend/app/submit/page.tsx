@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Suggest a site", "Site öner"),
+  return { alternates: { canonical: "/submit" }, title: t("Suggest a site", "Site öner"),
            description: t("Suggest a website and, if you like, its category; a moderator checks it before it is scanned.",
                           "Bir web sitesini ve isterseniz kategorisini önerin. Site taranmadan önce bir moderatör inceler.") };
 }

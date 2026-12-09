@@ -54,7 +54,7 @@ const THREAT_EN: Record<string, string> = {
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return {
+  return { alternates: { canonical: "/radar" },
     title: t("Threat Radar", "Tehdit radarı"),
     description: t(
       "Live public view of confirmed phishing, scam and malware domains, impersonated brands, .tr web trends, and RSS/MISP feeds.",

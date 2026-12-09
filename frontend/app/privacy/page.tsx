@@ -7,7 +7,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Privacy", "Gizlilik"),
+  return { alternates: { canonical: "/privacy" }, title: t("Privacy", "Gizlilik"),
            description: t("What personal data Cat-Egory handles, and your rights under KVKK.",
                           "Cat-Egory hangi kişisel verileri işliyor ve KVKK kapsamındaki haklarınız neler.") };
 }

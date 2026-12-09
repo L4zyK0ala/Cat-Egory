@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Free DNS block lists", "Ücretsiz DNS engelleme listeleri"),
+  return { alternates: { canonical: "/feeds" }, title: t("Free DNS block lists", "Ücretsiz DNS engelleme listeleri"),
            description: t("Free, open block lists by category for Pi-hole, AdGuard Home, routers and DNS (hosts, adblock, RPZ): gambling, adult content, phishing and more.", "Pi-hole, AdGuard Home, router ve DNS için kategoriye göre ücretsiz, açık engelleme listeleri (hosts, adblock, RPZ): kumar, yetişkin içerik, oltalama ve daha fazlası.") };
 }
 

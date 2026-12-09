@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Website categories", "Site kategorileri"),
+  return { alternates: { canonical: "/categories" }, title: t("Website categories", "Site kategorileri"),
            description: t("Every category in the open Cat-Egory taxonomy, with the sites in it and a DNS block list for each.", "Açık Cat-Egory kategori ağacındaki bütün kategoriler: içindeki siteler ve her biri için DNS engelleme listesi.") };
 }
 

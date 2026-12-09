@@ -5,7 +5,7 @@ import { getT } from "@/lib/locale";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return {
+  return { alternates: { canonical: "/about" },
     title: t("About", "Hakkında"),
     description: t("Who builds Cat-Egory, why an open categorisation of the web matters, and the rules we follow.",
                    "Cat-Egory'yi kim geliştiriyor, açık bir web kategorilendirmesi neden önemli ve hangi kurallara uyuyoruz."),

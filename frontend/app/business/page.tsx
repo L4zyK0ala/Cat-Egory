@@ -17,7 +17,7 @@ const UPDATER = `https://raw.githubusercontent.com/L4zyK0ala/Cat-Egory/${RELEASE
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("For Companies", "Kurumsal"),
+  return { alternates: { canonical: "/business" }, title: t("For Companies", "Kurumsal"),
            description: t("Use Cat-Egory block lists in your company's DNS servers and firewalls: BIND, Unbound, PowerDNS, Windows Server, FortiGate, Palo Alto, Sophos, MikroTik, Squid and MISP. No query leaves your network.",
                           "Cat-Egory engelleme listelerini şirketinizin DNS sunucuları ve güvenlik duvarlarında kullanın: BIND, Unbound, PowerDNS, Windows Server, FortiGate, Palo Alto, Sophos, MikroTik, Squid ve MISP. Hiçbir sorgu ağınızdan çıkmaz.") };
 }

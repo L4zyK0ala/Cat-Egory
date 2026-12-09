@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("API for Developers", "Geliştiriciler için API"),
+  return { alternates: { canonical: "/developers" }, title: t("API for Developers", "Geliştiriciler için API"),
            description: t("Take a free read-only API key and query Cat-Egory from your own programs.",
                           "Ücretsiz, salt okunur bir API anahtarı alın ve Cat-Egory'yi kendi programlarınızdan sorgulayın.") };
 }

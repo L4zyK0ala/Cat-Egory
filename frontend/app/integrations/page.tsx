@@ -11,7 +11,7 @@ const FAMILY = ["adult-content", "gambling", "illegal-gambling", "illegal-drugs"
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Router and DNS Setup", "Router ve DNS kurulumu"),
+  return { alternates: { canonical: "/integrations" }, title: t("Router and DNS Setup", "Router ve DNS kurulumu"),
            description: t("Use Cat-Egory lists in AdGuard Home, Pi-hole, OPNsense, pfSense, OpenWrt and Unbound.",
                           "Cat-Egory listelerini AdGuard Home, Pi-hole, OPNsense, pfSense, OpenWrt ve Unbound'da kullanın.") };
 }

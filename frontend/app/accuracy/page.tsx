@@ -25,7 +25,7 @@ const RELIABLE = 30;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Accuracy", "Doğruluk"),
+  return { alternates: { canonical: "/accuracy" }, title: t("Accuracy", "Doğruluk"),
            description: t("How right Cat-Egory's data is, measured against people.", "Cat-Egory verisinin ne kadar doğru olduğu, insanlarla ölçülmüş hâli.") };
 }
 

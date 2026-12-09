@@ -17,7 +17,7 @@ const SHOWN = 100;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
-  return { title: t("Changes", "Değişiklikler"),
+  return { alternates: { canonical: "/changes" }, title: t("Changes", "Değişiklikler"),
            description: t("Which sites changed category or threat status recently.", "Hangi sitelerin kategorisi ya da tehdit durumu yakın zamanda değişti.") };
 }
 
