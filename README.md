@@ -47,9 +47,24 @@ download, check and correct its data, and every label says where it came from.
 > crawling and real AI classification. On 4 December 2026 it knew about 72,000 domains, 19,700+ of them categorised
 > and 5,900+ checked by a person. Expect breaking changes.
 
+## Block lists
+
+Add one of these to Pi-hole, AdGuard Home or any tool that reads a hosts file:
+
+| Profile | What it blocks | Licence | Hosts file |
+|---|---|---|---|
+| `security` | Every confirmed threat: phishing, scam, malware, look-alike domains and the other security categories | CC0 1.0 | `https://api.cat-egory.org/api/v1/feeds/profile-security.hosts` |
+| `family` | `security` plus adult content, gambling (licensed and illegal), drugs, violence, weapons, hate and proxies | CC BY 4.0 | `https://api.cat-egory.org/api/v1/feeds/profile-family.hosts` |
+| `business` | `family` plus piracy | CC BY 4.0 | `https://api.cat-egory.org/api/v1/feeds/profile-business.hosts` |
+
+Only a reviewer, Octryx page proof or the page-proof detector can put a domain on the threat part of these lists.
+No AI model can. The content categories in `family` and `business` are mostly set by the AI; the
+[accuracy page](https://cat-egory.org/accuracy) shows how often reviewers agree with it. The lists are rebuilt every
+hour and also come as `.txt`, `.adblock` and `.rpz` ([all lists](https://cat-egory.org/feeds)).
+
 ## Contents
 
-[How it works](#how-it-works) · [Features](#features) · [Use the data](#use-the-data) ·
+[Block lists](#block-lists) · [How it works](#how-it-works) · [Features](#features) · [Use the data](#use-the-data) ·
 [Screenshots](#screenshots) · [Run it yourself](#run-it-yourself) · [Development](#development) ·
 [Documentation](#documentation) · [Licences](#licences) · [Türkçe özet](#türkçe-özet)
 
@@ -242,6 +257,9 @@ CATEGORY_TEST_DATABASE_URL=postgresql+psycopg://user:pass@host:5432/empty_test_d
 cd frontend && npm ci && npm run typecheck
 ```
 
+Cat-Egory is one person's project, and most of its code is written with AI coding assistants (commits made that way
+carry a `Co-Authored-By` line). Threat reviews and the decisions about what the code should do are made by a person.
+
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md); please do not open a public
 issue.
 
@@ -304,6 +322,9 @@ herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile ke
   yeniden ölçülür) yapay zekâya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekâya gider.
 - **Cat-Egory Guard:** Chrome, Edge, Brave ve Firefox için tarayıcı eklentisi. Seçilen listeyi indirip tarayıcının
   kendi engelleyicisine verir. Listedeki bir siteye hiç istek gitmez ve hiçbir adres cihazdan çıkmaz.
+
+Proje tek kişilik bir iş. Kodun çoğu yapay zekâ kodlama asistanlarıyla yazılıyor. Tehdit incelemeleri ve kodun ne
+yapacağına dair kararlar bir kişiye ait.
 
 Proje alfa aşamasındadır; tüm bileşenler tek makinede Docker üzerinde, gerçek tarama ve gerçek yapay zekâ
 sınıflandırmasıyla çalışır: [cat-egory.org](https://cat-egory.org).

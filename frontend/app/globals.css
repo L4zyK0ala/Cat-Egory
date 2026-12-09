@@ -798,6 +798,10 @@ td.when { white-space: nowrap; }
 /* Home: how it works, then the browser extension as one strip (text beside the store badges on wide screens) */
 .how-it-works { display: grid; gap: 14px; }
 .how-it-works p { margin: 0; }
+.ai-role th { color: var(--text); width: 34%; }
+.ai-role tbody tr:last-child th { border-bottom: 0; }
+.ai-role tbody tr:hover td { background: none; }
+@media (max-width: 559px) { .ai-role th, .ai-role td { display: block; width: auto; padding: 4px 0; } .ai-role th { border-bottom: 0; padding-top: 10px; } }
 .ext-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .ext-strip > div:first-child { flex: 1 1 280px; }
 .ext-strip h3 { margin: 0 0 4px; color: var(--red-deep); }

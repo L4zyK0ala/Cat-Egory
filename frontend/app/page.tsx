@@ -23,6 +23,11 @@ export default async function Dashboard() {
   const { locale, t } = await getT();
   let stats: Stats | null = null;
   let names: Record<string, string> = {};
+  // who set the main category of published domains (the accuracy page's numbers); optional for the home page
+  const origins = await api<{ published_by_origin: Record<string, number> }>("/api/v1/accuracy", 300)
+    .then((a) => a.published_by_origin).catch(() => null);
+  const published = Object.values(origins ?? {}).reduce((sum, v) => sum + v, 0);
+  const aiShare = origins && published > 0 ? Math.round(((origins.ai ?? 0) / published) * 100) : null;
   try {
     const [s, c] = await Promise.all([api<Stats>("/api/v1/stats", 30), api<{ items: Category[] }>("/api/v1/categories", 3600)]);
     stats = s;
@@ -57,8 +62,21 @@ export default async function Dashboard() {
         <h2 id="why-title">{t("How it works", "Nasıl çalışır")}</h2>
         <div className="how-it-works">
           <div className="panel stack">
-            <p>{t("An isolated browser visits each site and the AI sets most main categories. Its unsure answers, possible brand look-alikes and threats go to a person, and a random sample of its confident answers is checked too: the result is on the accuracy page.",
-                  "Siteleri yalıtılmış bir tarayıcı ziyaret eder, ana kategorilerin çoğunu yapay zekâ belirler. Emin olmadığı cevaplar, marka taklidi olabilecek siteler ve tehditler bir kişiye gider. Emin olduğu cevaplardan da rastgele örnekler denetlenir, sonuç doğruluk sayfasında.")}</p>
+            <p>{t("An isolated browser visits each site. Who decides depends on the list:",
+                  "Siteleri yalıtılmış bir tarayıcı ziyaret eder. Kimin karar verdiği listeye göre değişir:")}</p>
+            <table className="ai-role">
+              <tbody>
+                <tr><th scope="row">{t("Threat list (CC0)", "Tehdit listesi (CC0)")}</th>
+                  <td>{t("A reviewer, Octryx page proof or the rule-based page detector. The AI only suggests candidates and cannot add an entry on its own.",
+                         "Bir inceleyici, Octryx sayfa kanıtı ya da kural tabanlı sayfa dedektörü. Yapay zekâ yalnızca aday önerir, tek başına kayıt ekleyemez.")}</td></tr>
+                <tr><th scope="row">{t("Content categories (CC BY 4.0)", "İçerik kategorileri (CC BY 4.0)")}</th>
+                  <td>{aiShare != null
+                    ? t(`The AI set ${aiShare}% of the published main categories. Its unsure answers go to a person, and a random sample of its confident answers is checked.`,
+                        `Yayımlanan ana kategorilerde yapay zekânın payı %${aiShare}. Emin olmadığı cevaplar bir kişiye gider, emin olduklarından rastgele örnekler denetlenir.`)
+                    : t("The AI sets most main categories. Its unsure answers go to a person, and a random sample of its confident answers is checked.",
+                        "Ana kategorilerin çoğunu yapay zekâ belirler. Emin olmadığı cevaplar bir kişiye gider, emin olduklarından rastgele örnekler denetlenir.")}</td></tr>
+              </tbody>
+            </table>
             <p className="muted">{t("Code Apache-2.0, categories CC BY 4.0, threat list CC0.", "Kod Apache-2.0, kategoriler CC BY 4.0, tehdit listesi CC0.")}{" "}
               <Link href="/accuracy">{t("Accuracy →", "Doğruluk →")}</Link></p>
           </div>
