@@ -5,11 +5,7 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
-### Operations
-- The off-site backup can go to Google Drive (or any rclone remote) instead of a bucket: `RCLONE_REMOTE` in
-  `offsite.env` runs the official rclone image (pinned) next to restic for the length of each command.
-  `offsite-backup.sh rclone-config` sets up the remote (scope `drive.file`: only its own files), `copy-old` moves
-  every snapshot over from the bucket. Still encrypted on this machine first.
+## [0.6.0] – 2026-12-09
 
 ### Community
 - **Suggested domains no longer wait for a moderator** when they are within limits: a submitter's first 20 a day,
@@ -49,6 +45,10 @@ release may contain breaking changes.
   Add-ons (2026-12-05). The README, `extension/README.md` and the site's setup page link to them.
 
 ### Operations
+- The off-site backup can go to Google Drive (or any rclone remote) instead of a bucket: `RCLONE_REMOTE` in
+  `offsite.env` runs the official rclone image (pinned) next to restic for the length of each command.
+  `offsite-backup.sh rclone-config` sets up the remote (scope `drive.file`: only its own files), `copy-old` moves
+  every snapshot over from the bucket. Still encrypted on this machine first.
 - The daily summary shows the numbers behind the CVE watch and the nightly patch, not only when they ran: open
   findings (critical, new) and who can close them (nightly patch, code change, third-party image, no fix yet), and
   how many findings the night closed and how many stayed open. The host scripts leave them in Redis
@@ -108,6 +108,10 @@ release may contain breaking changes.
 - `guard.json` (as `guard-<profile>.json`, `custom` for a category set) and `custom.{fmt}` downloads are counted like
   the other lists: daily totals and a distinct-caller sketch, never who asked. Until now the extension's syncs and
   the list builder's lists were not counted at all.
+
+### Dependencies
+- filelock 4.4.1 (Dependabot advisories for 4.3.x), Next.js and nine Python packages to their latest minor and
+  patch releases.
 
 ## [0.5.0] – 2026-12-04
 
@@ -483,7 +487,8 @@ confidence policy, second opinion and human review, REST API, web UI and block l
 DNS RPZ), community reports and moderation, Docker Compose deployment with Prometheus, Grafana and backups, and
 the shadow-mode local classifier Yaş Mama.
 
-[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.3.0...v0.4.0

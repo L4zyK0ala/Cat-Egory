@@ -142,14 +142,16 @@ flowchart TD
   [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/cat-egory-guard/) · [Microsoft Edge Add-ons](https://microsoftedge.microsoft.com/addons/detail/category-guard/obgniimbgalccobmoejfedhkbdceadhk) ([extension/](extension/README.md)).
 - Read-only developer API keys without an account (daily quota).
 - Community reports, category suggestions, votes and moderation; corrections from trusted contributors apply at
-  once.
+  once. Suggested domains join the scan queue within daily limits, and the model gives its view of the page on
+  every category report before a moderator decides.
 
 **Running it**
 
 - Admin console: quick review with screenshots (keyboard only, several categories per site, undo), moderation, confirmed threats, the detector's track record,
   demand trends (daily totals, never who asked) and a monthly infographic for social media.
 - Prometheus, Grafana and alert rules, Turkish alerts and a daily summary on Telegram.
-- Nightly backups with a restore test, and an encrypted off-site copy (restic, any S3 bucket).
+- Nightly backups with a restore test, and an encrypted off-site copy (restic: an S3 bucket, or Google Drive and
+  other rclone remotes).
 - Public instance behind a Cloudflare Tunnel with TLS; the admin console is never published and requires a second
   factor (TOTP). Strict Content-Security-Policy with per-request nonces; the crawler has its own narrow
   credentials; images are scanned for vulnerabilities in CI.
@@ -298,8 +300,8 @@ herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile ke
   kontrolüyle ölçülen bir [doğruluk sayfası](https://cat-egory.org/accuracy) vardır.
 - **Güvenlik:** Yönetim paneli internete açılmaz ve iki aşamalı doğrulama (TOTP) ister; yedekler şifreli olarak
   makine dışına da kopyalanır. Doğrulanmış tehditler USOM'a bildirilebilir.
-- **Yaş Mama:** Yerel sınıflandırıcı, kendini insan kararlarıyla kanıtladığı kategorilerde (şimdilik e-ticaret,
-  haber, yazılım) yapay zekâya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekâya gider.
+- **Yaş Mama:** Yerel sınıflandırıcı, kendini insan kararlarıyla kanıtladığı kategorilerde (liste her eğitimde
+  yeniden ölçülür) yapay zekâya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekâya gider.
 - **Cat-Egory Guard:** Chrome, Edge, Brave ve Firefox için tarayıcı eklentisi. Seçilen listeyi indirip tarayıcının
   kendi engelleyicisine verir. Listedeki bir siteye hiç istek gitmez ve hiçbir adres cihazdan çıkmaz.
 
