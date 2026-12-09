@@ -1,0 +1,155 @@
+{
+  "lang": {
+    "message": "en",
+    "description": "Language code for html lang and number formatting"
+  },
+  "mascotAlt": {
+    "message": "Kostüm the cat"
+  },
+  "profileSecurity": {
+    "message": "Security (CC0)"
+  },
+  "profileFamily": {
+    "message": "Family"
+  },
+  "profileBusiness": {
+    "message": "Workplace"
+  },
+  "profileCustom": {
+    "message": "Custom list"
+  },
+  "warnPageTitle": {
+    "message": "Cat-Egory Guard — Site blocked"
+  },
+  "warnTitle": {
+    "message": "Site blocked"
+  },
+  "warnIntro": {
+    "message": "found on your device that the domain you tried to open is on your selected block list:",
+    "description": "Follows 'Cat-Egory Guard (profile)'"
+  },
+  "warnBack": {
+    "message": "Back to safety"
+  },
+  "warnDetails": {
+    "message": "See the Cat-Egory record ↗"
+  },
+  "warnNote": {
+    "message": "Your browser's own blocker stopped the site before any request was sent. Your browsing history was not sent to any server."
+  },
+  "warnProceed": {
+    "message": "I understand the risk, continue for this session"
+  },
+  "popupOn": {
+    "message": "Local protection on"
+  },
+  "popupOff": {
+    "message": "Protection paused"
+  },
+  "btnOn": {
+    "message": "On"
+  },
+  "btnPaused": {
+    "message": "Paused"
+  },
+  "statToday": {
+    "message": "Blocked today"
+  },
+  "statTotal": {
+    "message": "Blocked in total"
+  },
+  "popupProfile": {
+    "message": "Profile:"
+  },
+  "popupCount": {
+    "message": "Domains on the list:"
+  },
+  "popupLast": {
+    "message": "Last:"
+  },
+  "popupPrivacy": {
+    "message": "Zero tracking: lookups never leave your device."
+  },
+  "errorPrefix": {
+    "message": "Error: $1"
+  },
+  "btnSync": {
+    "message": "Update"
+  },
+  "btnSettings": {
+    "message": "Settings"
+  },
+  "optTitle": {
+    "message": "Cat-Egory Guard — Settings"
+  },
+  "optIntro": {
+    "message": "Listed sites are stopped by your browser's own blocker before any request reaches them. The list is public and downloaded to your browser. Your history is never sent to a server."
+  },
+  "optProfile": {
+    "message": "Blocking profile"
+  },
+  "optSecurity": {
+    "message": "Security (default, CC0)"
+  },
+  "optSecurityHelp": {
+    "message": "Only confirmed phishing, malware, scam and look-alike sites."
+  },
+  "optFamily": {
+    "message": "Family"
+  },
+  "optFamilyHelp": {
+    "message": "Security plus adult content, gambling, illegal gambling, drugs, violence, weapons, hate and proxy sites."
+  },
+  "optBusiness": {
+    "message": "Workplace"
+  },
+  "optBusinessHelp": {
+    "message": "Everything in Family plus piracy."
+  },
+  "optCustom": {
+    "message": "Custom list or profile builder URL"
+  },
+  "optCustomHelp": {
+    "message": "Paste any Cat-Egory URL from the <a href=\"https://cat-egory.org/feeds#custom-builder\" target=\"_blank\" rel=\"noopener noreferrer\">custom list builder ↗</a> below (<code>custom.rpz</code>, <code>custom.txt</code> or <code>guard.json</code> are turned into the extension's list format).",
+    "description": "Static HTML set with innerHTML"
+  },
+  "optAllow": {
+    "message": "Personal allow list (never block)"
+  },
+  "optAllowHelp": {
+    "message": "One domain per line (subdomains included):"
+  },
+  "optAllowPlaceholder": {
+    "message": "example.com\nmy-company.com"
+  },
+  "optSave": {
+    "message": "Save and update the list"
+  },
+  "optSaving": {
+    "message": "Updating…"
+  },
+  "optCount": {
+    "message": "Domains on the list: $1"
+  },
+  "optSaved": {
+    "message": "Settings saved. The list has $1 domains."
+  },
+  "optFailed": {
+    "message": "Could not update: $1"
+  },
+  "unknownError": {
+    "message": "unknown error"
+  },
+  "customMissing": {
+    "message": "Enter a Cat-Egory list URL for the custom list."
+  },
+  "customOrigin": {
+    "message": "Only https://api.cat-egory.org addresses are supported."
+  },
+  "customInvalid": {
+    "message": "Not a valid Cat-Egory list URL."
+  },
+  "invalidUrl": {
+    "message": "Invalid URL."
+  }
+}

@@ -1,16 +1,24 @@
 {
   "manifest_version": 3,
   "name": "Cat-Egory Guard",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Zero-tracking phishing, malware and custom-profile protection powered by Cat-Egory. All checks run locally in your browser.",
+  "default_locale": "en",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
     "48": "icons/icon-48.png",
     "128": "icons/icon-128.png"
   },
-  "permissions": ["storage", "alarms", "webNavigation", "declarativeNetRequest"],
-  "host_permissions": ["https://api.cat-egory.org/*"],
+  "permissions": [
+    "storage",
+    "alarms",
+    "webNavigation",
+    "declarativeNetRequest"
+  ],
+  "host_permissions": [
+    "https://api.cat-egory.org/*"
+  ],
   "background": {
     "service_worker": "background.js"
   },
@@ -33,7 +41,9 @@
       "id": "guard@cat-egory.org",
       "strict_min_version": "121.0",
       "data_collection_permissions": {
-        "required": ["none"]
+        "required": [
+          "none"
+        ]
       }
     }
   }

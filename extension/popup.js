@@ -1,10 +1,3 @@
-const PROFILE_LABELS = {
-  security: "Güvenlik (CC0)",
-  family: "Aile Profili",
-  business: "İş Yeri Profili",
-  custom: "Özel Liste",
-};
-
 function todayKey() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -19,25 +12,25 @@ async function render() {
   const btn = document.getElementById("toggle");
   const status = document.getElementById("status");
   const dot = document.getElementById("dot");
-  btn.textContent = on ? "Açık" : "Duraklatıldı";
+  btn.textContent = msg(on ? "btnOn" : "btnPaused");
   btn.className = on ? "on" : "off";
   dot.className = on ? "dot on" : "dot off";
-  status.textContent = on ? "Yerel koruma aktif" : "Koruma duraklatıldı";
+  status.textContent = msg(on ? "popupOn" : "popupOff");
 
   const todayCount = data.blockedDay === todayKey() ? Number(data.blockedToday || 0) : 0;
   const totalCount = Number(data.blockedTotal || 0);
-  document.getElementById("today").textContent = todayCount.toLocaleString("tr-TR");
-  document.getElementById("total").textContent = totalCount.toLocaleString("tr-TR");
+  document.getElementById("today").textContent = num(todayCount);
+  document.getElementById("total").textContent = num(totalCount);
 
-  const count = Number(data.count || 0).toLocaleString("tr-TR");
-  const prof = PROFILE_LABELS[data.profileMode || "security"] || "Güvenlik (CC0)";
-  const when = data.lastCheckedAt ? new Date(data.lastCheckedAt).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }) : "–";
+  const count = num(data.count);
+  const prof = profileLabel(data.profileMode || "security");
+  const when = data.lastCheckedAt ? new Date(data.lastCheckedAt).toLocaleTimeString(LANG, { hour: "2-digit", minute: "2-digit" }) : "–";
   document.getElementById("profile").textContent = prof;
   document.getElementById("count").textContent = count;
   document.getElementById("when").textContent = when;
   const errEl = document.getElementById("err");
   if (data.lastError) {
-    errEl.textContent = `Hata: ${data.lastError}`;
+    errEl.textContent = msg("errorPrefix", [String(data.lastError)]);
     errEl.style.display = "block";
   } else {
     errEl.textContent = "";
@@ -58,7 +51,7 @@ document.getElementById("sync").addEventListener("click", async () => {
   btn.textContent = "…";
   await chrome.runtime.sendMessage({ type: "sync" });
   btn.disabled = false;
-  btn.textContent = "Güncelle";
+  btn.textContent = msg("btnSync");
   await render();
 });
 

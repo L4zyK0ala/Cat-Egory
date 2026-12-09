@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cat-Egory Guard — Erişim Engellendi</title>
+  <title data-i18n="warnPageTitle">Cat-Egory Guard</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #FBF6EE; color: #2A1E1A;
       margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
@@ -29,18 +29,19 @@
 <body>
   <main class="card">
     <div class="head">
-      <img src="icons/kostum.svg" alt="Kostüm">
-      <h1>Site erişimi engellendi</h1>
+      <img src="icons/kostum.svg" alt="" data-i18n-alt="mascotAlt">
+      <h1 data-i18n="warnTitle"></h1>
     </div>
-    <p><strong>Cat-Egory Guard</strong> (<span id="profile" class="pill">Güvenlik</span>), açmaya çalıştığınız alan adının seçili engelleme listenizde yer aldığını yerelde tespit etti:</p>
+    <p><strong>Cat-Egory Guard</strong> (<span id="profile" class="pill"></span>) <span data-i18n="warnIntro"></span></p>
     <p><span id="host" class="host">…</span></p>
     <div class="actions">
-      <button id="back" class="primary" type="button">Güvenli sayfaya dön</button>
-      <a id="details" class="btn secondary" target="_blank" rel="noopener noreferrer">Cat-Egory kaydını gör ↗</a>
+      <button id="back" class="primary" type="button" data-i18n="warnBack"></button>
+      <a id="details" class="btn secondary" target="_blank" rel="noopener noreferrer" data-i18n="warnDetails"></a>
     </div>
-    <p class="muted">Site, tarayıcınızın kendi engelleyicisiyle hiçbir istek gönderilmeden durduruldu; ziyaret geçmişiniz hiçbir sunucuya gönderilmedi.</p>
-    <button id="proceed" class="proceed" type="button">Riski anladım, bu oturumda yine de devam et</button>
+    <p class="muted" data-i18n="warnNote"></p>
+    <button id="proceed" class="proceed" type="button" data-i18n="warnProceed"></button>
   </main>
+  <script src="i18n.js"></script>
   <script src="warning.js"></script>
 </body>
 </html>

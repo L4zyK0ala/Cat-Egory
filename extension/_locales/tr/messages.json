@@ -1,0 +1,152 @@
+{
+  "lang": {
+    "message": "tr"
+  },
+  "mascotAlt": {
+    "message": "Kostüm"
+  },
+  "profileSecurity": {
+    "message": "Güvenlik (CC0)"
+  },
+  "profileFamily": {
+    "message": "Aile profili"
+  },
+  "profileBusiness": {
+    "message": "İş yeri profili"
+  },
+  "profileCustom": {
+    "message": "Özel liste"
+  },
+  "warnPageTitle": {
+    "message": "Cat-Egory Guard — Erişim engellendi"
+  },
+  "warnTitle": {
+    "message": "Site erişimi engellendi"
+  },
+  "warnIntro": {
+    "message": "açmaya çalıştığınız alan adının seçili engelleme listenizde yer aldığını yerelde tespit etti:"
+  },
+  "warnBack": {
+    "message": "Güvenli sayfaya dön"
+  },
+  "warnDetails": {
+    "message": "Cat-Egory kaydını gör ↗"
+  },
+  "warnNote": {
+    "message": "Site, tarayıcınızın kendi engelleyicisiyle hiçbir istek gönderilmeden durduruldu. Ziyaret geçmişiniz hiçbir sunucuya gönderilmedi."
+  },
+  "warnProceed": {
+    "message": "Riski anladım, bu oturumda yine de devam et"
+  },
+  "popupOn": {
+    "message": "Yerel koruma aktif"
+  },
+  "popupOff": {
+    "message": "Koruma duraklatıldı"
+  },
+  "btnOn": {
+    "message": "Açık"
+  },
+  "btnPaused": {
+    "message": "Duraklatıldı"
+  },
+  "statToday": {
+    "message": "Bugün engellenen"
+  },
+  "statTotal": {
+    "message": "Toplam engellenen"
+  },
+  "popupProfile": {
+    "message": "Profil:"
+  },
+  "popupCount": {
+    "message": "Listedeki alan adı:"
+  },
+  "popupLast": {
+    "message": "Son:"
+  },
+  "popupPrivacy": {
+    "message": "Sıfır takip: sorgular cihazdan çıkmaz."
+  },
+  "errorPrefix": {
+    "message": "Hata: $1"
+  },
+  "btnSync": {
+    "message": "Güncelle"
+  },
+  "btnSettings": {
+    "message": "Ayarlar"
+  },
+  "optTitle": {
+    "message": "Cat-Egory Guard — Ayarlar"
+  },
+  "optIntro": {
+    "message": "Listedeki siteler tarayıcınızın kendi engelleyicisiyle, sayfaya hiçbir istek gitmeden durdurulur. Liste herkese açıktır ve tarayıcınıza indirilir. Geçmişiniz asla sunucuya gönderilmez."
+  },
+  "optProfile": {
+    "message": "Engelleme profili"
+  },
+  "optSecurity": {
+    "message": "Güvenlik (varsayılan, CC0)"
+  },
+  "optSecurityHelp": {
+    "message": "Yalnızca onaylanmış oltalama, zararlı yazılım, dolandırıcılık ve taklit siteler."
+  },
+  "optFamily": {
+    "message": "Aile profili"
+  },
+  "optFamilyHelp": {
+    "message": "Güvenlik + yetişkin içerik, kumar, yasa dışı kumar, uyuşturucu, şiddet, silah, nefret ve proxy siteleri."
+  },
+  "optBusiness": {
+    "message": "İş yeri profili"
+  },
+  "optBusinessHelp": {
+    "message": "Aile profilindeki tüm kategoriler + korsan içerik."
+  },
+  "optCustom": {
+    "message": "Özel liste ya da profil oluşturucu URL'si"
+  },
+  "optCustomHelp": {
+    "message": "<a href=\"https://cat-egory.org/feeds#custom-builder\" target=\"_blank\" rel=\"noopener noreferrer\">Özel Liste Oluşturucu'dan ↗</a> aldığınız herhangi bir Cat-Egory URL'sini aşağıya yapıştırın (<code>custom.rpz</code>, <code>custom.txt</code> veya <code>guard.json</code> otomatik olarak eklentinin liste biçimine çevrilir)."
+  },
+  "optAllow": {
+    "message": "Kişisel izin listesi (asla engelleme)"
+  },
+  "optAllowHelp": {
+    "message": "Her satıra bir alan adı yazın (alt alan adlarını da kapsar):"
+  },
+  "optAllowPlaceholder": {
+    "message": "ornek.com\nisyerim.com.tr"
+  },
+  "optSave": {
+    "message": "Kaydet ve listeyi güncelle"
+  },
+  "optSaving": {
+    "message": "Güncelleniyor…"
+  },
+  "optCount": {
+    "message": "Listedeki alan adı: $1"
+  },
+  "optSaved": {
+    "message": "Ayarlar kaydedildi. Listede $1 alan adı var."
+  },
+  "optFailed": {
+    "message": "Güncellenemedi: $1"
+  },
+  "unknownError": {
+    "message": "bilinmeyen hata"
+  },
+  "customMissing": {
+    "message": "Özel liste için bir Cat-Egory liste URL'si girin."
+  },
+  "customOrigin": {
+    "message": "Yalnızca https://api.cat-egory.org adresleri desteklenir."
+  },
+  "customInvalid": {
+    "message": "Geçersiz Cat-Egory liste URL'si."
+  },
+  "invalidUrl": {
+    "message": "Geçersiz URL."
+  }
+}

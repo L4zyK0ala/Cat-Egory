@@ -11,13 +11,6 @@ const API_BASE = "https://api.cat-egory.org/api/v1/feeds";
 const ALARM_NAME = "cat-egory-guard-sync";
 const SYNC_MINUTES = 60;
 
-const PROFILE_LABELS = {
-  security: "Güvenlik (CC0)",
-  family: "Aile Profili",
-  business: "İş Yeri Profili",
-  custom: "Özel Liste",
-};
-
 let domainSet = new Set();
 let enabled = true;
 let profileMode = "security";
@@ -82,13 +75,13 @@ function guardUrl(mode, rawCustomUrl) {
   if (mode === "family") return `${API_BASE}/guard.json?profile=family`;
   if (mode === "business") return `${API_BASE}/guard.json?profile=business`;
   if (mode === "custom" && !String(rawCustomUrl || "").trim()) {
-    throw new Error("Özel liste için bir Cat-Egory liste URL'si girin.");
+    throw new Error(chrome.i18n.getMessage("customMissing"));
   }
   if (mode === "custom") {
     try {
       const u = new URL(rawCustomUrl.trim());
       if (u.origin !== "https://api.cat-egory.org") {
-        throw new Error("Yalnızca https://api.cat-egory.org adresleri desteklenir.");
+        throw new Error(chrome.i18n.getMessage("customOrigin"));
       }
       const p = u.pathname;
       if (p.endsWith("/guard.json")) return u.toString();
@@ -108,9 +101,9 @@ function guardUrl(mode, rawCustomUrl) {
       if (single) {
         return `${API_BASE}/guard.json?cats=${encodeURIComponent(single[1])}&security=false`;
       }
-      throw new Error("Geçersiz Cat-Egory liste URL'si.");
+      throw new Error(chrome.i18n.getMessage("customInvalid"));
     } catch (err) {
-      throw new Error(err instanceof Error ? err.message : "Geçersiz URL.");
+      throw new Error(err instanceof Error ? err.message : chrome.i18n.getMessage("invalidUrl"));
     }
   }
   return `${API_BASE}/guard.json`;
@@ -310,7 +303,7 @@ chrome.alarms.onAlarm.addListener(async (alarm) => {
   await syncFeed(false);
 });
 
-/* The last page each tab showed that was not blocked, for "Güvenli sayfaya dön": going back in history would
+/* The last page each tab showed that was not blocked, for the warning page's "Back to safety": going back in history would
  * reach the blocked address again. Kept in session storage (memory, cleared when the browser closes) because the
  * background can be stopped between navigations; it never leaves the browser. */
 async function lastSafe(tabId) {
@@ -347,7 +340,7 @@ const warned = new Map();
 
 async function showWarning(tabId, name, url) {
   const last = warned.get(tabId);
-  if (last && last.url === url && Date.now() - last.at < 5000) return;
+  if (last && last.url === url && Date.now() - last.at < 1000) return;
   warned.set(tabId, { url, at: Date.now() });
   const today = todayKey();
   if (blockedDay !== today) {
@@ -358,10 +351,9 @@ async function showWarning(tabId, name, url) {
   blockedTotal += 1;
   await chrome.storage.local.set({ blockedToday, blockedTotal, blockedDay });
   await updateBadge();
-  const label = PROFILE_LABELS[profileMode] || "Cat-Egory Guard";
   const back = await lastSafe(tabId);
   const warnUrl = chrome.runtime.getURL(
-    `warning.html?host=${encodeURIComponent(name)}&url=${encodeURIComponent(url)}&profile=${encodeURIComponent(label)}`
+    `warning.html?host=${encodeURIComponent(name)}&url=${encodeURIComponent(url)}&profile=${encodeURIComponent(profileMode)}`
     + (back ? `&back=${encodeURIComponent(back)}` : "")
   );
   chrome.tabs.update(tabId, { url: warnUrl });

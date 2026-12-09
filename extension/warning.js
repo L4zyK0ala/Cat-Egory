@@ -1,7 +1,7 @@
 const params = new URLSearchParams(location.search);
 const host = (params.get("host") || "").toLowerCase();
 const targetUrl = params.get("url") || "";
-const profile = params.get("profile") || "Güvenlik";
+const profile = profileLabel(params.get("profile") || "security");
 
 document.getElementById("host").textContent = host.replaceAll(".", "[.]");
 document.getElementById("profile").textContent = profile;

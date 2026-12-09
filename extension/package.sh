@@ -8,7 +8,7 @@ rm -rf "$OUT"
 mkdir -p "$OUT/chrome" "$OUT/firefox"
 
 # Copy shared extension files
-for f in background.js popup.html popup.js options.html options.js warning.html warning.js icons; do
+for f in background.js i18n.js popup.html popup.js options.html options.js warning.html warning.js icons _locales; do
   cp -r "$DIR/$f" "$OUT/chrome/"
   cp -r "$DIR/$f" "$OUT/firefox/"
 done

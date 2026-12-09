@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="tr">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Cat-Egory Guard — Ayarlar</title>
+  <title data-i18n="optTitle">Cat-Egory Guard</title>
   <style>
     body { font-family: system-ui, -apple-system, sans-serif; background: #FBF6EE; color: #2A1E1A;
       margin: 0; padding: 28px 18px; }
@@ -36,49 +36,50 @@
 <body>
   <main>
     <div class="head">
-      <img src="icons/kostum.svg" alt="Kostüm">
+      <img src="icons/kostum.svg" alt="" data-i18n-alt="mascotAlt">
       <div>
-        <h1>Cat-Egory Guard — Ayarlar</h1>
-        <p class="muted">Listedeki siteler tarayıcınızın kendi engelleyicisiyle, sayfaya hiçbir istek gitmeden durdurulur; liste herkese açıktır ve tarayıcınıza indirilir. Geçmişiniz asla sunucuya gönderilmez.</p>
+        <h1 data-i18n="optTitle"></h1>
+        <p class="muted" data-i18n="optIntro"></p>
       </div>
     </div>
 
     <form id="form" class="card">
-      <h2>Engelleme Profili</h2>
+      <h2 data-i18n="optProfile"></h2>
       <label class="opt">
         <input type="radio" name="mode" value="security" checked>
-        <span><strong>Güvenlik (Varsayılan — CC0)</strong>
-          <small>Yalnızca onaylanmış oltalama, zararlı yazılım, dolandırıcılık ve taklit siteler.</small></span>
+        <span><strong data-i18n="optSecurity"></strong>
+          <small data-i18n="optSecurityHelp"></small></span>
       </label>
       <label class="opt">
         <input type="radio" name="mode" value="family">
-        <span><strong>Aile Profili</strong>
-          <small>Güvenlik + yetişkin içerik, kumar, yasa dışı kumar, uyuşturucu, şiddet, silah, nefret ve proxy siteleri.</small></span>
+        <span><strong data-i18n="optFamily"></strong>
+          <small data-i18n="optFamilyHelp"></small></span>
       </label>
       <label class="opt">
         <input type="radio" name="mode" value="business">
-        <span><strong>İş Yeri Profili</strong>
-          <small>Aile profilindeki tüm kategoriler + korsan içerik.</small></span>
+        <span><strong data-i18n="optBusiness"></strong>
+          <small data-i18n="optBusinessHelp"></small></span>
       </label>
       <label class="opt">
         <input type="radio" name="mode" value="custom">
-        <span><strong>Özel Liste / Profil Oluşturucu URL'si</strong>
-          <small><a href="https://cat-egory.org/feeds#custom-builder" target="_blank" rel="noopener noreferrer">Özel Liste Oluşturucu'dan ↗</a> aldığınız herhangi bir Cat-Egory URL'sini aşağıya yapıştırın (<code>custom.rpz</code>, <code>custom.txt</code> veya <code>guard.json</code> otomatik olarak eklentinin liste biçimine çevrilir).</small></span>
+        <span><strong data-i18n="optCustom"></strong>
+          <small data-i18n-html="optCustomHelp"></small></span>
       </label>
 
       <input id="customUrl" type="url" placeholder="https://api.cat-egory.org/api/v1/feeds/custom.rpz?cats=adult-content,gambling,social-media">
 
-      <h2 style="margin-top: 8px;">Kişisel İzin Listesi (Asla Engelleme)</h2>
-      <p class="muted">Her satıra bir alan adı yazın (alt alan adlarını da kapsar):</p>
-      <textarea id="allowlist" rows="4" placeholder="ornek.com&#10;isyerim.com.tr"></textarea>
+      <h2 style="margin-top: 8px;" data-i18n="optAllow"></h2>
+      <p class="muted" data-i18n="optAllowHelp"></p>
+      <textarea id="allowlist" rows="4" data-i18n-placeholder="optAllowPlaceholder"></textarea>
 
       <div class="row">
-        <button id="save" type="submit">Kaydet ve Listeyi Güncelle</button>
+        <button id="save" type="submit" data-i18n="optSave"></button>
         <span id="summary" class="muted"></span>
       </div>
       <div id="msg" class="msg" role="status"></div>
     </form>
   </main>
+  <script src="i18n.js"></script>
   <script src="options.js"></script>
 </body>
 </html>
