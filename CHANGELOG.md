@@ -19,6 +19,8 @@ release may contain breaking changes.
   page claims another brand (Meta Solutions naming Google).
   Hosts a threat list names are judged as before (186 of 186 right). On v5's stored signals v6 keeps 192 right and
   none wrong. The new rule name starts the gate's count afresh.
+- `threats.detector replay` keeps the list reason a page had when it was judged. Lists drop old hosts (OpenPhish
+  within days), and the first v6 replay counted 88 such pages as never suspect.
 - The Lazer Pointer tab lists its wrong positives (pages it called a threat that a person decided were not, every
   rule version), so they can be read without a database query. A verdict the new checks stopped says why.
 

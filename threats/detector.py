@@ -703,15 +703,16 @@ def page_of(session: Session, domain: Domain, scan: ScanResult, data) -> Page:
     )
 
 
-def verdict_for(session: Session, domain: Domain, scan: ScanResult, data) -> tuple[str | None, bool, dict] | None:
+def verdict_for(session: Session, domain: Domain, scan: ScanResult, data,
+                reason: str | None = None) -> tuple[str | None, bool, dict] | None:
     """(why the host is suspect, positive, signals) for a scanned page; None when there is nothing to judge
     (nothing asked for and nothing suspect: the common case) or nothing to keep (a negative on a host that is not
-    a threat candidate)."""
+    a threat candidate). ``reason``: why the host was suspect when it was first judged (a replay), else today's."""
     from classification.engine import lookalike_reason
 
     from .guard import protected_owner
 
-    suspicious = lookalike_reason(session, domain)
+    suspicious = reason or lookalike_reason(session, domain)
     page = page_of(session, domain, scan, data)
     if suspicious is None and not asks(page) and not exfiltration(page.html):
         return None
@@ -891,7 +892,10 @@ def replay(session: Session, store, from_rule: str = "page_proven_v1") -> dict:
         scan = session.get(ScanResult, v.scan_result_id) if v.scan_result_id else None
         if domain is None or scan is None:
             continue
-        judged = verdict_for(session, domain, scan, build_input(session, scan, store, use_screenshot=False))
+        # the list reason the page had then: lists drop old hosts (OpenPhish within days), and a page they named
+        # when it was judged stays a listed page for the comparison
+        then = (v.signals or {}).get("suspicious_name")
+        judged = verdict_for(session, domain, scan, build_input(session, scan, store, use_screenshot=False), then)
         positive, signals = (judged[1], judged[2]) if judged else (False, {})
         new.append(SimpleNamespace(domain_id=v.domain_id, positive=positive, created_at=v.created_at, action=None))
         if not positive and signals.get("secrets"):

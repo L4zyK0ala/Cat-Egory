@@ -65,3 +65,22 @@ def test_listed_hosts_keep_the_v5_rule():
     assert yes and sig["doubt"] is None
     yes, sig = _judge(_page("vodafone.agency-portal.xyz", "Agency Portal"), "feed_listed:openphish")
     assert yes and sig["doubt"] is None
+
+
+def test_replay_keeps_the_list_reason_the_page_had_when_judged(monkeypatch):
+    # OpenPhish drops a host within days: a replay must not read "no longer listed" as "never suspect"
+    from types import SimpleNamespace
+
+    import classification.engine
+    import threats.guard
+
+    monkeypatch.setattr(classification.engine, "lookalike_reason", lambda session, domain: None)
+    monkeypatch.setattr(threats.guard, "protected_owner", lambda session, name: None)
+    monkeypatch.setattr(detector, "popular", lambda session, name: None)
+    domain = SimpleNamespace(normalized_domain="secure-verify-account.xyz")
+    scan = SimpleNamespace(tls=None, final_url=None, open_graph=None, created_at=NOW)
+    data = SimpleNamespace(title="Sign in to PayPal", meta_description=None, text="Please sign in", html=LOGIN,
+                           language_hint="en", open_graph=None)
+    assert detector.verdict_for(None, domain, scan, data) is None  # today: no list names it, nothing to judge
+    reason, yes, sig = detector.verdict_for(None, domain, scan, data, "feed_listed:openphish")
+    assert reason == "feed_listed:openphish" and yes and sig["brand"] == "PayPal"

@@ -89,7 +89,9 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    lets go of eight pages people flagged, mostly marked only "suspicious"). The 186 positives a threat list also
    named were all right under v5 and are judged as before. A new rule name
    starts its measurement afresh. Before trusting a rule change, `python -m threats.detector replay` (worker,
-   read-only) judges the earlier rule's pages again and compares both with the same decisions of people. Verdicts on
+   read-only) judges the earlier rule's pages again and compares both with the same decisions of people. It keeps the
+   list reason each page had when it was judged: OpenPhish drops a host within days, and a page a list named then
+   is still a listed page for the comparison. Verdicts on
    threat candidates and all positive ones go to `detector_verdicts`; `measure` compares each domain's newest verdict
    with people: a reviewer flag = right, a closed threat review without one = wrong, a detector flag a person
    withdrew = wrong. The admin tab **Lazer Pointer** (the detector's name in the console) shows precision, recall, the confusion table and the lists.
