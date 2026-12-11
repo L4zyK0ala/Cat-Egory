@@ -12,11 +12,11 @@ type Gate = { auto: boolean; qualified: boolean; min_decisions: number; min_prec
 type Signals = { kind?: string | null; phone?: boolean; invest_terms?: string[]; fee_terms?: string[];
   exfiltration?: string[]; clickfix?: boolean; final_host?: string | null; secrets?: string[]; brand?: string | null;
   brand_via?: string | null; listed_brands?: string[]; turkish?: boolean; official?: boolean; protected?: string | null;
-  popular?: string | null; suspicious_name?: string | null; fresh_cert?: boolean };
-type Verdict = { domain: string; positive: boolean; signals: Signals; action: string | null; created_at: string };
+  popular?: string | null; suspicious_name?: string | null; fresh_cert?: boolean; doubt?: string | null };
+type Verdict = { domain: string; rule: string; positive: boolean; signals: Signals; action: string | null; created_at: string };
 type Feed = { slug: string; enabled: boolean; last_success_at: string | null; last_error: string | null; listed: number;
   brand: number; tr: number; picked: number };
-type Data = { measure: Measure; gate: Gate; recent: Verdict[]; feeds: Feed[]; per_hour: number };
+type Data = { measure: Measure; gate: Gate; recent: Verdict[]; wrong: Verdict[]; feeds: Feed[]; per_hour: number };
 
 function useFormat() {
   const locale = useLocale();
@@ -52,6 +52,11 @@ function View({ api }: { api: string }) {
   const secretName: Record<string, string> = { password: t("password", "şifre"), card: t("card", "kart"),
     sms_code: t("SMS code", "SMS kodu"), tr_id: t("TR ID no.", "TC kimlik no"),
     crypto_seed: t("crypto seed phrase", "kripto kurtarma ifadesi") };
+  const doubtName: Record<string, string> = {
+    brand_inside_word: t("brand letters inside another word", "marka harfleri başka bir kelimenin içinde"),
+    turkish_brand_foreign_page: t("Turkish brand, page not in Turkish", "Türk markası, sayfa Türkçe değil"),
+    social_subdomain: t("social platform only in a subdomain", "sosyal platform yalnız alt alan adında"),
+    host_imitates_other_brand: t("the address imitates another brand", "adres başka bir markayı taklit ediyor") };
   const kindBadge = (k?: string | null) => {
     if (k === "investment_scam" || k === "fee_scam") return t("scam", "dolandırıcılık");
     if (k === "clickfix_malware") return t("malware", "zararlı yazılım");
@@ -74,6 +79,7 @@ function View({ api }: { api: string }) {
     s.official ? t("official site", "resmi site") : null,
     s.protected ? `${t("protected", "korumalı")}: ${s.protected}` : null,
     s.popular ? `${t("popular", "popüler")}: ${s.popular}` : null,
+    s.doubt ? `${t("not enough on its name alone", "yalnız adıyla yetmez")}: ${doubtName[s.doubt] ?? s.doubt}` : null,
   ].filter(Boolean).join(" · ");
   const state = g.auto
     ? (g.qualified ? t("Flagging by itself", "Kendi başına işaretliyor") : t("Allowed, not proven yet", "İzinli, henüz kanıtlanmadı"))
@@ -93,7 +99,8 @@ function View({ api }: { api: string }) {
     </div>
 
     <div className="panel">
-      <strong>{t("Towards flagging by itself", "Kendi başına işaretlemeye doğru")}</strong>
+      <strong>{t("Towards flagging by itself", "Kendi başına işaretlemeye doğru")}</strong>{" "}
+      <span className="muted small mono">{m.rule}</span>
       <p className="muted small">{t(
         `It may flag alone once people decided ${g.min_decisions} of its positive verdicts and at least ${f.pct(g.min_precision)} were right. Every 10th flag still goes to a person. Switch: CATEGORY_THREAT_DETECTOR_AUTO.`,
         `Pozitif kararlarından ${g.min_decisions} tanesine insan karar verip en az ${f.pct(g.min_precision)} doğru çıkınca tek başına işaretleyebilir. Her 10 işaretten biri yine insana gider. Anahtar: CATEGORY_THREAT_DETECTOR_AUTO.`)}</p>
@@ -110,6 +117,22 @@ function View({ api }: { api: string }) {
         `${f.num(m.listed)} of its positives are also on a threat list · ${f.num(m.flagged)} flags added by itself · ${f.num(m.withdrawn)} of those withdrawn`,
         `Pozitiflerinden ${f.num(m.listed)} tanesi bir tehdit listesinde de var · kendi eklediği ${f.num(m.flagged)} işaret · bunlardan geri alınan ${f.num(m.withdrawn)}`)}</p>
     </div>
+
+    <h2>{t("Wrong Positives", "Yanlış Pozitifler")}</h2>
+    <p className="muted">{t(
+      "Pages it called a threat and a person decided were not, from every version of the rule, newest first. Read these before changing the rule.",
+      "Tehdit dediği ama insanın tehdit değil dediği sayfalar. Kuralın her sürümünden, en yenisi üstte. Kural değişmeden önce bunlara bakılır.")}</p>
+    <div className="panel"><table>
+      <thead><tr><th>{t("When", "Zaman")}</th><th>{t("Domain", "Alan adı")}</th><th>{t("Rule", "Kural")}</th>
+        <th>{t("Why it said threat", "Neden tehdit dedi")}</th></tr></thead>
+      <tbody>{data.wrong.length === 0 && <tr><td colSpan={4} className="muted">{t("None yet.", "Henüz yok.")}</td></tr>}
+        {data.wrong.map((v, i) => (
+          <tr key={`${v.domain}-${v.rule}-${i}`}><td className="small">{f.when(v.created_at)}</td>
+            <td className="mono small"><a href={`/domain/${encodeURIComponent(v.domain)}`}>{v.domain}</a></td>
+            <td className="mono small">{v.rule.replace("page_proven_", "")}</td>
+            <td className="small">{reason(v.signals) || "–"}</td></tr>
+        ))}</tbody>
+    </table></div>
 
     <h2>{t("Candidate Lists", "Aday Listeleri")}</h2>
     <p className="muted">{t(

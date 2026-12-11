@@ -45,6 +45,7 @@ class Gate(BaseModel):
 
 class Verdict(BaseModel):
     domain: str
+    rule: str
     positive: bool
     signals: dict
     action: str | None
@@ -66,6 +67,7 @@ class DetectorOut(BaseModel):
     measure: Measure
     gate: Gate
     recent: list[Verdict]
+    wrong: list[Verdict]   # positives people decided against, every rule, newest first
     feeds: list[Feed]
     per_hour: int
 
@@ -74,13 +76,16 @@ class DetectorOut(BaseModel):
 def detector(limit: int = Query(50, ge=1, le=200), _: Principal = Depends(require("scans:read")),
              session: Session = Depends(get_session)) -> DetectorOut:
     from integrations.engine import catalogue
-    from threats.detector import flagged_today, measure, qualified
+    from threats.detector import flagged_today, measure, qualified, wrong_positives
 
     settings = get_settings()
     stats = measure(session)
     rows = session.execute(select(DetectorVerdict, Domain.normalized_domain)
                            .join(Domain, Domain.id == DetectorVerdict.domain_id)
                            .order_by(DetectorVerdict.created_at.desc(), DetectorVerdict.id.desc()).limit(limit)).all()
+    wrong = wrong_positives(session, limit)
+    names = dict(session.execute(select(Domain.id, Domain.normalized_domain)
+                                 .where(Domain.id.in_({v.domain_id for v in wrong}))).all()) if wrong else {}
     slugs = [s for s, e in catalogue().items() if e.get("candidates_only")]
     feeds = []
     for source in session.scalars(select(DataSource).where(DataSource.slug.in_(slugs)).order_by(DataSource.slug)):
@@ -99,6 +104,11 @@ def detector(limit: int = Query(50, ge=1, le=200), _: Principal = Depends(requir
                   min_decisions=settings.threat_detector_min_decisions,
                   min_precision=settings.threat_detector_min_precision,
                   max_per_day=settings.threat_detector_max_per_day, flagged_today=flagged_today(session, settings)),
-        recent=[Verdict(domain=name, positive=v.positive, signals=v.signals, action=v.action, created_at=v.created_at)
-                for v, name in rows],
+        recent=[_verdict(v, name) for v, name in rows],
+        wrong=[_verdict(v, names[v.domain_id]) for v in wrong],
         feeds=feeds, per_hour=settings.threat_feed_candidates_per_hour)
+
+
+def _verdict(v: DetectorVerdict, name: str) -> Verdict:
+    return Verdict(domain=name, rule=v.rule, positive=v.positive, signals=v.signals, action=v.action,
+                   created_at=v.created_at)

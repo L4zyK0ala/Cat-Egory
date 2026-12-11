@@ -337,7 +337,9 @@ def test_shadow_verdicts_are_measured_against_people(engine, clean):
             task.status, task.decided_at = ReviewStatus.DONE, datetime.now(UTC) + timedelta(minutes=1)
     with Session(engine) as s:
         m = detector.measure(s)
+        wrong = [(s.get(Domain, v.domain_id).normalized_domain, v.rule) for v in detector.wrong_positives(s)]
     assert (m["tp"], m["fp"], m["pending"], m["precision"]) == (1, 1, 0, 0.5)
+    assert wrong == [("akbank-sube-giris.net", detector.RULE)]  # the one people closed as harmless
 
 
 def test_it_flags_by_itself_only_when_allowed_and_proven(engine, clean):
@@ -396,6 +398,7 @@ def test_the_admin_tab_and_the_review_card(engine, clean, client, admin, monkeyp
     body = r.json()
     assert body["measure"]["positive"] == 1 and body["gate"]["auto"] is False
     assert body["recent"][0]["domain"] == "garantibbva-giris.com"
+    assert body["wrong"] == []  # nobody decided yet
     card = client.get("/api/v1/admin/reviews?queue=threats", headers=admin).json()["items"][0]
     assert card["reason"] == "feed_listed:test-phish"
     assert card["feeds"] == [{"source": "test-phish", "brand": "Garanti BBVA", "url": None}]

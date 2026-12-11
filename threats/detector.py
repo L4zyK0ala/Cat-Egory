@@ -37,6 +37,14 @@ integration, not a claim.
 destinations and for host-based brand claims), adds ``<label>`` fallback for obfuscated inputs, crypto seed-phrase
 phishing, Turkish banking fields, cargo/HGS/tax fee scams, Telegram/Discord exfiltration proof, Open Graph / official
 logo hotlink brand claims, ClickFix fake-CAPTCHA malware pages, and per-session caching of ``popular()``.
+``page_proven_v6`` (2026-12-11) answers v5's 19 wrong calls out of 219 that people decided. All 19 were pages that
+only their name made suspect (a brand look-alike or a new certificate; no threat list, no exfiltration), and all
+asked for a password alone: someone's own login page whose name holds a brand's letters. On that path a claim now
+also needs (``name_alone_doubt``): the brand as a word of the host name, not letters inside another word
+(mOBILETrendz, genesISBANK, dIGDAShdms); a Turkish brand on a page that speaks Turkish (app.teb.com.pk,
+hgs-system.de, vodafone.evopath.org are not); a social platform not only in a subdomain (whatsapp.buildora-app.com is
+an app's integration); and, when the page names the brand, the host not imitating another one (Meta in the name,
+Google on the page). The 186 positives a threat list also named were all right and are untouched.
 
 **Phase 2 (shadow):** every verdict on a threat candidate, and every positive one, is stored in
 ``detector_verdicts`` and later compared with what a person decided (``measure``). Nothing is flagged.
@@ -75,7 +83,7 @@ from database.models import (
 )
 
 log = logging.getLogger("category.threats.detector")
-RULE = "page_proven_v5"
+RULE = "page_proven_v6"
 SOURCE = "cat-egory-detector"  # = classification.engine.DETECTOR_SOURCE
 FRESH_CERT_DAYS = 30
 POPULAR_SOURCES = ("majestic-million-top", "crux-top-tr")  # registrable domains these rank are established sites
@@ -217,6 +225,7 @@ class Claim:
     via: str  # "page" (title / description / og / the only brand in text), "host" or "logo"
     subdomain: bool = False  # via the host, and the brand is only in a subdomain, not in the registrable name
     sector: str = ""
+    matched: str = ""  # via the host: the brand string the host holds
 
 
 def secrets(html: str | None) -> list[str]:
@@ -422,7 +431,8 @@ def claimed_brand(page: Page) -> Claim | None:
                     and not _only_in_public_suffix(hit) \
                     and _glued_in_host(page, hit.matched, host=host) and not _own_name(page, hit.matched, host=host):
                 # short tokens (ptt, hgs, ups) are too ambiguous in a host name
-                return Claim(hit.brand.name, hit.brand.official, "host", _only_in_subdomain(hit), hit.brand.sector)
+                return Claim(hit.brand.name, hit.brand.official, "host", _only_in_subdomain(hit), hit.brand.sector,
+                             hit.matched)
     body = brands_named(_no_social_login((page.text or "")[:1500]))
     if len(body) == 1 and fits(body[0]) and body[0].sector != "social":
         return _claim(body[0], "page")
@@ -449,6 +459,50 @@ def _glued_in_host(page: Page, matched: str, *, host: str | None = None) -> bool
         if _affixes(prefix) or len(prefix) < 2 or not any(r.startswith(prefix) for r in runs):
             return True
     return False
+
+
+def name_alone_doubt(page: Page, claim: Claim) -> str | None:
+    """When nothing but the host's name (a brand look-alike, a new certificate) makes a page suspect: why its brand
+    claim is still too weak to call it phishing, or None when it holds (page_proven_v6, see the module docstring)."""
+    if claim.via == "host" and not _brand_word_in_host(page, claim.matched):
+        return "brand_inside_word"
+    if claim.via == "host" and claim.subdomain and claim.sector == "social":
+        return "social_subdomain"
+    if claim.brand in _turkish_brands() and claim.brand not in _SERVES_FOREIGNERS and not turkish(page):
+        return "turkish_brand_foreign_page"
+    if claim.via == "page":
+        imitated = _imitated(page.host)
+        if imitated and claim.brand not in imitated:
+            return "host_imitates_other_brand"
+    return None
+
+
+def _brand_word_in_host(page: Page, matched: str) -> bool:
+    """Whether a word of the host name is the brand string, alone or with phishing affixes around it, or starting
+    it ("ziraatbankgiris", "myenpara", "vodafonepartner"). Letters of no meaning before it do not count here
+    (mOBILETrendz), nor a string spread over several words (pengin-mobile-ti)."""
+    from integrations.brand_watch import skeleton
+
+    needle = skeleton(matched).replace("-", "")
+    if not needle:
+        return True
+    hosts = [h for h in (page.host, page.final_host) if h]
+    return any(glued(w, needle, any_suffix=True)
+               for h in hosts for w in re.split(r"[^a-z0-9]+", skeleton(h)) if needle in w)
+
+
+# Turkish brands with customers abroad: their phishing speaks English too (Miles&Smiles, Pegasus BolBol).
+_SERVES_FOREIGNERS = frozenset({"Türk Hava Yolları", "Pegasus"})
+
+
+@lru_cache(maxsize=1)
+def _turkish_brands() -> frozenset[str]:
+    return frozenset(b.name for b in _watchlists()[0].brands)
+
+
+def _imitated(host: str) -> set[str]:
+    """The watched brands a host name holds (either watchlist)."""
+    return {hit.brand.name for watchlist in _watchlists() if (hit := watchlist.match(host)) is not None}
 
 
 def _only_in_subdomain(hit) -> bool:
@@ -582,9 +636,11 @@ def judge(page: Page, *, suspicious_name: str | None, protected: str | None,
     fresh = fresh_cert(page)
     listed = bool(suspicious_name and suspicious_name.startswith("feed_listed:"))
     suspect_host = suspicious_name is not None or fresh or bool(exfil)
+    doubt = name_alone_doubt(page, claim) if claim is not None and not listed and not exfil else None
     rest = claim is not None and not official and protected is None and popular is None \
         and suspect_host \
-        and not (claim.subdomain and not (listed or fresh or exfil))  # a customer's space at a service, by its name alone
+        and not (claim.subdomain and not (listed or fresh or exfil)) \
+        and doubt is None  # a customer's space at a service, or someone's own login page, by its name alone
     kind = None
     if is_clickfix and protected is None and popular is None and not official:
         kind = CLICKFIX_MALWARE
@@ -615,6 +671,7 @@ def judge(page: Page, *, suspicious_name: str | None, protected: str | None,
         "suspicious_name": suspicious_name,
         "fresh_cert": fresh,
         "final_host": page.final_host if page.final_host and page.final_host != page.host else None,
+        "doubt": doubt,
     }
     return kind is not None, signals
 
@@ -676,26 +733,11 @@ def measure(session: Session, rule: str = RULE) -> dict:
 
 def tally(session: Session, verdicts: list, rule: str) -> dict:
     """The confusion table of ``verdicts`` (anything with domain_id, positive, created_at, action) against people."""
-    from classification.engine import REVIEW_SOURCE, threat_candidate
-
     ids = {v.domain_id for v in verdicts}
     if not ids:
         return {"rule": rule, "verdicts": 0, "positive": 0, "tp": 0, "fp": 0, "fn": 0, "tn": 0, "pending": 0,
                 "precision": None, "recall": None, "listed": 0, "flagged": 0, "withdrawn": 0}
-    slugs = dict(session.execute(select(DataSource.slug, DataSource.id)
-                                 .where(DataSource.slug.in_([REVIEW_SOURCE, SOURCE]))).all())
-    person = set(session.scalars(select(ThreatIntelligence.domain_id).where(
-        ThreatIntelligence.domain_id.in_(ids), ThreatIntelligence.source_id == slugs.get(REVIEW_SOURCE),
-        ThreatIntelligence.url_id.is_(None))))
-    withdrawn = set(session.scalars(select(ThreatIntelligence.domain_id).where(
-        ThreatIntelligence.domain_id.in_(ids), ThreatIntelligence.source_id == slugs.get(SOURCE),
-        ~ThreatIntelligence.is_active, ThreatIntelligence.deactivated_at.is_not(None),
-        or_(ThreatIntelligence.raw.is_(None), ~ThreatIntelligence.raw.has_key("expired_at")))))  # taken back by a
-    # person, not expired with its dead site (threats/lifecycle.py)
-    decided_at: dict[int, datetime] = dict(session.execute(
-        select(ReviewTask.domain_id, func.max(ReviewTask.decided_at))
-        .where(ReviewTask.domain_id.in_(ids), ReviewTask.status == ReviewStatus.DONE, threat_candidate())
-        .group_by(ReviewTask.domain_id)).all())
+    person, withdrawn, decided_at = _people(session, ids)
     hosts = dict(session.execute(select(Domain.id, Domain.normalized_domain).where(Domain.id.in_(ids))).all())
     listed = set(session.scalars(select(ThreatFeedEntry.host).where(
         ThreatFeedEntry.host.in_(list(hosts.values())), ThreatFeedEntry.is_listed)))
@@ -711,6 +753,41 @@ def tally(session: Session, verdicts: list, rule: str) -> dict:
             "precision": round(c["tp"] / judged, 4) if judged else None,
             "recall": round(c["tp"] / (c["tp"] + c["fn"]), 4) if c["tp"] + c["fn"] else None,
             "withdrawn": len(withdrawn)}
+
+
+def _people(session: Session, ids: set[int]) -> tuple[set[int], set[int], dict[int, datetime]]:
+    """What people did about these domains: flagged them (reviewer record), withdrew our detector's flag, and when
+    they last closed a threat-candidate review of each."""
+    from classification.engine import REVIEW_SOURCE, threat_candidate
+
+    slugs = dict(session.execute(select(DataSource.slug, DataSource.id)
+                                 .where(DataSource.slug.in_([REVIEW_SOURCE, SOURCE]))).all())
+    person = set(session.scalars(select(ThreatIntelligence.domain_id).where(
+        ThreatIntelligence.domain_id.in_(ids), ThreatIntelligence.source_id == slugs.get(REVIEW_SOURCE),
+        ThreatIntelligence.url_id.is_(None))))
+    withdrawn = set(session.scalars(select(ThreatIntelligence.domain_id).where(
+        ThreatIntelligence.domain_id.in_(ids), ThreatIntelligence.source_id == slugs.get(SOURCE),
+        ~ThreatIntelligence.is_active, ThreatIntelligence.deactivated_at.is_not(None),
+        or_(ThreatIntelligence.raw.is_(None), ~ThreatIntelligence.raw.has_key("expired_at")))))  # taken back by a
+    # person, not expired with its dead site (threats/lifecycle.py)
+    decided_at: dict[int, datetime] = dict(session.execute(
+        select(ReviewTask.domain_id, func.max(ReviewTask.decided_at))
+        .where(ReviewTask.domain_id.in_(ids), ReviewTask.status == ReviewStatus.DONE, threat_candidate())
+        .group_by(ReviewTask.domain_id)).all())
+    return person, withdrawn, decided_at
+
+
+def wrong_positives(session: Session, limit: int = 50) -> list[DetectorVerdict]:
+    """Positive verdicts people decided against, newest first, of every rule (the newest verdict per domain and
+    rule, as ``measure`` counts them): the pages to read before changing the rule."""
+    newest = select(func.max(DetectorVerdict.id)).group_by(DetectorVerdict.domain_id, DetectorVerdict.rule)
+    verdicts = list(session.scalars(select(DetectorVerdict).where(DetectorVerdict.id.in_(newest),
+                                                                  DetectorVerdict.positive)))
+    if not verdicts:
+        return []
+    person, withdrawn, decided_at = _people(session, {v.domain_id for v in verdicts})
+    wrong = [v for v in verdicts if _outcome(v, person, withdrawn, decided_at) == "fp"]
+    return sorted(wrong, key=lambda v: (v.created_at, v.id), reverse=True)[:limit]
 
 
 def _outcome(v, person: set[int], withdrawn: set[int], decided_at: dict[int, datetime]) -> str:
@@ -866,7 +943,7 @@ def main(argv: list[str] | None = None) -> int:
 def _why(s: dict) -> dict:
     why = {k: s.get(k) for k in ("kind", "secrets", "exfiltration", "clickfix", "fee_terms", "brand", "brand_via",
                                  "listed_brands", "popular", "protected", "official", "suspicious_name", "fresh_cert",
-                                 "final_host")
+                                 "final_host", "doubt")
            if s.get(k) not in (None, [], False)}
     if s:
         why["turkish"] = s.get("turkish")

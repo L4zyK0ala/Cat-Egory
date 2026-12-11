@@ -51,7 +51,7 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    every record is ours (CC BY) and a list's mistake is never republished. Approve each list with
    `--redistribution no` (OPERATIONS.md). The review card shows which lists name the host and the listed link.
 2. **Shadow detector (hybrid).** After every classification — and after every scan of a threat candidate that
-   needs no AI answer (below) — `threats/detector.py` judges the page with deterministic rules, `page_proven_v4`:
+   needs no AI answer (below) — `threats/detector.py` judges the page with deterministic rules, `page_proven_v6`:
    * **phishing:** the page asks for a secret (password, card number / CVV, SMS or one-time code, Turkish ID
      number);
    * **investment scam:** it asks for a phone number and talks investment (at least two of "yatırım", "alım
@@ -71,13 +71,21 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    "Chicken Paradise"); a social platform named only in the description or text (an integration); the Turkish
    company of an international group (`group: true`: Vodafone TR, QNB, DenizBank) on a non-Turkish page under
    another country's domain. A brand only in a subdomain of an unremarkable site (a customer's space at a service)
-   needs a threat list or a new certificate as well.
+   needs a threat list or a new certificate as well. When nothing but its name makes the host suspect (a look-alike
+   or a new certificate; no threat list, no exfiltration), v6 asks more of the claim: the brand stands as a word of
+   the address, not letters inside another word (mobiletrendz is not Obilet); a Turkish brand is claimed by a page
+   that speaks Turkish (Türk Hava Yolları and Pegasus excepted: they have customers abroad); a social platform is not
+   only in a subdomain; and a brand the page names is the one its address imitates.
 
    History: `page_proven_v1` (2026-11-17) measured 40 % precision (Vodafone UK's own sign-in pages, a gambling
    site's list of banks); v2 added popularity, the brand in the address and listed brands (no wrong flag left when
    replayed on v1's pages); v3 (2026-11-18) added the investment-scam rule and the worldwide brands; v4 (2026-11-25)
    answers v3's nine wrong flags out of 94 decided (replayed on v3's pages: 40 right and 1 wrong, against v3's 46 and
-   9 on the same pages; it misses five Vodafone and subdomain pages people called phishing). A new rule name
+   9 on the same pages; it misses five Vodafone and subdomain pages people called phishing); v5 (2026-11-29) closed
+   the redirect blind spot and added more lures; v6 (2026-12-11) answers v5's 19 wrong calls out of 219 decided, all
+   on hosts suspect by their name alone (on v5's stored signals: 192 right and none wrong, against 200 and 19; it
+   lets go of eight pages people flagged, mostly marked only "suspicious"). The 186 positives a threat list also
+   named were all right under v5 and are judged as before. A new rule name
    starts its measurement afresh. Before trusting a rule change, `python -m threats.detector replay` (worker,
    read-only) judges the earlier rule's pages again and compares both with the same decisions of people. Verdicts on
    threat candidates and all positive ones go to `detector_verdicts`; `measure` compares each domain's newest verdict
