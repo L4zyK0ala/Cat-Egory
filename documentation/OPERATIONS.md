@@ -724,12 +724,15 @@ Setup (once; Cloudflare R2 shown, B2 works too, see `deployment/offsite.env.exam
 4. Run the first upload by hand (it can take a while): `sudo ./deployment/scripts/offsite-backup.sh backup`. Then run
    `make offsite-check`, which lists the snapshots and reads back 5 % of the data.
 
-Restore drill, the "restore drill once" item in the checklist below. It does not touch the live stack:
+Restore drill, the "restore drill once" item in the checklist below. It does not touch the live stack. The whole
+snapshot comes back (about 18 GiB in December 2026, 28 minutes from Drive), so restore onto a disk with room for it,
+not into `/tmp`: on recent Ubuntu releases `/tmp` is a RAM disk (tmpfs, here 16 GB) and the snapshot does not
+fit. Keep it clear of the 02:30 backup and the 03:30 patch run:
 
 ```bash
-sudo ./deployment/scripts/offsite-backup.sh restore latest /tmp/offsite-restore
-sudo ./deployment/scripts/restore-test.sh /tmp/offsite-restore     # restores the dump into a throwaway database
-sudo rm -rf /tmp/offsite-restore
+sudo ./deployment/scripts/offsite-backup.sh restore latest /mnt/yedek/offsite-restore
+sudo ./deployment/scripts/restore-test.sh /mnt/yedek/offsite-restore     # restores the dump into a throwaway database
+sudo rm -rf /mnt/yedek/offsite-restore
 ```
 
 **Google Drive (or another rclone remote) instead of a bucket.** restic reaches Drive through rclone: with
