@@ -43,8 +43,10 @@ asked for a password alone: someone's own login page whose name holds a brand's 
 also needs (``name_alone_doubt``): the brand as a word of the host name, not letters inside another word
 (mOBILETrendz, genesISBANK, dIGDAShdms); a Turkish brand on a page that speaks Turkish (app.teb.com.pk,
 hgs-system.de, vodafone.evopath.org are not); a social platform not only in a subdomain (whatsapp.buildora-app.com is
-an app's integration); and, when the page names the brand, the host not imitating another one (Meta in the name,
-Google on the page). The 186 positives a threat list also named were all right and are untouched.
+an app's integration); and, when the page names another brand than its address holds, the address not being the
+page's own name (meta-solutions.eu calls itself Meta Solutions and names Google only as what it tracks; a reused kit
+on akbank-giris.net showing Garanti BBVA stays phishing). The 186 positives a threat list also named were all right
+and are untouched.
 
 **Phase 2 (shadow):** every verdict on a threat candidate, and every positive one, is stored in
 ``detector_verdicts`` and later compared with what a person decided (``measure``). Nothing is flagged.
@@ -470,10 +472,8 @@ def name_alone_doubt(page: Page, claim: Claim) -> str | None:
         return "social_subdomain"
     if claim.brand in _turkish_brands() and claim.brand not in _SERVES_FOREIGNERS and not turkish(page):
         return "turkish_brand_foreign_page"
-    if claim.via == "page":
-        imitated = _imitated(page.host)
-        if imitated and claim.brand not in imitated:
-            return "host_imitates_other_brand"
+    if claim.via == "page" and _host_is_own_name(page, claim):
+        return "host_is_own_name"
     return None
 
 
@@ -500,9 +500,17 @@ def _turkish_brands() -> frozenset[str]:
     return frozenset(b.name for b in _watchlists()[0].brands)
 
 
-def _imitated(host: str) -> set[str]:
-    """The watched brands a host name holds (either watchlist)."""
-    return {hit.brand.name for watchlist in _watchlists() if (hit := watchlist.match(host)) is not None}
+def _host_is_own_name(page: Page, claim: Claim) -> bool:
+    """Whether the brand string that made the host a look-alike is another brand than the page claims, and the page's
+    title goes by it as its own name: app.meta-solutions.eu, "Meta Solutions | Sign in", naming Google only as what it
+    tracks. A reused kit (akbank-giris.net showing a Garanti BBVA page) does not call itself Akbank, so it stays."""
+    from integrations.brand_watch import skeleton
+
+    hits = [hit for watchlist in _watchlists() if (hit := watchlist.match(page.host)) is not None]
+    if not hits or any(hit.brand.name == claim.brand for hit in hits):
+        return False
+    title = _words(page.title or "")
+    return any(f" {skeleton(hit.matched).replace('-', ' ')} " in title for hit in hits)
 
 
 def _only_in_subdomain(hit) -> bool:

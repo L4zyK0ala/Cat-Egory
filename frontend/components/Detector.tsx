@@ -56,7 +56,7 @@ function View({ api }: { api: string }) {
     brand_inside_word: t("brand letters inside another word", "marka harfleri başka bir kelimenin içinde"),
     turkish_brand_foreign_page: t("Turkish brand, page not in Turkish", "Türk markası, sayfa Türkçe değil"),
     social_subdomain: t("social platform only in a subdomain", "sosyal platform yalnız alt alan adında"),
-    host_imitates_other_brand: t("the address imitates another brand", "adres başka bir markayı taklit ediyor") };
+    host_is_own_name: t("the address is the site's own name", "adres sitenin kendi adı") };
   const kindBadge = (k?: string | null) => {
     if (k === "investment_scam" || k === "fee_scam") return t("scam", "dolandırıcılık");
     if (k === "clickfix_malware") return t("malware", "zararlı yazılım");

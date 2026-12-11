@@ -15,7 +15,8 @@ release may contain breaking changes.
   the gate needs 99 %). All 19 were someone's own login page (a repair shop's admin, a florist, a Webuzo mailbox, a
   German home-security app called HGS) whose host only its name made suspect, with no threat list behind it. On that
   path a brand claim now also needs the brand as a word of the address, a Turkish page for a Turkish brand (airlines
-  excepted), a social platform outside a lone subdomain, and the page's brand to be the one its address imitates.
+  excepted), a social platform outside a lone subdomain, and an address that is not the page's own name when the
+  page claims another brand (Meta Solutions naming Google).
   Hosts a threat list names are judged as before (186 of 186 right). On v5's stored signals v6 keeps 192 right and
   none wrong. The new rule name starts the gate's count afresh.
 - The Lazer Pointer tab lists its wrong positives (pages it called a threat that a person decided were not, every

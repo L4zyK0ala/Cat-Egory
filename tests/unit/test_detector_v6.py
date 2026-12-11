@@ -42,9 +42,12 @@ def test_social_platform_only_in_a_subdomain_is_an_integration():
 
 
 def test_page_brand_must_be_the_one_the_name_imitates():
-    page = _page("app.meta-tools.xyz", "SEO Tools | Sign in", description="Track your Google rankings")
+    page = _page("app.meta-tools.xyz", "Meta Tools | Sign in", description="Track your Google rankings")
     yes, sig = _judge(page)
-    assert not yes and sig["doubt"] == "host_imitates_other_brand"
+    assert not yes and sig["doubt"] == "host_is_own_name"
+    # A reused kit: an Akbank look-alike showing a Garanti BBVA page does not call itself Akbank
+    yes, sig = _judge(_page("akbank-sube-giris.xyz", "Garanti BBVA Giriş", text="Şifre", language="tr"))
+    assert yes and sig["brand"] == "Garanti BBVA"
 
 
 def test_brand_as_a_word_still_caught_on_name_alone():

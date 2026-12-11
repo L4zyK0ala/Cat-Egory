@@ -75,7 +75,9 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    or a new certificate; no threat list, no exfiltration), v6 asks more of the claim: the brand stands as a word of
    the address, not letters inside another word (mobiletrendz is not Obilet); a Turkish brand is claimed by a page
    that speaks Turkish (Türk Hava Yolları and Pegasus excepted: they have customers abroad); a social platform is not
-   only in a subdomain; and a brand the page names is the one its address imitates.
+   only in a subdomain; and when the page names another brand than its address holds, the address is not the page's
+   own name (Meta Solutions naming Google as what it tracks; a reused kit on an Akbank look-alike showing a Garanti
+   BBVA page is still phishing).
 
    History: `page_proven_v1` (2026-11-17) measured 40 % precision (Vodafone UK's own sign-in pages, a gambling
    site's list of banks); v2 added popularity, the brand in the address and listed brands (no wrong flag left when
