@@ -13,6 +13,7 @@ import logging
 import time
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlsplit
 
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import Route, sync_playwright
@@ -43,6 +44,9 @@ CHROME_ARGS = [
     # other scan too (15 OOM kills of ~1.9 GB renderers by 2026-12-03). Ordinary pages stay far below it.
     f"--js-flags=--max-old-space-size={JS_HEAP_MB}",
 ]
+# Hosts a page asked for (its own and third parties): names and request types only, never paths or query strings.
+# Measures which outside hosts (ad networks, trackers, CDNs) Türkiye's sites load; see backend/app/third_party.py.
+MAX_REQUEST_HOSTS = 200
 KEPT_HEADERS = {"server", "content-type", "content-language", "content-length", "x-powered-by", "location",
                 "strict-transport-security", "x-frame-options", "via", "cf-ray"}
 METADATA_JS = """() => {
@@ -89,6 +93,26 @@ class PageCapture:
     sandboxed: bool | None = None
     requests_aborted: int = 0
     navigation_ms: int = 0
+    request_hosts: dict[str, list[str]] = field(default_factory=dict)  # host -> sorted request types
+
+
+def note_host(hosts: dict[str, list[str]], url: str, resource_type: str) -> None:
+    """Remember the host of one request and its type (script, image, xhr ...), at most MAX_REQUEST_HOSTS hosts."""
+    try:
+        host = (urlsplit(url).hostname or "").rstrip(".")
+    except ValueError:
+        return
+    if not host or len(host) > 253:
+        return
+    kinds = hosts.get(host)
+    if kinds is None:
+        if len(hosts) >= MAX_REQUEST_HOSTS:
+            return
+        kinds = hosts[host] = []
+    kind = (resource_type or "other")[:16]
+    if kind not in kinds:
+        kinds.append(kind)
+        kinds.sort()
 
 
 def classify_error(message: str) -> str:
@@ -196,6 +220,8 @@ def _visit(browser, url: str, *, user_agent: str, ignore_tls: bool, timeout: int
 
     def route(r: Route) -> None:
         req = r.request
+        if req.url.startswith(("http://", "https://")):
+            note_host(out.request_hosts, req.url, req.resource_type)  # also the ones aborted below: asked for
         if not req.url.startswith(("http://", "https://")) or req.resource_type in ("media",):
             out.requests_aborted += 1
             r.abort()

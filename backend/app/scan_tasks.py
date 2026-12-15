@@ -225,6 +225,11 @@ def store_result(session: Session, result: CrawlResult, job_id: str, settings: S
             url.last_scanned = now
         return job.status.value if hasattr(job.status, "value") else str(job.status)
 
+    if result.ok and settings.third_party_hosts and result.request_hosts:
+        from .third_party import record_safely  # outside hosts of the home page: measurement for an ad list
+
+        record_safely(session, domain, result, now=now, keep_days=settings.third_party_keep_days)
+
     # before the rescan interval below, which depends on whether active threats remain
     if change := after_scan(session, domain, result, expire_days=settings.threat_expire_days, now=now, scan_id=scan.id,
                             change_cooldown_days=settings.threat_change_cooldown_days):

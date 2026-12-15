@@ -68,6 +68,8 @@ class CrawlResult:
     html: Artifact | None = None
     text: Artifact | None = None
     sandboxed: bool | None = None
+    # hosts the page asked for -> request types (crawler/browser.py note_host); {} from crawlers older than this
+    request_hosts: dict[str, list[str]] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:

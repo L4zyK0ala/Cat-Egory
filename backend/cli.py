@@ -11,6 +11,7 @@
     python -m backend.cli suggest-robots-blocked [--yes]
     python -m backend.cli apply-registry-rules [--yes]
     python -m backend.cli daily-report [--send]
+    python -m backend.cli third-party-hosts [--days 30] [--min-sites 3] [--limit 100] [--turkish] [--tsv]
 
 In Docker: ``docker compose ... exec api python -m backend.cli ...`` (add ``-it`` for --password prompts).
 API keys are printed exactly once and stored only as hashes.
@@ -580,10 +581,39 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("set-password", help="set or change a user's password (admin UI sign-in)")
     p.add_argument("--email", required=True)
 
+    p = sub.add_parser("third-party-hosts",
+                       help="outside names (ad networks, trackers, CDNs) scanned home pages load, by how many sites "
+                            "(read-only; backend/app/third_party.py)")
+    p.add_argument("--days", type=int, default=30, help="seen in the last N days (default 30)")
+    p.add_argument("--min-sites", type=int, default=3, help="loaded by at least N sites (default 3)")
+    p.add_argument("--limit", type=int, default=100, help="rows to print (default 100)")
+    p.add_argument("--turkish", action="store_true", help="count only Turkish sites (.tr or CrUX Türkiye)")
+    p.add_argument("--tsv", action="store_true", help="tab-separated output, for a spreadsheet")
+
     p = sub.add_parser("daily-report", help="print the daily Telegram summary (yesterday, Türkiye time)")
     p.add_argument("--send", action="store_true", help="also send it to Telegram now (run in the worker)")
 
     args = parser.parse_args(argv)
+    if args.command == "third-party-hosts":  # read-only
+        from backend.app.third_party import summary
+
+        with session_factory()() as session:
+            totals, rows = summary(session, now=datetime.now(UTC), days=max(1, args.days),
+                                   min_sites=max(1, args.min_sites), limit=max(1, min(args.limit, 5000)),
+                                   turkish_only=args.turkish)
+        if args.tsv:
+            print("name\tsites\tturkish_sites\thosts\tkinds\texamples")
+            for r in rows:
+                print(f"{r.registrable}\t{r.sites}\t{r.turkish_sites}\t{r.hosts}\t{','.join(r.kinds)}\t"
+                      f"{' '.join(r.examples)}")
+            return 0
+        print(f"last {args.days} days: {totals['sites']} sites measured ({totals['turkish_sites']} Turkish), "
+              f"{totals['names']} outside names; showing those on >= {args.min_sites} sites")
+        print(f"{'sites':>6} {'tr':>6} {'hosts':>5}  name  [request types]  e.g.")
+        for r in rows:
+            print(f"{r.sites:6} {r.turkish_sites:6} {r.hosts:5}  {r.registrable}  [{','.join(r.kinds)}]  "
+                  f"{' '.join(r.examples)}")
+        return 0
     if args.command == "daily-report":  # read-only; the optional send is a network call
         from backend.app.report_tasks import build, read_heartbeats, read_security, send_telegram
 

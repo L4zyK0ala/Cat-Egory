@@ -5,6 +5,12 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Crawler
+- **Outside hosts of scanned pages are measured.** The crawler now notes which outside hosts a home page loads
+  (host names and request types only, never paths or query strings), and the core worker keeps them per site in
+  `third_party_hosts`. `backend.cli third-party-hosts` lists the names Türkiye's sites load most, as the first step
+  towards a Türkiye ad and tracker list. Nothing is published or blocked.
+
 ### Classification
 - **Mirrors behind a decoy.** Some illegal-betting mirrors redirect a crawler to a harmless site: Google's DNS page,
   Facebook, a registry's holding page. The AI described the decoy, and 12 mirrors were published as "search engine"

@@ -70,6 +70,7 @@ def crawl(payload: dict, settings: Settings, store: ArtifactStore, *,
         result.blocked_reason, result.error_code, result.error_detail = (
             page.blocked_reason, page.error_code, page.error_detail)
         result.timings["navigation_ms"] = page.navigation_ms
+        result.request_hosts = dict(getattr(page, "request_hosts", None) or {})
 
         prefix = f"scans/{datetime.now(UTC):%Y/%m}/{job_id}"
         if page.screenshot:

@@ -391,6 +391,24 @@ downloads (requests include the "not modified" checks of polling firewalls; visi
 per-day totals. Cloudflare may answer some feed downloads from its cache; those are not counted.
 `CATEGORY_DEMAND_COUNTING=false` switches counting off. These settings are code defaults, not passed through compose.
 
+### Outside hosts of scanned pages (ad and tracker measurement)
+
+The crawler notes the host name and request type (script, image, iframe, xhr ...) of every request a home page makes,
+at most 200 hosts a page, never a path or query string (`crawler/browser.py` `note_host`). When the scan is stored,
+the site's own names (the scanned name and where it redirected) are dropped and the rest go to `third_party_hosts`,
+one row per site and outside host (`backend/app/third_party.py`). A host not seen again on that site for
+`CATEGORY_THIRD_PARTY_KEEP_DAYS` (90) is dropped at the site's next scan. Pages scanned for a threat list (one URL)
+are not measured. Nothing is published, blocked or categorised: this measures which ad networks, trackers and CDNs
+Türkiye's sites load, before deciding whether to build an ad and tracker list.
+
+    $DC exec -T worker python -m backend.cli third-party-hosts --turkish --min-sites 10 < /dev/null
+    $DC exec -T worker python -m backend.cli third-party-hosts --days 14 --limit 2000 --tsv < /dev/null > hosts.tsv
+
+The table lists registrable names by how many sites loaded them in the last `--days`, with how many of those are
+Turkish (`.tr` or in the CrUX Türkiye list), how many host names under it were seen, the request types and examples.
+CDNs, fonts and payment widgets show up too: a high count alone does not make a name an ad server.
+`CATEGORY_THIRD_PARTY_HOSTS=false` switches recording off. These settings are code defaults, not passed through compose.
+
 ### Monthly infographic (admin "İnfografik" tab)
 
 `GET /api/v1/admin/infographic?month=YYYY-MM` (default: the last finished month, Türkiye time; `scans:read`) returns

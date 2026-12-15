@@ -624,6 +624,26 @@ class FeedDownloadDaily(Base):
     __table_args__ = (UniqueConstraint("day", "feed"),)
 
 
+class ThirdPartyHost(Base):
+    """An outside host one site's home page asked for when we last saw it (backend/app/third_party.py): a script,
+    an image, an iframe of an ad network, a tracker, a CDN. Names and request types only, never a path or a query
+    string. Measures which outside hosts Türkiye's sites load, as candidates for an ad and tracker list; nothing here
+    is published. Rows not seen again for ``third_party_keep_days`` are dropped when the site is scanned."""
+
+    __tablename__ = "third_party_hosts"
+
+    id: Mapped[int] = _pk()
+    domain_id: Mapped[int] = mapped_column(ForeignKey("domains.id", ondelete="CASCADE"), nullable=False)
+    host: Mapped[str] = mapped_column(String(253), nullable=False)  # normalised ASCII
+    registrable: Mapped[str] = mapped_column(String(253), nullable=False)
+    kinds: Mapped[list[str]] = mapped_column(ARRAY(String(16)), nullable=False, server_default=text("'{}'"))
+    first_seen: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+
+    __table_args__ = (UniqueConstraint("domain_id", "host"),
+                      Index("ix_third_party_hosts_registrable", "registrable", "last_seen"))
+
+
 # --------------------------------------------------------------------------- Yaş Mama (classification/yasmama.py)
 
 

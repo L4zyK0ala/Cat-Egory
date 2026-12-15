@@ -204,6 +204,9 @@ class Settings(BaseSettings):
     crawler_respect_robots: bool = True
     crawler_viewport_width: int = 1280
     crawler_viewport_height: int = 800
+    # outside hosts a home page asks for (ad networks, trackers, CDNs), measured for an ad and tracker list
+    third_party_hosts: bool = Field(default=True, description="record the outside hosts scanned home pages load")
+    third_party_keep_days: int = Field(default=90, ge=7, description="drop a site's outside host not seen this long")
     max_in_flight_scans: int = 4
     # threat fast lane: jobs at this priority or more urgent (lower number) get their own queues and worker,
     # and may use extra crawl slots, so a suspected phishing site is not stuck behind routine scans
