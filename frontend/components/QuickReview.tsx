@@ -227,9 +227,30 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
     setMsg(null);
   }, [extra, resolve, t]);
 
+  /** One of the model's other categories as the main one: it goes into the picker (Enter or "Set category" applies
+   *  it) and the model's main category becomes a secondary one. Clicking the main chip undoes that. */
+  const promote = useCallback((id: string | null) => {
+    const model = current?.prediction;
+    setMsg(null);
+    if (!model || id === null || id === model.primary_category) {
+      setChoice("");
+      setSecondary(model?.secondary_categories ?? []);
+      return;
+    }
+    setChoice(name(id));
+    setSecondary((xs) => {
+      const rest = xs.filter((x) => x !== id);
+      const old = model.primary_category;
+      return old && !rest.includes(old) && rest.length < MAX_SECONDARY ? [old, ...rest] : rest;
+    });
+  }, [current, name]);
+
   const decide = useCallback(async (requested: Action, preset?: string) => {
     if (!current || busy) return;
     let action = requested;
+    // a category picked from the model's chips (or typed) and then "Approve": approve that one, not the model's
+    const picked = choice.trim() ? resolve(choice) : undefined;
+    if (action === "approve" && picked && picked !== current.prediction?.primary_category) action = "set";
     if (action === "approve" && !current.prediction?.primary_category) {
       if (choice.trim()) action = "set";
       else if (risk.length === 0) {
@@ -446,8 +467,21 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
               </div>
               {p ? (<>
                 <div className="row">
-                  <span className="chip primary quick-main">{p.primary_category ? name(p.primary_category) : t("nothing valid", "geçerli bir şey yok")}</span>
-                  {p.secondary_categories.map((c) => <span key={c} className="chip">{name(c)}</span>)}
+                  {(() => {
+                    const chosen = choice.trim() ? resolve(choice) : p.primary_category;
+                    const pick = (c: string) => content.some((x) => x.id === c);
+                    return (<>
+                      {p.primary_category && pick(p.primary_category)
+                        ? <button type="button" className={`chip quick-main chip-pick${chosen === p.primary_category ? " primary" : ""}`}
+                                  aria-pressed={chosen === p.primary_category} onClick={() => promote(null)}
+                                  title={t("The model's main category", "Modelin ana kategorisi")}>{name(p.primary_category)}</button>
+                        : <span className="chip primary quick-main">{p.primary_category ? name(p.primary_category) : t("nothing valid", "geçerli bir şey yok")}</span>}
+                      {p.secondary_categories.map((c) => pick(c)
+                        ? <button key={c} type="button" className={`chip chip-pick${chosen === c ? " primary" : ""}`} aria-pressed={chosen === c}
+                                  onClick={() => promote(c)} title={t("Click to make it the main category", "Ana kategori yapmak için tıklayın")}>{name(c)}</button>
+                        : <span key={c} className="chip">{name(c)}</span>)}
+                    </>);
+                  })()}
                 </div>
                 <div className="muted" style={{ fontSize: 13 }}>
                   {p.confidence != null && <>{t("confidence", "güven")} <b>{(p.confidence * 100).toFixed(0)}%</b> · </>}

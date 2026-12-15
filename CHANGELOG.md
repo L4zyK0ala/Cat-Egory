@@ -21,6 +21,11 @@ release may contain breaking changes.
   threat question whatever the model answers next. Cards whose comment names a threat say so. The report form gains
   "The site is dangerous (phishing, scam, malware…)".
 
+### Admin
+- **Review: pick the main category from the model's own.** A click on one of the model's secondary categories
+  makes it the main category (the model's main one becomes secondary); approve or Enter applies it, a click on the
+  main chip undoes it. Before, the category had to be typed.
+
 ### Website
 - The home page and the other fixed pages (`/feeds`, `/radar`, `/accuracy`, `/about`…) name their canonical
   address, as domain and category pages already did. Google Search Console listed 4 pages as duplicates without a

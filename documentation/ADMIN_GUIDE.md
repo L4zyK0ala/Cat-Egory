@@ -98,7 +98,9 @@ $DC exec postgres psql -U category -c "SELECT occurred_at, action, target_id, af
 
 Admin UI (`:3012` on `CATEGORY_ADMIN_BIND`): `/admin/reviews` (enter an admin or moderator key). The page opens in **quick mode**: one item at a
 time, keys `A` approve, `S` type a category then Enter, `R` reject, `N` skip (shortcuts are off while a text field
-has focus; there is deliberately no Enter-to-approve). *Add 20 published AI answers to verify* queues a random
+has focus; there is deliberately no Enter-to-approve). A click on one of the model's other categories makes it the
+main one (the model's main category becomes a secondary one; a click on that chip undoes it); `A` or Enter then
+applies it. *Add 20 published AI answers to verify* queues a random
 sample of AI classifications that were published without a person (reason `verification_sample`): approving or
 correcting them makes them human-verified data and feeds the calibration report. `?view=list` shows the old list. API:
 

@@ -260,6 +260,15 @@ kbd { font: 600 11px var(--mono); padding: 1px 6px; border-radius: 6px; border: 
 .quick-card h2.quick-domain { margin: 0; font: 700 1.5rem var(--mono); word-break: break-all; }
 .quick-title { margin: 6px 0 14px; }
 .chip.quick-main { font-size: 1rem; padding: 6px 12px; }
+/* the model's categories on a review card: a click makes one the main category (QuickReview promote) */
+button.chip.chip-pick { background: var(--beige); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+  padding: 3px 10px; font: 600 13px var(--mono); line-height: 1.6; transition: none; }
+button.chip.chip-pick.quick-main { font-size: 1rem; padding: 6px 12px; }
+button.chip.chip-pick.primary { background: var(--red); border-color: var(--red); color: #fff; }
+button.chip.chip-pick:not(.primary):hover { background: var(--red-soft); border-color: var(--red); color: var(--text); }
+button.chip.chip-pick.primary:hover { background: var(--red-deep); border-color: var(--red-deep); }
+button.chip.chip-pick:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; }
+@media (prefers-color-scheme: dark) { button.chip.chip-pick.primary { color: #1B1412; } }
 .quick-picker { flex: 1 1 260px; min-width: 0; }
 .quick-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .quick-secondary .chip { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
