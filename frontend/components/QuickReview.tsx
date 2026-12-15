@@ -40,6 +40,7 @@ type Review = {
   sgb?: { listed: boolean; checked_at: string; matches: SgbMatch[] } | null;
   vt?: Vt | null;
   related_threats?: { domain: string; defanged: string; types: string[]; shared_on: string[] }[];
+  community_reports?: string[];  // what visitors wrote in reports sent to threat review (plain text, never to the model)
 };
 type Cat = { id: string; name: string; kind: string; is_group: boolean };
 type Action = "approve" | "set" | "reject" | "withdraw";
@@ -59,6 +60,7 @@ function reasonText(t: T, reason: string, lookalikeOf?: string | null) {
     conflicts_with_human_decision: t("conflicts with a human decision", "bir insan kararıyla çelişiyor"),
     threat_returned: t("was flagged, went offline and is back — check again", "işaretlenmişti, kapanıp geri geldi — yeniden bakın"),
     threat_page_changed: t("flagged, and the page changed — cleaned?", "işaretli, sayfası değişti — temizlendi mi?"),
+    community_threat: t("a visitor reports a threat — the page was scanned again", "bir ziyaretçi tehdit bildiriyor — sayfa yeniden tarandı"),
     robots_blocked: t("closed to bots (robots.txt): the model's suggestion from the name only — page not visited",
                       "botlara kapalı (robots.txt): sayfa açılmadı, modelin yalnız alan adından önerisi"),
     guard_sexual: t("EVREN's content-safety model sees sexual content — adult content?",
@@ -412,6 +414,11 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
             </div>
           ))}
           {current.vt?.flagged && <div className="muted" style={{ fontSize: 13 }}>VirusTotal: {vtEngines(current.vt)}</div>}
+          {current.community_reports && current.community_reports.length > 0 && (
+            <div className="notice" style={{ marginTop: 8 }}>
+              <b>{t("A visitor's report (unverified; the model has not seen it):", "Ziyaretçi bildirimi (doğrulanmadı; model görmedi):")}</b>
+              {current.community_reports.map((c, idx) => <div key={idx} style={{ whiteSpace: "pre-wrap" }}>“{c}”</div>)}
+            </div>)}
           {current.related_threats && current.related_threats.length > 0 && (
             <div className="notice error" style={{ marginTop: 8 }}>
               <b>{t(`Same infrastructure / template as ${current.related_threats.length} confirmed threat(s):`,
@@ -484,7 +491,7 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
               {changed && <div className="notice">{t("This site is flagged as a threat, and its page is clearly different from the previous scan. If the dangerous content is gone, withdraw the flag; phishing kits also show harmless pages to some visitors, so keep it when in doubt.",
                                                      "Bu site tehdit olarak işaretli ve sayfası önceki taramadan belirgin biçimde farklı. Tehlikeli içerik kalktıysa işareti kaldırın; oltalama kitleri bazı ziyaretçilere zararsız sayfa da gösterir, emin değilseniz işaret kalsın.")}</div>}
 
-              <details className="risk-box" key={current.id} open={isLookalike(current.reason) || current.reason === "threat_returned" || queue === "threats"}>
+              <details className="risk-box" key={current.id} open={isLookalike(current.reason) || current.reason === "threat_returned" || current.reason === "community_threat" || queue === "threats"}>
                 <summary>
                   <span>{t("Confirm a Security Threat (Only with Evidence)", "Güvenlik Tehdidini Onayla (Yalnızca Kanıtla)")}</span>
                   {risk.length > 0 && <span className="badge danger">{risk.length} {t("selected", "seçili")}</span>}

@@ -15,6 +15,8 @@ type Sub = { id: number; type: string; domain: string; proposed_categories: stri
 type Cat = { id: string; kind: string; is_group: boolean };
 type Choice = { primary: string; secondary: string[] };
 const MAX_SECONDARY = 5;
+/** Words that make a comment name a threat its report type cannot carry ("Phishing, scam" under "wrong category"). */
+const THREAT_WORDS = /phish|oltalama|scam|fraud|doland[ıi]r|sahte|malware|zararl[ıi]|vir[üu]s|trojan|hack|kimlik av|şifre çal|sifre cal/i;
 
 function Queue({ api }: { api: string }) {
   const t = useT();
@@ -109,6 +111,9 @@ function Queue({ api }: { api: string }) {
           {s.type !== "false_positive" && s.proposed_categories.length > 0 && (
             <div>{t("Proposed", "Önerilen")}: {s.proposed_categories.map((c) => <span key={c} className="chip">{name(c)}</span>)}</div>)}
           {s.comment && <div style={{ whiteSpace: "pre-wrap" }}>{s.comment}</div>}
+          {!isThreat(s) && s.type !== "new_domain" && s.comment && THREAT_WORDS.test(s.comment) && (
+            <div className="notice error">{t("The comment speaks of a threat, but this report can only change a category. Send it to threat review: the page is scanned again, the model looks at it, and you decide under Review.",
+                                             "Yorum bir tehditten söz ediyor, ama bu bildirim yalnızca kategoriyi değiştirebilir. Tehdit incelemesine gönderin: sayfa yeniden taranır, model bakar, kararı İnceleme'de siz verirsiniz.")}</div>)}
           {s.evidence.length > 0 && <ul>{s.evidence.map((u) => <li key={u} className="mono">{u}</li>)}</ul>}
           {opinion(s)}
           {editing === s.id && (
@@ -143,6 +148,11 @@ function Queue({ api }: { api: string }) {
                                                                          : t("Accept", "Kabul Et")}</button>
             <button className="secondary" onClick={() => act(s.id, "reject")}>{t("Reject", "Reddet")}</button>
             <button className="danger" onClick={() => act(s.id, "spam")}>{t("Spam", "Spam")}</button>
+            {!isThreat(s) && s.type !== "new_domain" && (
+              <button className={s.comment && THREAT_WORDS.test(s.comment) ? "" : "secondary"}
+                      title={t("Opens a threat review of the domain and scans it again; changes no category",
+                               "Alan adı için tehdit incelemesi açar ve yeniden tarar; kategoriyi değiştirmez")}
+                      onClick={() => act(s.id, "threat_review")}>{t("Send to threat review", "Tehdit olarak incele")}</button>)}
             {!isThreat(s) && editing !== s.id && content.length > 0 && (
               <button className="secondary" onClick={() => startEditing(s)}>{t("Change category", "Kategoriyi değiştir")}</button>)}</div>
         </div>

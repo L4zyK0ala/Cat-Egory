@@ -195,6 +195,43 @@ def test_threat_reports(engine, client, site, make_key, admin, monkeypatch):
         assert withdrawn["withdrawn"] == 1 and withdrawn["third_party_remaining"] == 0
 
 
+def test_a_report_naming_a_threat_goes_to_threat_review(engine, client, site, make_key, admin):
+    """"Phishing, scam" under "this category is wrong": the moderator sends it to a person's threat review. The page
+    is scanned again, the review stays a threat question whatever the model says next, and nothing is flagged."""
+    from classification.engine import open_review
+    from database.models import ReviewStatus, ReviewTask, ScanReason, ThreatIntelligence
+
+    assert report(client, make_key("contributor")[0], reason="Phishing, scam: the login page asks for card numbers.") \
+        .status_code == 202
+    sub = client.get("/api/v1/admin/submissions", headers=admin).json()[0]
+    r = client.post(f"/api/v1/admin/submissions/{sub['id']}/moderate", headers=admin, json={"action": "threat_review"})
+    assert r.status_code == 200 and r.json()["status"] == "accepted"
+    assert r.json()["moderation_note"] == "sent to threat review"
+    assert state(engine) == ("gambling", ["sports", "entertainment"], "classified")  # no category changes
+    with Session(engine) as s, s.begin():
+        d = s.scalar(select(Domain).where(Domain.normalized_domain == "club.example.com"))
+        task = s.scalar(select(ReviewTask).where(ReviewTask.domain_id == d.id, ReviewTask.status == ReviewStatus.OPEN))
+        job = s.scalar(select(ScanJob).where(ScanJob.domain_id == d.id))
+        assert task.reason == "community_threat" and (job.reason, job.priority) == (ScanReason.COMMUNITY, 3)
+        assert s.scalar(select(ThreatIntelligence).where(ThreatIntelligence.domain_id == d.id)) is None
+        open_review(s, d, None, "low_confidence")  # the model's next answer does not take the question away
+        assert task.reason == "community_threat"
+    items = client.get("/api/v1/admin/reviews", headers=admin, params={"queue": "threats"}).json()["items"]
+    assert [(i["domain"], i["reason"]) for i in items] == [("club.example.com", "community_threat")]
+    assert items[0]["community_reports"] == ["Phishing, scam: the login page asks for card numbers."]
+
+    # a threat report is accepted or rejected as it is; a new domain is not known yet
+    report(client, make_key("contributor")[0], type="false_negative", category="phishing",
+           reason="The login page asks for card numbers.")
+    suggestion = client.post("/api/v1/community/submit", headers=make_key("contributor")[0],
+                             json={"domain": "fresh-site.example.org", "comment": "a phishing kit, scam"})
+    for q in client.get("/api/v1/admin/submissions", headers=admin).json():
+        r = client.post(f"/api/v1/admin/submissions/{q['id']}/moderate", headers=admin, json={"action": "threat_review"})
+        assert r.status_code == 409
+        assert r.json()["error"]["code"] == ("unknown_domain" if q["type"] == "new_domain" else "already_a_threat_report")
+    assert suggestion.status_code == 202
+
+
 def test_deactivated_domain_can_be_suggested_again(engine, client, site):
     with Session(engine) as s, s.begin():
         d = s.scalar(select(Domain).where(Domain.normalized_domain == "club.example.com"))

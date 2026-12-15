@@ -28,6 +28,8 @@ export default function ReportForm({ api, domain, categories, current, risks = [
       evidence_urls: evidence.split(/\s+/).filter(Boolean).slice(0, 5) };
     // a false alarm is a "wrong category" report naming the security warning
     if (type === "false_alarm") Object.assign(body, { type: "false_positive", category: risk });
+    // "the site is dangerous" is a missing security-threat category
+    if (type === "threat") Object.assign(body, { type: "false_negative", category: proposed });
     if (type === "false_positive" || type === "false_negative") body.category = type === "false_positive" ? category : proposed;
     if (type === "category_correction") body.proposed_categories = [proposed];
     const r = await call(api, "/api/v1/community/report", { method: "POST", body: JSON.stringify(body), auth: false });
@@ -46,8 +48,11 @@ export default function ReportForm({ api, domain, categories, current, risks = [
             setType(e.target.value);
             // a threat can only be reported as missing; the main category must be a content category
             if (e.target.value === "category_correction" && risks.some((r) => r.id === proposed)) setProposed(categories[0]?.id ?? "");
+            // visitors wrote "phishing, scam" under "a category is wrong", where a threat cannot be reported
+            if (e.target.value === "threat" && !risks.some((r) => r.id === proposed)) setProposed(risks[0]?.id ?? "");
           }}>
             {currentRisks.length > 0 && <option value="false_alarm">{t("The security warning is wrong (the site is safe)", "Güvenlik uyarısı yanlış (site güvenli)")}</option>}
+            {risks.length > 0 && <option value="threat">{t("The site is dangerous (phishing, scam, malware…)", "Site tehlikeli (oltalama, dolandırıcılık, zararlı yazılım…)")}</option>}
             {current.length > 0 && <option value="false_positive">{t("A category is wrong", "Bir kategori yanlış")}</option>}
             <option value="false_negative">{t("A category is missing", "Bir kategori eksik")}</option>
             <option value="category_correction">{t("The main category should be…", "Ana kategori şu olmalı…")}</option>
@@ -62,6 +67,11 @@ export default function ReportForm({ api, domain, categories, current, risks = [
         {type === "false_alarm" && (
           <select value={risk} onChange={(e) => setRisk(e.target.value)} aria-label={t("Wrong warning", "Yanlış uyarı")}>
             {currentRisks.map((c) => <option key={c} value={c}>{label(c)}</option>)}
+          </select>
+        )}
+        {type === "threat" && (
+          <select value={proposed} onChange={(e) => setProposed(e.target.value)} aria-label={t("Threat", "Tehdit")}>
+            {risks.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         )}
         {(type === "false_negative" || type === "category_correction") && (

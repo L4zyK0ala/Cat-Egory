@@ -117,8 +117,17 @@ A decision makes the domain `verified`; confirmed threats become public risk fla
 ## Moderation (community)
 
 Web UI: `/admin/moderation`. API: `GET /api/v1/admin/submissions`, `POST /api/v1/admin/submissions/<id>/moderate`
-with `{"action": "accept" | "reject" | "spam", "primary": "...", "secondary": [...], "note": "..."}`. Accepting a
-report of the *primary* category requires the new primary category.
+with `{"action": "accept" | "reject" | "spam" | "threat_review", "primary": "...", "secondary": [...], "note": "..."}`.
+Accepting a report of the *primary* category requires the new primary category.
+
+**Send to threat review** (on every card except threat reports and new-domain suggestions): a visitor sometimes
+writes "phishing, scam" under "this category is wrong", where a threat cannot be reported. The card warns when the
+comment names a threat. The button opens a `community_threat` review of the domain in the threat queue, scans its
+page again (priority 3) and closes the report as accepted with the note "sent to threat review". The model looks at
+the new page, never at the comment; the reviewer sees the comment under the page, marked unverified, with the
+national list and VirusTotal answers. The review stays a threat question whatever the model says next, and nothing
+is flagged or recategorised until you decide. The public report form now has its own "The site is dangerous"
+choice, so most threat reports arrive as threat reports.
 
 **Change category** (on every card except threat reports): when the site is real but the proposal is wrong
 (nextdns.io offered as "business"), pick the main category and up to five secondary ones and accept with them; they

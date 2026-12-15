@@ -13,6 +13,14 @@ release may contain breaking changes.
   judged as before. `backend.cli settle-mirrors` also relabels mirrors already published as their decoy; a person's
   category is never changed.
 
+### Community
+- **Threats named in a comment reach a person.** Visitors wrote "Phishing, scam" under "this category is wrong",
+  where a threat cannot be reported, and moderation could only change categories. Moderation now has **Send to
+  threat review**: the domain gets a threat review (`community_threat`), its page is scanned again, the model looks
+  at the page (never the comment), and the reviewer sees the comment beside it. It flags nothing by itself and stays a
+  threat question whatever the model answers next. Cards whose comment names a threat say so. The report form gains
+  "The site is dangerous (phishing, scam, malware…)".
+
 ### Website
 - The home page and the other fixed pages (`/feeds`, `/radar`, `/accuracy`, `/about`…) name their canonical
   address, as domain and category pages already did. Google Search Console listed 4 pages as duplicates without a

@@ -236,8 +236,12 @@ BRAND_WATCH_SOURCE = "ct-brand-watch"  # integrations/ct_watch.py
 ROBOTS_BLOCKED = "robots_blocked"  # robots.txt closes the site to bots: a model's suggestion from the name, for a person
 THREAT_RETURNED = "threat_returned"  # a flag expired with its dead site, and the site is back (threats/lifecycle.py)
 THREAT_PAGE_CHANGED = "threat_page_changed"  # a flagged site is up with another page: cleaned? (threats/lifecycle.py)
-THREAT_CANDIDATE_REASONS = ("brand_lookalike", "risk_claim", THREAT_RETURNED, THREAT_PAGE_CHANGED)
-STICKY_REASONS = (THREAT_RETURNED, THREAT_PAGE_CHANGED)  # stay the question whatever the model says next
+# a moderator sent a community report that names a threat ("phishing, scam" in a wrong-category report) to a person
+# (backend/app/api/community.py): the page is scanned again and the reviewer decides; the report never flags anything
+COMMUNITY_THREAT = "community_threat"
+THREAT_CANDIDATE_REASONS = ("brand_lookalike", "risk_claim", THREAT_RETURNED, THREAT_PAGE_CHANGED, COMMUNITY_THREAT)
+# stay the question whatever the model says next
+STICKY_REASONS = (THREAT_RETURNED, THREAT_PAGE_CHANGED, COMMUNITY_THREAT)
 PARKED = "parked-domains"
 
 

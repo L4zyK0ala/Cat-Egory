@@ -27,6 +27,7 @@ from database.models import (
     AIPrediction,
     AssignmentOrigin,
     ClassificationStatus,
+    CommunitySubmission,
     DataSource,
     DetectorVerdict,
     Domain,
@@ -120,6 +121,9 @@ class ReviewOut(BaseModel):
                                         "(candidates only, threats/feeds.py); internal")
     detector: DetectorOut | None = Field(default=None, description="our page-proof detector's newest verdict")
     related_threats: list[dict] = Field(default_factory=list, description="confirmed threats sharing content/IP/NS")
+    community_reports: list[str] = Field(default_factory=list, description=(
+        "what visitors wrote in the reports a moderator sent to threat review (newest first, plain text): for the "
+        "reviewer only, never shown to the model"))
 
 
 class ReviewPage(BaseModel):
@@ -156,6 +160,17 @@ def _prediction(session: Session, prediction_id: int | None) -> PredictionOut | 
         evidence=[EvidenceOut(type=str(e.type), observation=e.observation, verified=e.verified) for e in evidence])
 
 
+# moderation_note of a community report a moderator sent to threat review (backend/app/api/community.py)
+THREAT_REVIEW_NOTE = "sent to threat review"
+
+
+def _community_reports(session: Session, domain_id: int) -> list[str]:
+    return [c for c in session.scalars(
+        select(CommunitySubmission.comment).where(CommunitySubmission.domain_id == domain_id,
+                                                  CommunitySubmission.moderation_note.startswith(THREAT_REVIEW_NOTE))
+        .order_by(CommunitySubmission.id.desc()).limit(5)) if c]
+
+
 def _latest_scan(session: Session, domain_id: int) -> ScanResult | None:
     return session.scalar(select(ScanResult).where(ScanResult.domain_id == domain_id)
                           .order_by(ScanResult.created_at.desc()).limit(1))
@@ -178,7 +193,8 @@ def _review_out(session: Session, task: ReviewTask, related: RelatedIndex | None
         sgb=sgb_out(sgb_listings(session, {domain.id}).get(domain.id)),
         vt=vt_out(vt_listings(session, {domain.id}).get(domain.id), domain.normalized_domain),
         feeds=_feeds(session, domain.normalized_domain), detector=_detector(session, domain.id),
-        related_threats=related_threats(session, scan, index=related))
+        related_threats=related_threats(session, scan, index=related),
+        community_reports=_community_reports(session, domain.id))
 
 
 def _feeds(session: Session, host: str) -> list[FeedListingOut]:

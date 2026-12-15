@@ -11,6 +11,10 @@ apply at once, recorded as accepted with no moderator. Never for threats (those 
 domains, popular or official sites (threats/guard.py), or a domain a reviewer decided. Only moderator decisions
 count towards trust, so automatic acceptances cannot build it up.
 
+A report whose comment names a threat its type cannot carry ("phishing, scam" under "this category is wrong") can be
+sent to threat review (``threat_review``): a ``community_threat`` review of the domain opens for a person, the page is
+scanned again and the model looks at it (never at the comment). The report flags nothing; only the reviewer does.
+
 Abuse controls: anonymous writes share the strict ``write`` rate limit (per hashed IP); one pending report per
 reporter and domain; a domain only shows as ``disputed`` once ``dispute_threshold`` distinct reporters have
 open reports; nothing a contributor sends changes public data until a moderator accepts it. Free text is stored
@@ -26,11 +30,19 @@ from pydantic import BaseModel, Field
 from sqlalchemy import String, cast, func, select
 from sqlalchemy.orm import Session
 
-from classification.engine import REVIEW_SOURCE, apply_categories, current_assignments, record_threats
+from classification.engine import (
+    COMMUNITY_THREAT,
+    REVIEW_SOURCE,
+    apply_categories,
+    current_assignments,
+    open_review,
+    record_threats,
+)
 from classification.taxonomy import default_taxonomy
 from common.config import get_settings
 from common.domains import DomainError, normalize_domain, normalize_url
 from database.models import (
+    AIPrediction,
     AssignmentOrigin,
     ClassificationStatus,
     CommunitySubmission,
@@ -53,8 +65,8 @@ from threats.records import domain_scoped, withdraw
 from .. import audit
 from ..deps import Principal, get_principal, rate_limit, require
 from ..errors import ApiError
-from ..services.domains import add_domains, get_source
-from .reviews import guard_protected
+from ..services.domains import add_domains, get_source, queue_scans
+from .reviews import THREAT_REVIEW_NOTE, guard_protected
 
 public = APIRouter(prefix="/api/v1/community", tags=["community"], dependencies=[Depends(rate_limit("write"))])
 moderation = APIRouter(prefix="/api/v1/admin/submissions", tags=["moderation"],
@@ -118,7 +130,9 @@ class Reputation(BaseModel):
 
 
 class ModerateIn(BaseModel):
-    action: Literal["accept", "reject", "spam"]
+    action: Literal["accept", "reject", "spam", "threat_review"] = Field(description=(
+        "threat_review: the report names a threat its type cannot carry (\"phishing, scam\" in a wrong-category "
+        "report): open a threat review of the domain for a person, scan its page again, change no category"))
     primary: str | None = Field(default=None, description="the category to publish instead of the proposal (a new domain: "
                                                          "publish it at once); required when the primary is removed")
     secondary: list[str] | None = Field(default=None, max_length=5)
@@ -346,10 +360,15 @@ def moderate(submission_id: int, body: ModerateIn, request: Request,
     if body.secondary:
         _check_categories(body.secondary)
     result: dict = {"action": body.action}
+    note = body.note
     if body.action == "accept":
         result |= _accept(session, sub, body, principal.user_id)
+    elif body.action == "threat_review":
+        result |= _send_to_threat_review(session, sub, principal.user_id)
+        note = f"{THREAT_REVIEW_NOTE}: {body.note}" if body.note else THREAT_REVIEW_NOTE
     resolve_submission(session, sub, {"accept": ModerationStatus.ACCEPTED, "reject": ModerationStatus.REJECTED,
-                                      "spam": ModerationStatus.SPAM}[body.action], principal.user_id, body.note)
+                                      "spam": ModerationStatus.SPAM, "threat_review": ModerationStatus.ACCEPTED}[body.action],
+                       principal.user_id, note)
     audit.record(session, action="community.moderate", target_type="community_submission", target_id=sub.id,
                  before={"status": "pending"}, after=result, principal=principal,
                  request_id=getattr(request.state, "request_id", None))
@@ -388,6 +407,27 @@ def _accept(session: Session, sub: CommunitySubmission, body: ModerateIn, user_i
                              source_slug=REVIEW_SOURCE)
             result |= {"primary": primary, "secondary": secondary}
     return result
+
+
+THREAT_REVIEW_PRIORITY = 3  # as a person's own rescan: the reviewer is waiting for the page
+
+
+def _send_to_threat_review(session: Session, sub: CommunitySubmission, user_id: int | None) -> dict:
+    """Open a ``community_threat`` review of the reported domain (it stays the question whatever the model says next:
+    classification.engine.STICKY_REASONS) and scan its page again, so the reviewer sees today's page, the model's
+    view of it (the model never sees the comment) and the lists' answers. Nothing is flagged and no category changes:
+    only the reviewer flags a threat. Not for a threat report (accept or reject it) or a domain not yet known."""
+    if _threat_report(sub):
+        raise ApiError(409, "already_a_threat_report", "a threat report is accepted or rejected as it stands")
+    if sub.domain_id is None:
+        raise ApiError(409, "unknown_domain", "the domain is not known yet: accept the suggestion first")
+    domain = session.get(Domain, sub.domain_id, with_for_update=True)
+    newest = session.scalar(select(AIPrediction).where(AIPrediction.domain_id == domain.id)
+                            .order_by(AIPrediction.id.desc()).limit(1))
+    task = open_review(session, domain, newest, COMMUNITY_THREAT)
+    queued = queue_scans(session, [domain.id], reason=ScanReason.COMMUNITY, priority=THREAT_REVIEW_PRIORITY,
+                         requested_by_id=user_id)
+    return {"review_task_id": task.id, "review_reason": task.reason, "scan_queued": bool(queued)}
 
 
 def resolve_submission(session: Session, sub: CommunitySubmission, status: ModerationStatus,
