@@ -5,6 +5,14 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Classification
+- **Mirrors behind a decoy.** Some illegal-betting mirrors redirect a crawler to a harmless site: Google's DNS page,
+  Facebook, a registry's holding page. The AI described the decoy, and 12 mirrors were published as "search engine"
+  or "web hosting". The mirror rule now records the family's category (illegal gambling or piracy) when a mirror
+  ends on a popular or protected site or a known decoy page. A redirect to the family's next numbered mirror is
+  judged as before. `backend.cli settle-mirrors` also relabels mirrors already published as their decoy; a person's
+  category is never changed.
+
 ### Website
 - The home page and the other fixed pages (`/feeds`, `/radar`, `/accuracy`, `/about`…) name their canonical
   address, as domain and category pages already did. Google Search Console listed 4 pages as duplicates without a

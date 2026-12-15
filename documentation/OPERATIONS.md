@@ -449,9 +449,16 @@ shows prompt-injection signs, or a person already set the domain's category:
   blocked; the reviewer labelled 139 of 178 such parked names illegal-gambling from the name alone, and chose to
   label all of them (2026-12-06). Outside the mirror families the words decide nothing (22 of 31 stayed parked).
   When a later scan finds a real page, a confident AI answer replaces the rule's label.
+- **The page ends on a decoy**: the mirror redirects to a popular or protected site (Google, Facebook), Google's DNS
+  page (`dns.google`) or a registry's holding page (`registrypool.com`). The AI then describes the decoy ("search
+  engine", "web hosting"), which says nothing about the domain. The family's category from the mirror-watch label
+  (`illegal-gambling` or `piracy`) is published by the same **rule**; a mirror without a family label needs a
+  betting name. A redirect to the family's next numbered mirror is no decoy: the AI sees the betting page there.
+  On 2026-12-15, 2,539 family mirrors redirected somewhere else; 12 were published as their decoy.
 
 Reviews opened before the rule: `$DC exec -T worker python -m backend.cli settle-mirrors` shows how many it would
-publish; `--yes` publishes them and closes their reviews (audit `reviews.settle_mirrors`).
+publish; `--yes` publishes them and closes their reviews (audit `reviews.settle_mirrors`). It also relabels mirrors the
+AI published as their decoy (`decoy_published`); a person's category is never changed.
 
 ### Registry allocation rules (.gov.tr, .edu.tr, …)
 

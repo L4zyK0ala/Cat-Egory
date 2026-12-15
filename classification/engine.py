@@ -342,30 +342,90 @@ MIRROR_CATEGORY = "illegal-gambling"
 BETTING_NAME = re.compile(r"bet|bahis|casino|kasino|slot|rulet|poker|iddaa|jackpot")
 
 
-def mirror_rule(session: Session, domain: Domain, out, policy: ConfidencePolicy) -> str | None:
+# Where mirrors send a crawler to look harmless, besides any popular or protected site: a registry's holding page
+# (116 mirrors, 2026-12-15) and Google's DNS page, which no popularity list ranks as its own registrable domain.
+DECOY_TARGETS = frozenset({"registrypool.com", "dns.google"})
+
+
+def mirror_family(session: Session, domain: Domain) -> str | None:
+    """The category of the published family a mirror-watch domain was queued for (``illegal-gambling`` or
+    ``piracy``, from its ``mirror: <category> (...)`` label), ``""`` for a mirror whose label does not say, None
+    for a domain the mirror watch did not queue."""
+    from database.models import DomainSourceRecord
+    from integrations.mirror_watch import MIRROR_CATEGORIES
+
+    labels = session.scalars(select(DomainSourceRecord.source_category)
+                             .join(DataSource, DataSource.id == DomainSourceRecord.source_id)
+                             .where(DomainSourceRecord.domain_id == domain.id,
+                                    DataSource.slug == MIRROR_WATCH_SOURCE)).all()
+    if not labels:
+        return None
+    for label in labels:
+        head = (label or "").removeprefix("mirror:").strip().split(" ", 1)[0]
+        if head in MIRROR_CATEGORIES:
+            return head
+    return ""
+
+
+def decoy_redirect(session: Session, domain: Domain, final_url: str | None) -> str | None:
+    """The registrable domain a page ends on when that is not the domain's own and is a site a mirror hides behind:
+    a popular or protected site (Google, Facebook) or a ``DECOY_TARGETS`` page. None otherwise; a redirect to the
+    family's next numbered mirror is not a decoy (the AI sees the betting page there)."""
+    from urllib.parse import urlsplit
+
+    from common.domains import DomainError, normalize_domain
+
+    host = (urlsplit(final_url).hostname or "").lower().rstrip(".") if final_url else ""
+    if not host:
+        return None
+    try:
+        target = normalize_domain(host).registrable
+    except DomainError:
+        return None
+    if target == domain.registrable_domain:
+        return None
+    if target in DECOY_TARGETS:
+        return target
+    from threats.detector import popular
+    from threats.guard import protected_owner
+
+    return target if (popular(session, host) or protected_owner(session, host)) else None
+
+
+def mirror_rule(session: Session, domain: Domain, out, policy: ConfidencePolicy,
+                final_url: str | None = None) -> str | None:
     """A numbered mirror of a published illegal-betting family (found in certificate logs, integrations/mirror_watch.py)
     needs no review when:
 
     * ``"ai"``: the AI says illegal-gambling at ``human_review`` (0.50) or more. Reviewers kept 187 of 187 such answers
       in the week to 2026-12-06 (372 of 372 from any source), so the 0.90 bar for sensitive categories only fed the
       queue;
+    * ``"decoy"``: the page ends on a site the mirror hides behind (``decoy_redirect``: Google's DNS page, Facebook,
+      a registry's holding page). The AI then judges the decoy ("search engine", "web hosting") and its answer says
+      nothing about the domain; the family's category is recorded, as a rule (``mirror_family``; a betting name when
+      the label does not say). 2026-12-15: 2,539 family mirrors redirected, 12 decoys were published as the decoy;
     * ``"parked"``: the page is parked (the AI's main category is parked-domains) and the name says betting
       (``BETTING_NAME``). Reserve mirrors are kept parked until the live one is blocked; the reviewer labels them
       illegal-gambling from the name, so this rule does it, recorded as a rule, not as the AI's answer.
 
     Never for a threat claim or prompt injection (the caller checks), and only for mirror-watch domains: outside the
     families the same words were wrong more often than right (22 of 31 parked betting names stayed parked)."""
-    from database.models import DataSource, DomainSourceRecord
+    family = mirror_family(session, domain)
+    if family is None:
+        return None
+    if out.primary_category == MIRROR_CATEGORY and out.confidence >= policy.human_review:
+        return "ai"
+    if (family or (MIRROR_CATEGORY if BETTING_NAME.search(domain.normalized_domain) else "")) \
+            and decoy_redirect(session, domain, final_url):
+        return "decoy"
+    if out.primary_category == "parked-domains" and BETTING_NAME.search(domain.normalized_domain):
+        return "parked"
+    return None
 
-    if out.primary_category not in (MIRROR_CATEGORY, "parked-domains"):
-        return None
-    if session.scalar(select(DomainSourceRecord.id).join(DataSource, DataSource.id == DomainSourceRecord.source_id)
-                      .where(DomainSourceRecord.domain_id == domain.id, DataSource.slug == MIRROR_WATCH_SOURCE)
-                      .limit(1)) is None:
-        return None
-    if out.primary_category == MIRROR_CATEGORY:
-        return "ai" if out.confidence >= policy.human_review else None
-    return "parked" if BETTING_NAME.search(domain.normalized_domain) else None
+
+def decoy_category(session: Session, domain: Domain) -> str:
+    """The category the ``"decoy"`` rule records: the family's, else illegal-gambling (a betting name)."""
+    return mirror_family(session, domain) or MIRROR_CATEGORY
 
 
 MIRROR_SETTLES = ("model_requested_review", "low_confidence", "needs_extra_validation", "model_disagreement")
@@ -373,24 +433,32 @@ MIRROR_SETTLES = ("model_requested_review", "low_confidence", "needs_extra_valid
 
 def apply_mirror_rule(session: Session, domain: Domain, rule: str, *, prediction_id: int, secondary: list[str],
                       confidence: float, taxonomy: Taxonomy) -> None:
-    """Publish a mirror as illegal-gambling (``mirror_rule``): the AI's answer, or our rule for a parked one."""
+    """Publish a mirror (``mirror_rule``): the AI's illegal-gambling answer, or our rule for a parked one (illegal
+    gambling) or a decoy (the family's category)."""
     if rule == "ai":
         apply_categories(session, domain, primary=MIRROR_CATEGORY, secondary=secondary, confidence=confidence,
                          origin=AssignmentOrigin.AI, taxonomy=taxonomy, status=ClassificationStatus.CLASSIFIED,
                          prediction_id=prediction_id)
     else:
-        apply_categories(session, domain, primary=MIRROR_CATEGORY, secondary=[], confidence=None,
+        primary = decoy_category(session, domain) if rule == "decoy" else MIRROR_CATEGORY
+        apply_categories(session, domain, primary=primary, secondary=[], confidence=None,
                          origin=AssignmentOrigin.RULE, taxonomy=taxonomy, status=ClassificationStatus.CLASSIFIED,
                          source_slug=MIRROR_RULE_SOURCE)
-    supersede_reviews(session, domain, f"superseded by prediction {prediction_id} (illegal-betting mirror, {rule})",
+    supersede_reviews(session, domain, f"superseded by prediction {prediction_id} (mirror, {rule})",
                       reasons=(*SUPERSEDABLE_REASONS, *MIRROR_SETTLES))
 
 
 def settle_mirror_reviews(session: Session, *, policy: ConfidencePolicy, taxonomy: Taxonomy,
                           dry_run: bool = False) -> dict[str, int]:
     """Apply ``mirror_rule`` to the reviews opened before it existed: open tasks of mirror-watch domains whose answer
-    it would have published (no threat claim, no injection, no person's category). Returns counts by rule."""
+    it would have published (no threat claim, no injection, no person's category). Then relabel mirrors the AI
+    published as the decoy they redirect to (``"decoy_published"``: "search engine" for a mirror that ends on Google's
+    DNS page). Returns counts by rule."""
     from types import SimpleNamespace
+
+    def final_url(scan_result_id: int | None) -> str | None:
+        return session.scalar(select(ScanResult.final_url).where(ScanResult.id == scan_result_id)) \
+            if scan_result_id else None
 
     counts: dict[str, int] = {}
     rows = session.execute(select(ReviewTask, AIPrediction).join(AIPrediction, AIPrediction.id == ReviewTask.ai_prediction_id)
@@ -406,7 +474,7 @@ def settle_mirror_reviews(session: Session, *, policy: ConfidencePolicy, taxonom
                for r in current_assignments(session, domain.id)):
             continue
         out = SimpleNamespace(primary_category=pred.primary_category_id, confidence=float(pred.confidence or 0))
-        if not (rule := mirror_rule(session, domain, out, policy)):
+        if not (rule := mirror_rule(session, domain, out, policy, final_url(pred.scan_result_id))):
             continue
         done.add(domain.id)
         counts[rule] = counts.get(rule, 0) + 1
@@ -414,6 +482,29 @@ def settle_mirror_reviews(session: Session, *, policy: ConfidencePolicy, taxonom
             apply_mirror_rule(session, domain, rule, prediction_id=pred.id,
                               secondary=list(pred.secondary_category_ids or []), confidence=out.confidence,
                               taxonomy=taxonomy)
+    from database.models import DomainSourceRecord
+    from integrations.mirror_watch import MIRROR_CATEGORIES
+
+    mirrors = (select(DomainSourceRecord.domain_id).join(DataSource, DataSource.id == DomainSourceRecord.source_id)
+               .where(DataSource.slug == MIRROR_WATCH_SOURCE))
+    published = session.scalars(select(DomainCategory).where(
+        DomainCategory.is_primary, DomainCategory.valid_to.is_(None), DomainCategory.origin == AssignmentOrigin.AI,
+        DomainCategory.category_id.not_in(MIRROR_CATEGORIES), DomainCategory.domain_id.in_(mirrors))
+        .order_by(DomainCategory.domain_id)).all()
+    for row in published:
+        if row.domain_id in done:
+            continue
+        domain = session.get(Domain, row.domain_id)
+        newest = session.scalar(select(ScanResult.final_url).where(ScanResult.domain_id == domain.id)
+                                .order_by(ScanResult.id.desc()).limit(1))
+        out = SimpleNamespace(primary_category=row.category_id, confidence=float(row.confidence or 0))
+        if mirror_rule(session, domain, out, policy, newest) != "decoy":
+            continue
+        done.add(domain.id)
+        counts["decoy_published"] = counts.get("decoy_published", 0) + 1
+        if not dry_run:
+            apply_mirror_rule(session, domain, "decoy", prediction_id=row.ai_prediction_id, secondary=[],
+                              confidence=out.confidence, taxonomy=taxonomy)
     return counts
 
 
@@ -512,7 +603,7 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
         return outcome
 
     if human_primary is None and not out.risk_categories and not result.injection_signals \
-            and (rule := mirror_rule(session, domain, out, policy)):
+            and (rule := mirror_rule(session, domain, out, policy, scan.final_url if scan else None)):
         apply_mirror_rule(session, domain, rule, prediction_id=first.id, secondary=out.secondary_categories,
                           confidence=out.confidence, taxonomy=taxonomy)
         outcome.action, outcome.reason = "applied", f"mirror_{rule}"

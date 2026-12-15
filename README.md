@@ -128,8 +128,9 @@ flowchart TD
 
 - Look-alike domains of Turkish and global brands plus numbered illegal-gambling / piracy mirrors caught early from
   certificate-transparency logs (`ct-watch` and `ct-mirror-watch`). A person reviews look-alikes with a live page.
-  Parked look-alikes are only watched until their page changes, and a parked mirror with a betting name is labelled
-  illegal gambling by rule (a category, not a threat flag).
+  Parked look-alikes are only watched until their page changes. A parked mirror with a betting name, or a mirror
+  that redirects to a decoy such as Google's DNS page, is labelled with its family's category by rule (a category,
+  not a threat flag).
 - Phishing candidates from open lists, Turkish and worldwide brands alike: the exact reported page is scanned, and
   only what the page itself proves is flagged.
 - A page-proof detector (**Lazer Pointer**, rule `v5`): proves credential theft, card forms, Turkish banking/cargo/HGS

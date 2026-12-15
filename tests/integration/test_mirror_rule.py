@@ -98,3 +98,83 @@ def test_reviews_opened_before_the_rule_are_settled(engine, clean):
         still_open = {s.get(type(domain(engine, "bigbet10.com")), t.domain_id).normalized_domain
                       for t in s.scalars(select(ReviewTask).where(ReviewTask.status == ReviewStatus.OPEN))}
     assert still_open == {"dailynews30.com", "vipbet40.com"}
+
+
+def decoy(engine, name, final_url, label=None):
+    """A family mirror whose page ends on ``final_url`` (the scan's redirect)."""
+    from database.models import ScanResult
+
+    scan = mirror(engine, name)
+    with Session(engine) as s, s.begin():
+        s.get(ScanResult, scan).final_url = final_url
+        if label:
+            for rec in s.scalars(select(DomainSourceRecord).where(DomainSourceRecord.domain_id == domain(engine, name).id,
+                                                                  DomainSourceRecord.source_category.is_(None))):
+                rec.source_category = f"mirror: {label}"
+    return scan
+
+
+def test_a_mirror_behind_a_decoy_gets_its_familys_category(engine, clean):
+    # a betting mirror redirected to Google's DNS page, and the AI judged that page (2026-12-15)
+    out = run(engine, decoy(engine, "showbetz783.com", "https://dns.google/",
+                            "illegal-gambling (showbetz*, like showbetz700.com)"),
+              Scripted(primary_category="web-hosting", confidence=0.97))
+    assert (out.action, out.reason) == ("applied", "mirror_decoy")
+    assert current(engine, "showbetz783.com") == [("illegal-gambling", True, "rule")]
+    assert source_of(engine, "showbetz783.com") == "cat-egory-mirror-rule"
+    # a protected site (Facebook) and a registry's holding page; a piracy family keeps its own category
+    run(engine, decoy(engine, "camvitrinx146.monster", "https://www.facebook.com/",
+                      "illegal-gambling (camvitrinx*, like camvitrinx120.monster)"),
+        Scripted(primary_category="social-networking", confidence=0.97))
+    assert current(engine, "camvitrinx146.monster") == [("illegal-gambling", True, "rule")]
+    run(engine, decoy(engine, "dizifilmx12.xyz", "https://registrypool.com/", "piracy (dizifilmx*, like dizifilmx9.xyz)"),
+        Scripted(primary_category="web-hosting", confidence=0.95))
+    assert current(engine, "dizifilmx12.xyz") == [("piracy", True, "rule")]
+    assert reviews(engine) == []
+
+
+def test_a_redirect_that_is_no_decoy_is_judged_as_before(engine, clean):
+    # the family's next numbered mirror is no decoy: the AI sees what is there
+    run(engine, decoy(engine, "casinomaxi657.com", "https://www.casinomaxi9322.com/",
+                      "illegal-gambling (casinomaxi*, like casinomaxi600.com)"),
+        Scripted(primary_category="news", confidence=0.97))
+    assert current(engine, "casinomaxi657.com")[0][:3] == ("news", True, "ai")
+    # without a family label the name must say betting before a decoy means anything
+    run(engine, decoy(engine, "starmedia78.com", "https://dns.google/"),
+        Scripted(primary_category="search-engines", confidence=0.97))
+    assert current(engine, "starmedia78.com")[0][:3] == ("search-engines", True, "ai")
+    run(engine, decoy(engine, "fenombetx962.com", "https://dns.google/"),
+        Scripted(primary_category="search-engines", confidence=0.97))
+    assert current(engine, "fenombetx962.com") == [("illegal-gambling", True, "rule")]
+    # a domain the mirror watch did not queue is never touched by the rule
+    scan = make_scan(engine, "betterliving.com")
+    with Session(engine) as s, s.begin():
+        from database.models import ScanResult
+
+        s.get(ScanResult, scan).final_url = "https://dns.google/"
+    run(engine, scan, Scripted(primary_category="search-engines", confidence=0.97))
+    assert current(engine, "betterliving.com")[0][:3] == ("search-engines", True, "ai")
+
+
+def test_settle_relabels_mirrors_published_as_their_decoy(engine, clean):
+    run(engine, decoy(engine, "kingbet55.com", "https://dns.google/"),
+        Scripted(primary_category="search-engines", confidence=0.97))
+    with Session(engine) as s, s.begin():  # as the AI published it before the decoy rule existed
+        d = s.get(type(domain(engine, "kingbet55.com")), domain(engine, "kingbet55.com").id)
+        apply_categories(s, d, primary="search-engines", secondary=[], confidence=0.97, origin=AssignmentOrigin.AI,
+                         taxonomy=default_taxonomy(), status=ClassificationStatus.CLASSIFIED)
+    run(engine, decoy(engine, "luckybet66.com", "https://www.google.com/"),
+        Scripted(primary_category="news", confidence=0.97))
+    with Session(engine) as s, s.begin():  # a person decided this one: never relabelled
+        d = s.get(type(domain(engine, "luckybet66.com")), domain(engine, "luckybet66.com").id)
+        apply_categories(s, d, primary="url-shorteners", secondary=[], confidence=None, origin=AssignmentOrigin.HUMAN,
+                         taxonomy=default_taxonomy(), status=ClassificationStatus.VERIFIED)
+    assert current(engine, "kingbet55.com")[0][:3] == ("search-engines", True, "ai")
+    with Session(engine) as s, s.begin():
+        assert settle_mirror_reviews(s, policy=DEFAULT_POLICY, taxonomy=default_taxonomy(), dry_run=True) == \
+            {"decoy_published": 1}
+    assert current(engine, "kingbet55.com")[0][:3] == ("search-engines", True, "ai")  # a dry run changes nothing
+    with Session(engine) as s, s.begin():
+        settle_mirror_reviews(s, policy=DEFAULT_POLICY, taxonomy=default_taxonomy())
+    assert current(engine, "kingbet55.com") == [("illegal-gambling", True, "rule")]
+    assert current(engine, "luckybet66.com") == [("url-shorteners", True, "human")]

@@ -563,7 +563,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--yes", action="store_true", help="really queue them (default is a dry run)")
 
     p = sub.add_parser("settle-mirrors",
-                       help="publish open reviews of illegal-betting mirrors the mirror rule now settles "
+                       help="publish open reviews of illegal-betting mirrors the mirror rule now settles, and "
+                            "relabel mirrors published as the decoy they redirect to "
                             "(classification.engine.mirror_rule)")
     p.add_argument("--yes", action="store_true", help="really publish them (default is a dry run)")
 
@@ -743,7 +744,8 @@ def main(argv: list[str] | None = None) -> int:
                 if counts and args.yes:
                     audit.record(session, action="reviews.settle_mirrors", target_type="review", after=counts)
                 print(f"{'published' if args.yes else 'dry run: would publish'} {sum(counts.values())} mirrors: "
-                      f"AI said illegal-gambling {counts.get('ai', 0)}, parked with a betting name {counts.get('parked', 0)}")
+                      f"AI said illegal-gambling {counts.get('ai', 0)}, parked with a betting name {counts.get('parked', 0)}, "
+                      f"behind a decoy {counts.get('decoy', 0)}, published as their decoy {counts.get('decoy_published', 0)}")
             elif args.command == "suggest-robots-blocked":
                 names = suggest_robots_blocked(session, dry_run=not args.yes)
                 verb = "asked about" if args.yes else "dry run: would ask about"
