@@ -9,7 +9,8 @@ release may contain breaking changes.
 - **Outside hosts of scanned pages are measured.** The crawler now notes which outside hosts a home page loads
   (host names and request types only, never paths or query strings), and the core worker keeps them per site in
   `third_party_hosts`. `backend.cli third-party-hosts` lists the names Türkiye's sites load most, as the first step
-  towards a Türkiye ad and tracker list. Nothing is published or blocked.
+  towards a Türkiye ad and tracker list, and the admin tab "Dış alan adları" shows the same table with filters and a
+  TSV download. Nothing is published or blocked.
 
 ### Classification
 - **Mirrors behind a decoy.** Some illegal-betting mirrors redirect a crawler to a harmless site: Google's DNS page,

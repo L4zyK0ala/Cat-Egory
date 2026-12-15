@@ -25,6 +25,7 @@ const OPS_LINKS: NavItem[] = [
 
 const INSIGHT_LINKS: NavItem[] = [
   { href: "/admin/trends", en: "Trends", tr: "Yönelim" },
+  { href: "/admin/outside-hosts", en: "Outside Hosts", tr: "Dış alan adları" },
   { href: "/admin/infographic", en: "Infographic", tr: "İnfografik" },
   { href: "/admin/yasmama", en: "Yaş Mama", tr: "Yaş Mama" },
   { href: "/admin/detector", en: "Laser Pointer", tr: "Lazer Pointer" },

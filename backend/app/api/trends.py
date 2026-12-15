@@ -1,5 +1,8 @@
 """Trends (admin "Yönelim" tab): what visitors look up and which lists they download, from the daily totals of
-backend/app/demand.py. Totals only; nothing here says who asked."""
+backend/app/demand.py. Totals only; nothing here says who asked.
+
+Also the outside hosts scanned home pages load (admin "Dış alan adları" tab, backend/app/third_party.py): a
+measurement towards a Türkiye ad and tracker list. Read-only."""
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
@@ -81,3 +84,40 @@ def trends(days: int = Query(30, ge=1, le=90), limit: int = Query(50, ge=1, le=5
                      feeds=[FeedDemand(feed=f, downloads=int(n), callers=int(c)) for f, n, c in feed_rows],
                      daily=[DayTotal(day=d.isoformat(), lookups=int(n), domains=int(k)) for d, n, k in daily],
                      min_callers=settings.demand_min_callers)
+
+
+class OutsideName(BaseModel):
+    name: str             # registrable name, e.g. adnet.com.tr
+    sites: int            # sites that loaded it in the period
+    turkish_sites: int    # of those, Turkish ones (.tr or the CrUX Türkiye list)
+    hosts: int            # distinct host names under it
+    kinds: list[str]      # request types: script, image, iframe, xhr ...
+    examples: list[str]   # up to three host names
+
+
+class OutsideHostsOut(BaseModel):
+    days: int
+    since: str
+    turkish_only: bool
+    min_sites: int
+    sites: int            # sites measured in the period
+    turkish_sites: int
+    names: int            # distinct outside names in the period
+    rows: list[OutsideName]
+
+
+@router.get("/outside-hosts", response_model=OutsideHostsOut,
+            summary="Outside names (ad networks, trackers, CDNs) scanned home pages load, by number of sites")
+def outside_hosts(days: int = Query(30, ge=1, le=90), min_sites: int = Query(3, ge=1, le=100_000),
+                  limit: int = Query(200, ge=1, le=5000), turkish: bool = Query(False),
+                  _: Principal = Depends(require("scans:read")),
+                  session: Session = Depends(get_session)) -> OutsideHostsOut:
+    from ..third_party import summary
+
+    now = datetime.now(UTC)
+    totals, rows = summary(session, now=now, days=days, min_sites=min_sites, limit=limit, turkish_only=turkish)
+    return OutsideHostsOut(
+        days=days, since=(now - timedelta(days=days)).date().isoformat(), turkish_only=turkish, min_sites=min_sites,
+        sites=totals["sites"], turkish_sites=totals["turkish_sites"], names=totals["names"],
+        rows=[OutsideName(name=r.registrable, sites=r.sites, turkish_sites=r.turkish_sites, hosts=r.hosts,
+                          kinds=r.kinds, examples=r.examples) for r in rows])

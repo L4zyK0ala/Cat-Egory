@@ -101,3 +101,30 @@ def test_cli_prints_the_table(client, engine, admin, monkeypatch, capsys):
     assert cli.main(["third-party-hosts", "--min-sites", "1", "--tsv"]) == 0
     lines = capsys.readouterr().out.splitlines()
     assert lines[0].startswith("name\tsites") and any(line.startswith("adnet.com.tr\t1\t0\t1\t") for line in lines)
+
+
+def test_admin_tab_api(client, engine, admin, make_key, monkeypatch):
+    scanned(client, engine, admin, "ok.com", ADS)
+    scanned(client, engine, admin, "haber.com.tr", {"a.adnet.com.tr": ["script"]})
+    body = client.get("/api/v1/admin/trends/outside-hosts?min_sites=1", headers=admin).json()
+    assert (body["sites"], body["turkish_sites"], body["names"], body["turkish_only"]) == (2, 1, 2, False)
+    assert body["rows"][0] == {"name": "adnet.com.tr", "sites": 2, "turkish_sites": 1, "hosts": 2,
+                               "kinds": ["script"], "examples": ["a.adnet.com.tr", "ads.adnet.com.tr"]}
+    only_tr = client.get("/api/v1/admin/trends/outside-hosts?min_sites=1&turkish=true", headers=admin).json()
+    assert only_tr["sites"] == 1 and [r["name"] for r in only_tr["rows"]] == ["adnet.com.tr"]
+    assert client.get("/api/v1/admin/trends/outside-hosts", headers=admin).json()["rows"] == []  # default >= 3 sites
+    assert client.get("/api/v1/admin/trends/outside-hosts?days=91", headers=admin).status_code == 422
+
+    contributor, _ = make_key("contributor")
+    assert client.get("/api/v1/admin/trends/outside-hosts", headers=contributor).status_code == 403
+    assert client.get("/api/v1/admin/trends/outside-hosts").status_code == 401
+
+
+def test_the_public_api_has_no_outside_hosts(engine, fake_redis, clean, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from common.config import get_settings
+    from tests.integration.test_hardening import build
+
+    monkeypatch.setattr(get_settings(), "admin_routes", False)
+    assert TestClient(build(engine, fake_redis)).get("/api/v1/admin/trends/outside-hosts").status_code == 404

@@ -404,7 +404,9 @@ Türkiye's sites load, before deciding whether to build an ad and tracker list.
     $DC exec -T worker python -m backend.cli third-party-hosts --turkish --min-sites 10 < /dev/null
     $DC exec -T worker python -m backend.cli third-party-hosts --days 14 --limit 2000 --tsv < /dev/null > hosts.tsv
 
-The table lists registrable names by how many sites loaded them in the last `--days`, with how many of those are
+The admin tab "Dış alan adları" (`/admin/outside-hosts`, from `GET /api/v1/admin/trends/outside-hosts`) shows the
+same table with period, minimum-sites and Turkish-only filters and a TSV download. The command and the tab list
+registrable names by how many sites loaded them in the period, with how many of those are
 Turkish (`.tr` or in the CrUX Türkiye list), how many host names under it were seen, the request types and examples.
 CDNs, fonts and payment widgets show up too: a high count alone does not make a name an ad server.
 `CATEGORY_THIRD_PARTY_HOSTS=false` switches recording off. These settings are code defaults, not passed through compose.
