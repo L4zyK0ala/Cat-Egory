@@ -54,6 +54,20 @@ release may contain breaking changes.
 - The Lazer Pointer tab lists its wrong positives (pages it called a threat that a person decided were not, every
   rule version), so they can be read without a database query. A verdict the new checks stopped says why.
 
+### Operations
+- **The system disk no longer holds backups or the object store.** Each nightly set is a full dump plus the whole
+  object store (24.8 GB on 2026-12-17, ~1.2 GB more a day while artefacts are kept 180 days), and three of them on the
+  system disk had taken ~75 GB of it. `backup.sh` now writes straight to `BACKUP_DIR` (the backup disk, checked with
+  `BACKUP_REQUIRE_MOUNT` first, so an unmounted disk fails the run instead of filling the system disk) and keeps
+  `KEEP_OBJECTS` object archives apart from `KEEP` dumps: the nightly timer keeps 14 dumps and 3 archives, the off-site
+  copy already keeps the store's history. The USB stick takes the dumps only (`KEEP_OPTIONAL_OBJECTS=0`): one archive
+  alone no longer fit, and the copy had failed since 2026-12-16. Install with `make backup-timer`.
+- **`deployment/scripts/move-object-store.sh`** moves the `cat-egory_objectdata` volume's data to another disk as a
+  bind mount from `/etc/fstab`; the volume, the compose file and the backup scripts stay as they are. Two copies (the
+  second with `storage` stopped, compared before anything changes), an immutable empty directory under the mount, a
+  Docker drop-in that waits for the mount, and a full roll-back on any failure. `--check` looks without changing
+  anything.
+
 ### Browser extension
 - **Cat-Egory Guard 0.3.2 speaks English.** The warning page, the popup and the settings were Turkish only, though
   the extension is on three stores worldwide. They now follow the browser's language: Turkish in a Turkish browser,

@@ -7,8 +7,14 @@ After=docker.service
 [Service]
 Type=oneshot
 Environment=HOME=/root
-Environment=BACKUP_COPY_TO=/mnt/yedek/cat-egory
+# Written straight to the backup disk: three sets on the system disk had taken ~75 GB of it (2026-12-17). The newest
+# 14 dumps and 3 object archives stay there (the off-site copy keeps the object store's history); the USB stick takes
+# the dumps only, as one archive alone no longer fits on it.
+Environment=BACKUP_DIR=/mnt/yedek/cat-egory
+Environment=BACKUP_REQUIRE_MOUNT=/mnt/yedek
+Environment=KEEP_OBJECTS=3
 Environment=BACKUP_COPY_OPTIONAL=/mnt/yedek-usb/cat-egory
+Environment=KEEP_OPTIONAL_OBJECTS=0
 ExecStart=@ROOT@/deployment/scripts/backup.sh
 Nice=10
 IOSchedulingClass=idle

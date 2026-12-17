@@ -707,21 +707,53 @@ never enter feeds.
 ## 4. Backups
 
 ```bash
-sudo ./deployment/scripts/backup.sh            # ./backups: postgres-*.dump, objects-*.tar.gz, SHA256SUMS-*; keeps 14
-sudo ./deployment/scripts/restore.sh backups/postgres-<stamp>.dump   # destructive, asks for confirmation
+sudo ./deployment/scripts/backup.sh            # BACKUP_DIR or ./backups: postgres-*.dump, objects-*.tar.gz, SHA256SUMS-*
+sudo ./deployment/scripts/restore.sh /mnt/yedek/cat-egory/postgres-<stamp>.dump   # destructive, asks for confirmation
 ```
 
-Nightly at 02:30 with a systemd timer (`make backup-timer`; check with `systemctl list-timers cat-egory-backup.timer`
-and `journalctl -u cat-egory-backup.service`). A run that was missed while the host was off starts at the next boot.
-`make restore-test` verifies the checksums and restores the newest dump into a throwaway container with no network;
-the live stack is not touched; pass a directory to test a copy (`sudo ./deployment/scripts/restore-test.sh /mnt/yedek/cat-egory`).
-Each run is also copied and checksummed to the second disk (`BACKUP_COPY_TO`, required, newest 14) and a USB stick
-(`BACKUP_COPY_OPTIONAL`, newest 3). With a copy set, `backups/` on the system disk keeps only the newest 3
-(`KEEP_LOCAL`): every set is a full dump plus the whole object store (~7 GB on 2026-12-03), and 14 there as well had
-taken ~100 GB of the system disk; older sets are restored from `/mnt/yedek/cat-egory`. Both are on this machine, so a fire or theft takes them all: set up the off-site
-copy below.
+Nightly at 02:30 with a systemd timer (`make backup-timer`, again after the unit changes; check with
+`systemctl list-timers cat-egory-backup.timer` and `journalctl -u cat-egory-backup.service`). A run that was missed
+while the host was off starts at the next boot. `make restore-test` verifies the checksums and restores the newest dump
+into a throwaway container with no network; the live stack is not touched; pass the directory
+(`sudo ./deployment/scripts/restore-test.sh /mnt/yedek/cat-egory`).
+
+Every set is a full dump plus the whole object store as one archive (7.7 GB on 2026-11-27, 24.8 GB on 2026-12-17,
+~1.2 GB more a day while artefacts are kept 180 days), so the nightly unit keeps them off the system disk:
+
+| Setting (unit) | Value | Meaning |
+|---|---|---|
+| `BACKUP_DIR` | `/mnt/yedek/cat-egory` | written straight to the backup disk (three sets on the system disk had taken ~75 GB) |
+| `BACKUP_REQUIRE_MOUNT` | `/mnt/yedek` | not mounted: the run fails (BackupStale) instead of filling an empty directory on the system disk |
+| `KEEP` / `KEEP_OBJECTS` | 14 / 3 | dumps / object archives kept; the off-site copy keeps the object store's history |
+| `BACKUP_COPY_OPTIONAL` | `/mnt/yedek-usb/cat-egory` | the USB stick, a spare: a failure is only a warning |
+| `KEEP_OPTIONAL` / `KEEP_OPTIONAL_OBJECTS` | 3 / 0 | dumps only there: one archive alone no longer fits on it |
+
+`BACKUP_COPY_TO` (copies to further disks, the source then keeps `KEEP_LOCAL`, 3) still works but is not used. Once
+the new unit has run, the old sets in `backups/` on the system disk can go: `sudo rm -r backups/`. All of these are
+on this machine, so a fire or theft takes them all: set up the off-site copy below.
 The dump/restore round trip was tested against PostgreSQL 18; the object-store archive is a plain tarball of the SeaweedFS
 volume (restore by extracting into an empty `cat-egory_objectdata` volume while `storage` is stopped).
+
+### Object store on another disk
+
+The object store (screenshots, page HTML, feeds) heads for ~200 GB with 180 days of artefacts, more than the system
+disk holds next to Docker's images and the database. `move-object-store.sh` puts the volume's data on another disk as
+a bind mount; the volume's name stays, so compose, `backup.sh`, `offsite-backup.sh` and restore are unchanged:
+
+```bash
+sudo ./deployment/scripts/move-object-store.sh --check /mnt/yedek/cat-egory-objects   # looks only
+sudo ./deployment/scripts/move-object-store.sh /mnt/yedek/cat-egory-objects
+sudo rm -rf /var/lib/docker/volumes/cat-egory_objectdata/_data.before-move            # after checking the site
+```
+
+It copies once while everything runs, stops `storage`, copies what changed, compares entries and sizes, then puts an
+immutable empty directory where the data was, adds the bind mount to `/etc/fstab` (`nofail`: a missing disk never
+stops the boot) and a Docker drop-in (`docker.service.d/20-cat-egory-object-store.conf`) that starts Docker after the
+mount, and starts `storage` again. Any failure after the stop puts everything back and starts `storage` on the old
+data. If the disk is missing at boot, Docker and the other projects start; only `storage` cannot write (the empty
+directory is immutable), so nothing lands on the system disk by mistake. Undo by hand: stop `storage`, `umount` the
+volume path, `chattr -i` and remove the empty directory, copy the data back, delete the two fstab lines and the
+drop-in, `systemctl daemon-reload`.
 
 ### Off-site backup (encrypted)
 
