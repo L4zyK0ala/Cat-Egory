@@ -37,6 +37,8 @@ release may contain breaking changes.
 - The home page and the other fixed pages (`/feeds`, `/radar`, `/accuracy`, `/about`…) name their canonical
   address, as domain and category pages already did. Google Search Console listed 4 pages as duplicates without a
   chosen canonical: the same page reached with extra parameters.
+- The easter egg on the site's own domain page (Kostüm and friends) also plays on `/domain/api.cat-egory.org`, the
+  API's page.
 
 ### Threats
 - **Lazer Pointer `page_proven_v6`.** People decided 219 of v5's positive verdicts: 200 right, 19 wrong (91 %,

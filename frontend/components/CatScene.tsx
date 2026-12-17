@@ -151,10 +151,10 @@ export function CatChase() {
   );
 }
 
-/** An easter egg for the site's own domain page (/domain/cat-egory.org): Kostüm and his friends play round the
- *  edges of the window. Along the bottom he chases the mouse to the right, then the red dot of a laser pointer leads
- *  him back to the left; now and then he peeks in from the right edge; the fly from the radar page loops over the
- *  top. A fixed layer under the header that never takes a click; not shown when the visitor prefers reduced motion,
+/** An easter egg for the site's own domain page (/domain/cat-egory.org, and the API's, api.cat-egory.org): Kostüm
+ *  and his friends play round the edges of the window. Along the bottom he chases the mouse to the right, then the
+ *  red dot of a laser pointer leads him back to the left; now and then he peeks in from the right edge; the fly from
+ *  the radar page loops over the top. A fixed layer under the header that never takes a click; not shown when the visitor prefers reduced motion,
  *  nor in print (globals.css, "playground"). */
 export function CatPlayground() {
   return (

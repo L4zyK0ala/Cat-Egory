@@ -217,8 +217,9 @@ export default async function DomainPage({ params, searchParams }: {
   const linkRisks = lookup ? flagged(locale, lookup.url_risk) : [];
   const main = info.categories.find((c) => c.primary);
   const mainSince = history.history.find((h) => h.primary && !h.valid_to && h.category === main?.id)?.valid_from ?? info.last_updated;
-  // our own domain: Kostüm and friends play round the page (an easter egg; the admin UI has no site URL)
-  const home = info.domain === (siteUrl()?.hostname ?? "cat-egory.org").replace(/^www\./, "");
+  // our own domain and its API: Kostüm and friends play round the page (an easter egg; the admin UI has no site URL)
+  const site = (siteUrl()?.hostname ?? "cat-egory.org").replace(/^www\./, "");
+  const home = info.domain === site || info.domain === `api.${site}`;
   return (
     <>
       {home && <CatPlayground />}
