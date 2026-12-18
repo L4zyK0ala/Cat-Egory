@@ -62,8 +62,12 @@ sandbox-profile: ## install + load the crawler AppArmor profile (needs sudo; sur
 selftest:       ## crawler isolation / sandbox self-test
 	$(COMPOSE) exec crawler python -m crawler.selftest
 
-backup:
-	sudo ./deployment/scripts/backup.sh
+backup:         ## run the nightly backup now, through its systemd unit so it has the same settings (needs sudo)
+	@sed 's#@ROOT@#$(CURDIR)#' deployment/systemd/cat-egory-backup.service | cmp -s - /etc/systemd/system/cat-egory-backup.service \
+	  || { echo "the installed backup unit is missing or older than deployment/systemd: run make backup-timer first" >&2; exit 1; }
+	@echo "-> backing up (this waits until it is done; follow it with: journalctl -fu cat-egory-backup.service)"
+	sudo systemctl start cat-egory-backup.service
+	@sudo journalctl -u cat-egory-backup.service -n 3 --no-pager -o cat
 
 backup-timer:   ## install the nightly backup timer (needs sudo)
 	sed 's#@ROOT@#$(CURDIR)#' deployment/systemd/cat-egory-backup.service | sudo tee /etc/systemd/system/cat-egory-backup.service > /dev/null

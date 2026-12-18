@@ -707,15 +707,18 @@ never enter feeds.
 ## 4. Backups
 
 ```bash
-sudo ./deployment/scripts/backup.sh            # BACKUP_DIR or ./backups: postgres-*.dump, SHA256SUMS-*, restic-objects/
+make backup                                    # now, through the systemd unit: the nightly settings (BACKUP_DIR, ...)
+sudo ./deployment/scripts/backup.sh [dir]      # the script alone: BACKUP_DIR or ./backups, on the system disk
 sudo ./deployment/scripts/restore.sh /mnt/yedek/cat-egory/postgres-<stamp>.dump   # destructive, asks for confirmation
 ```
 
 Nightly at 02:30 with a systemd timer (`make backup-timer`, again after the unit changes; check with
 `systemctl list-timers cat-egory-backup.timer` and `journalctl -u cat-egory-backup.service`). A run that was missed
-while the host was off starts at the next boot. `make restore-test` verifies the checksums and restores the newest dump
-into a throwaway container with no network; the live stack is not touched; pass the directory
-(`sudo ./deployment/scripts/restore-test.sh /mnt/yedek/cat-egory`).
+while the host was off starts at the next boot. `make backup` starts the same unit and waits for it; it refuses
+while the installed unit differs from `deployment/systemd/` (run `make backup-timer` first), since the script run
+alone falls back to `./backups` and wrote a 26 GB repository to the system disk once (2026-12-18).
+`make restore-test` verifies the checksums and restores the newest dump into a throwaway container with no network;
+the live stack is not touched; pass the directory (`sudo ./deployment/scripts/restore-test.sh /mnt/yedek/cat-egory`).
 
 Every night writes a full dump and a snapshot of the object store into a restic repository beside the dumps
 (`restic-objects/`, same pinned image as the off-site copy, no network, no password: it sits next to the unencrypted

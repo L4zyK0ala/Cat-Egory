@@ -71,6 +71,9 @@ release may contain breaking changes.
   in full again every time, ~200 GB a night at 180 days), `backup.sh` keeps a restic repository beside the dumps
   (`restic-objects/`, the off-site copy's pinned image, no network) that takes only what changed; each snapshot still
   restores on its own. `KEEP_OBJECTS` now counts snapshots (default `KEEP`, 14), and the nightly unit keeps 14.
+- **`make backup` runs the nightly unit.** It ran the script with no settings, which writes to `./backups` on the
+  system disk; it now starts `cat-egory-backup.service` (the same directory, mount check and retention as the timer)
+  and refuses while the installed unit is missing or older than `deployment/systemd/` (`make backup-timer` first).
 
 ### Browser extension
 - **Cat-Egory Guard 0.3.2 speaks English.** The warning page, the popup and the settings were Turkish only, though
