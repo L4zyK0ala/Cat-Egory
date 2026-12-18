@@ -434,7 +434,9 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   most Turkish sites first. The crawler (`category.crawl.adtech_probe`, `crawler/probe.py`) opens
   `CATEGORY_ADTECH_PROBE_SITES` (3) Turkish sites that loaded the name in the last 7 days twice, as they are and
   with every request to the name aborted, reads their `ads.txt` and the name's own home page (robots.txt honoured,
-  through the egress proxy, nothing stored but the numbers). `category.classify.adtech_judge` then works out:
+  through the egress proxy, nothing stored but the numbers). The result goes through
+  `category.scan.adtech_handoff` on the scan worker, because the crawler's Redis user may only write to the scan
+  and fast queues (`deployment/redis/crawler.acl`). `category.classify.adtech_judge` then works out:
   - the **breakage test**: a site is broken without the name when its page fails, lands on another host, returns
     an error, or keeps less than 70% of its visible text or links; the test is ok when at least two sites dropped
     the name's requests and none broke;

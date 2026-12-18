@@ -11,6 +11,10 @@ Every hour ``auto`` takes the next few candidates (most Turkish sites first) and
 * **The model** (the configured provider, EVREN in production) reads that evidence and what it knows of the name and
   answers ads / popunder / tracking / infrastructure / unknown with a confidence.
 
+The crawler's Redis user may only write to the ``scan`` and ``fast`` queues (deployment/redis/crawler.acl), so a
+probe's result goes first to ``handoff`` on the scan worker, which passes it on to ``judge`` on the classify queue
+(the worker that holds the provider's key).
+
 The pipeline lists a name only when the model says ads, popunder or tracking with at least
 ``adtech_auto_confidence`` **and** the breakage test is ok. It marks a name infrastructure (never listed, no longer a
 candidate) only when the model says so with that confidence. Anything else stays a candidate and is looked at
@@ -368,11 +372,24 @@ def auto() -> int:
         else:
             payloads = start(session, settings, now=now)
     for p in payloads:
-        celery_app.send_task("category.crawl.adtech_probe", args=[p], queue="crawl",
-                             link=judge.s().set(queue="classify"))
+        celery_app.send_task("category.crawl.adtech_probe", args=[p], queue="crawl", link=probe_link())
     if payloads:
         log.info("adtech probes sent", extra={"names": [p["name"] for p in payloads]})
     return len(payloads)
+
+
+def probe_link():
+    """What the crawler calls with a probe's result: a queue its Redis user may write to (crawler.acl)."""
+    return handoff.s().set(queue="scan")
+
+
+@celery_app.task(name="category.scan.adtech_handoff", ignore_result=True, soft_time_limit=30, time_limit=60)
+def handoff(result: dict) -> None:
+    """Pass a probe's result from the crawler on to ``judge`` (the crawler cannot reach the classify queue)."""
+    if not isinstance(result, dict):
+        log.warning("adtech probe result dropped: not an object")
+        return
+    judge.apply_async(args=[result], queue="classify")
 
 
 @celery_app.task(name="category.classify.adtech_judge", ignore_result=True, soft_time_limit=600, time_limit=660)

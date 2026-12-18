@@ -67,7 +67,8 @@ def test_the_crawler_user_cannot_reach_the_core(server):
     crawler.lpush("scan", "result")                  # results go to the core's queues, write only
     for deny in (lambda: crawler.get("category:secret"), lambda: crawler.keys("*"),
                  lambda: crawler.lrange("scan", 0, -1), lambda: crawler.rpop("scan"),
-                 lambda: crawler.lpush("maintenance", "evil"), lambda: crawler.flushall(),
+                 lambda: crawler.lpush("maintenance", "evil"), lambda: crawler.lpush("classify", "evil"),
+                 lambda: crawler.flushall(),
                  lambda: crawler.config_get("*"), lambda: crawler.hgetall("category:task-heartbeat")):
         with pytest.raises(redis.exceptions.NoPermissionError):
             deny()
@@ -89,6 +90,10 @@ def test_a_crawler_worker_takes_jobs_and_hands_results_on(server, tmp_path):
         @celery_app.task(name="category.crawl.run", ignore_result=True)
         def run(payload):
             return {"domain": payload["domain"]}
+
+        @celery_app.task(name="category.crawl.adtech_probe", ignore_result=True)
+        def adtech_probe(payload):
+            return {"judgement_id": payload["judgement_id"]}
     '''))
     env = dict(os.environ, CATEGORY_REDIS_URL=f"redis://crawler:crawlerpw@127.0.0.1:{port}/0",
                PYTHONPATH=f"{tmp_path}{os.pathsep}{ROOT}")
@@ -104,11 +109,15 @@ def test_a_crawler_worker_takes_jobs_and_hands_results_on(server, tmp_path):
         for queue, back in (("crawl", "scan"), ("crawl-fast", "fast")):
             app.send_task("category.crawl.run", args=[{"domain": f"{queue}.example"}], queue=queue,
                           link=signature("category.scan.persist", args=["job"], queue=back))
+        # the ad/tracker probe hands its result on the same way (backend/app/adtech_auto.py)
+        from backend.app.adtech_auto import probe_link
+        app.send_task("category.crawl.adtech_probe", args=[{"judgement_id": 1}], queue="crawl", link=probe_link())
         for _ in range(150):
-            if core.llen("scan") and core.llen("fast"):
+            if core.llen("scan") == 2 and core.llen("fast"):
                 break
             time.sleep(0.1)
-        assert (core.llen("scan"), core.llen("fast")) == (1, 1)
+        assert (core.llen("scan"), core.llen("fast")) == (2, 1)
+        assert b"category.scan.adtech_handoff" in b"".join(core.lrange("scan", 0, -1))
         assert core.acl_log() == []  # nothing it needed was refused
     finally:
         worker.terminate()
