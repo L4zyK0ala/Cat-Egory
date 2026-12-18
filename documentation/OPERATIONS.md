@@ -707,7 +707,7 @@ never enter feeds.
 ## 4. Backups
 
 ```bash
-sudo ./deployment/scripts/backup.sh            # BACKUP_DIR or ./backups: postgres-*.dump, objects-*.tar.gz, SHA256SUMS-*
+sudo ./deployment/scripts/backup.sh            # BACKUP_DIR or ./backups: postgres-*.dump, SHA256SUMS-*, restic-objects/
 sudo ./deployment/scripts/restore.sh /mnt/yedek/cat-egory/postgres-<stamp>.dump   # destructive, asks for confirmation
 ```
 
@@ -717,22 +717,36 @@ while the host was off starts at the next boot. `make restore-test` verifies the
 into a throwaway container with no network; the live stack is not touched; pass the directory
 (`sudo ./deployment/scripts/restore-test.sh /mnt/yedek/cat-egory`).
 
-Every set is a full dump plus the whole object store as one archive (7.7 GB on 2026-11-27, 24.8 GB on 2026-12-17,
-~1.2 GB more a day while artefacts are kept 180 days), so the nightly unit keeps them off the system disk:
+Every night writes a full dump and a snapshot of the object store into a restic repository beside the dumps
+(`restic-objects/`, same pinned image as the off-site copy, no network, no password: it sits next to the unencrypted
+dumps in a root-only directory). The object store was 24.8 GB on 2026-12-17 and grows ~1.2 GB a day while artefacts
+are kept 180 days; a whole-archive tarball each night (until 2026-12-18) wrote all of it again and would have reached
+~200 GB a night. restic writes only what changed since the last snapshot, yet each snapshot restores on its own.
+After the snapshot it forgets the oldest beyond `KEEP_OBJECTS`, prunes, and reads back 5 % of the data. The nightly
+unit keeps all of it off the system disk:
 
 | Setting (unit) | Value | Meaning |
 |---|---|---|
 | `BACKUP_DIR` | `/mnt/yedek/cat-egory` | written straight to the backup disk (three sets on the system disk had taken ~75 GB) |
 | `BACKUP_REQUIRE_MOUNT` | `/mnt/yedek` | not mounted: the run fails (BackupStale) instead of filling an empty directory on the system disk |
-| `KEEP` / `KEEP_OBJECTS` | 14 / 3 | dumps / object archives kept; the off-site copy keeps the object store's history |
+| `KEEP` / `KEEP_OBJECTS` | 14 / 14 (default) | dumps / object-store snapshots kept; the off-site copy keeps the longer history |
 | `BACKUP_COPY_OPTIONAL` | `/mnt/yedek-usb/cat-egory` | the USB stick, a spare: a failure is only a warning |
-| `KEEP_OPTIONAL` / `KEEP_OPTIONAL_OBJECTS` | 3 / 0 | dumps only there: one archive alone no longer fits on it |
+| `KEEP_OPTIONAL` / `KEEP_OPTIONAL_OBJECTS` | 3 / 0 | dumps only there: the object store no longer fits on it (1 would mirror the repository) |
 
-`BACKUP_COPY_TO` (copies to further disks, the source then keeps `KEEP_LOCAL`, 3) still works but is not used. Once
-the new unit has run, the old sets in `backups/` on the system disk can go: `sudo rm -r backups/`. All of these are
+`BACKUP_COPY_TO` (copies the dump to further disks and mirrors the repository with rsync, the source then keeps
+`KEEP_LOCAL` dumps, 3) still works but is not used. The `objects-*.tar.gz` archives from before the repository are no
+longer pruned: once a night has written its snapshot, remove them with
+`sudo sh -c 'rm /mnt/yedek/cat-egory/objects-*.tar.gz'`. All of these are
 on this machine, so a fire or theft takes them all: set up the off-site copy below.
-The dump/restore round trip was tested against PostgreSQL 18; the object-store archive is a plain tarball of the SeaweedFS
-volume (restore by extracting into an empty `cat-egory_objectdata` volume while `storage` is stopped).
+The dump/restore round trip was tested against PostgreSQL 18. To restore the object store, stop `storage` and empty
+the volume, then (`latest` or a snapshot ID from `snapshots`; tag `dump-<stamp>` names the dump of the same night):
+
+```bash
+sudo docker run --rm --network none -v /mnt/yedek/cat-egory/restic-objects:/repo \
+  restic/restic:0.19.1 --repo /repo --insecure-no-password --no-cache snapshots
+sudo docker run --rm --network none -v /mnt/yedek/cat-egory/restic-objects:/repo -v cat-egory_objectdata:/data \
+  restic/restic:0.19.1 --repo /repo --insecure-no-password --no-cache restore latest:/objects --target /data
+```
 
 ### Object store on another disk
 

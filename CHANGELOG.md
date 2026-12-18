@@ -67,6 +67,10 @@ release may contain breaking changes.
   second with `storage` stopped, compared before anything changes), an immutable empty directory under the mount, a
   Docker drop-in that waits for the mount, and a full roll-back on any failure. `--check` looks without changing
   anything.
+- **The object store is backed up incrementally.** Instead of the whole store as one tarball each night (written
+  in full again every time, ~200 GB a night at 180 days), `backup.sh` keeps a restic repository beside the dumps
+  (`restic-objects/`, the off-site copy's pinned image, no network) that takes only what changed; each snapshot still
+  restores on its own. `KEEP_OBJECTS` now counts snapshots (default `KEEP`, 14), and the nightly unit keeps 14.
 
 ### Browser extension
 - **Cat-Egory Guard 0.3.2 speaks English.** The warning page, the popup and the settings were Turkish only, though
