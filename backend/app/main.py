@@ -34,6 +34,7 @@ from . import errors
 from .api import (
     abuse,
     admin,
+    adtech,
     changes,
     community,
     detector,
@@ -192,6 +193,7 @@ def create_app() -> FastAPI:
     app.include_router(changes.router)  # before feeds: /feeds/{name}/diff must not be read as a feed name
     app.include_router(feeds.router)
     app.include_router(community.public)
+    app.include_router(adtech.public)
     app.include_router(developer.router)
     if settings.admin_routes:
         # Admin, review and moderation endpoints exist only on the admin instance. On the public API they are
@@ -202,6 +204,7 @@ def create_app() -> FastAPI:
         app.include_router(threats.router)
         app.include_router(abuse.router)
         app.include_router(trends.router)
+        app.include_router(adtech.router)
         app.include_router(infographic.router)
         app.include_router(yasmama.router)
         app.include_router(detector.router)

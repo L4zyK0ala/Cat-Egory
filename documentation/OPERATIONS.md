@@ -411,6 +411,29 @@ Turkish (`.tr` or in the CrUX Türkiye list), how many host names under it were 
 CDNs, fonts and payment widgets show up too: a high count alone does not make a name an ad server.
 `CATEGORY_THIRD_PARTY_HOSTS=false` switches recording off. These settings are code defaults, not passed through compose.
 
+### Türkiye ad and tracker lists (decisions on outside hosts)
+
+The same tab is where the measurement becomes lists (`backend/app/adtech.py`, `/api/v1/admin/adtech/*`). Only a
+person's decision lists a name; no model decides, and the public pages say so.
+
+- **Candidates** (the tab's default view) are names that at least `CATEGORY_ADTECH_MIN_TURKISH_SITES` (5) Turkish
+  sites loaded in 30 days with a script, frame, request, beacon or image, and that nobody has decided on (neither
+  the name nor a host under it). Never candidates: `NEVER_LIST` in `adtech.py` (CDNs, big platforms, captchas,
+  consent tools, payments: blocking them breaks pages), names Cat-Egory classifies as CDN, cloud, search or hosting,
+  and names seen only as fonts and styles.
+- **Deciding**: pick the whole name or one host under it (for platforms that also serve content, such as
+  `mc.yandex.ru`), then Reklam / Pop-under / İzleyici (listed) or Altyapı / Yok say (never listed, no longer a
+  candidate). A whole name on `NEVER_LIST` cannot be listed, only hosts under it. A name no scanned site loaded in
+  30 days cannot be decided on. Each decision keeps the measurement it was made on and is in the audit log
+  (`adtech.decide`, `adtech.withdraw`, `adtech.undecide`, `adtech.expire`).
+- **Withdraw** takes a listed name off the lists (a reported false positive) but keeps it decided; **Kararı sil**
+  forgets the decision, and the name can be a candidate again. A listed name no scanned site has loaded for
+  `CATEGORY_ADTECH_STALE_DAYS` (90) is withdrawn at the next hourly feed build.
+- **Publishing** is off until `CATEGORY_ADTECH_LISTS=true` (in `.env`, then `make up`): the hourly build then writes
+  `tr-ads` (ads, pop-unders), `tr-trackers` and `profile-dns` (both plus every confirmed threat) in the four list
+  formats, CC0; `/api/v1/adtech` and the `/feeds/adtech` page list every entry with its evidence; the custom builder
+  takes `ads=true` and `trackers=true`. Decisions made before that are kept and published then.
+
 ### Monthly infographic (admin "İnfografik" tab)
 
 `GET /api/v1/admin/infographic?month=YYYY-MM` (default: the last finished month, Türkiye time; `scans:read`) returns

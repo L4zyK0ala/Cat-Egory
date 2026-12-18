@@ -79,6 +79,7 @@ class Meta:
     version: str
     generated_at: datetime
     taxonomy_version: str
+    homepage: str = "https://cat-egory.org/feeds"
 
     def comments(self, title: str, records: int, prefix: str = "#", license: str = OWN_DATA_LICENSE) -> str:
         credit = (f"Attribution: {ATTRIBUTION}" if license == OWN_DATA_LICENSE
@@ -86,6 +87,8 @@ class Meta:
         return "\n".join(f"{prefix} {line}" for line in (
             f"Title: Cat-egory - {title}", f"Version: {self.version}",
             f"Last-Modified: {self.generated_at.isoformat(timespec='seconds')}",
+            # read by AdGuard, uBlock Origin and Pi-hole front ends: where the list lives, how often to fetch it
+            f"Homepage: {self.homepage}", "Expires: 1 day",
             f"Taxonomy: {self.taxonomy_version}", f"License: {license} ({LICENSE_URLS[license]})",
             credit, f"Entries: {records}",
         )) + "\n"
@@ -248,7 +251,21 @@ def next_version(session: Session, now: datetime) -> str:
     return f"{prefix}.{(latest or 0) + 1}"
 
 
-def render(session: Session, taxonomy: Taxonomy, meta: Meta) -> list[FeedFile]:
+def adtech_files(session: Session, meta: Meta, every_threat: list[str]) -> list[FeedFile]:
+    """The Türkiye ad and tracker lists (backend/app/adtech.py): names a person listed, CC0 like the threat lists.
+    ``profile-dns`` adds the security threats, so one subscription blocks ads, trackers and threats."""
+    from backend.app.adtech import DNS_PROFILE, FEEDS, listed_names
+
+    names = listed_names(session)
+    files = []
+    for feed, (title, _) in FEEDS.items():
+        files += list_files(meta, feed, title, names[feed], THREAT_LICENSE)
+    dns_name, dns_title = DNS_PROFILE
+    together = sorted(set(every_threat).union(*names.values()))
+    return files + list_files(meta, dns_name, dns_title, together, THREAT_LICENSE)
+
+
+def render(session: Session, taxonomy: Taxonomy, meta: Meta, *, adtech: bool = False) -> list[FeedFile]:
     rows = published_rows(session)
     files = [FeedFile("all.csv", csv_all(meta, rows), len(rows)), FeedFile("all.json", json_all(meta, rows), len(rows))]
     members = category_members(session)
@@ -267,6 +284,8 @@ def render(session: Session, taxonomy: Taxonomy, meta: Meta) -> list[FeedFile]:
     for name, (title, categories) in PROFILES.items():
         domains = sorted(set(every_threat).union(*(members.get(c, []) for c in categories)))
         files += list_files(meta, name, title, domains, THREAT_LICENSE if not categories else OWN_DATA_LICENSE)
+    if adtech:
+        files += adtech_files(session, meta, every_threat)
     dataset = threat_dataset_rows(session)
     files += [FeedFile("threats.csv", csv_threats(meta, dataset), len(dataset), THREAT_LICENSE),
               FeedFile("threats.json", json_threats(meta, dataset), len(dataset), THREAT_LICENSE)]
@@ -285,10 +304,14 @@ def _content_hash(body: bytes) -> str:
     return hashlib.sha256(b"\n".join(lines)).hexdigest()
 
 
-def build(session: Session, store, taxonomy: Taxonomy, *, now: datetime | None = None) -> list[FeedRelease]:
-    """Render all feeds and store the ones whose domain content changed. Returns the new releases."""
+def build(session: Session, store, taxonomy: Taxonomy, *, now: datetime | None = None, adtech: bool = False,
+          homepage: str | None = None) -> list[FeedRelease]:
+    """Render all feeds and store the ones whose domain content changed. Returns the new releases. ``adtech`` adds
+    the Türkiye ad and tracker lists (setting ``adtech_lists``)."""
     now = now or datetime.now(UTC)
     meta = Meta(version=next_version(session, now), generated_at=now, taxonomy_version=taxonomy.version)
+    if homepage:
+        meta.homepage = homepage
     latest = {r.feed: r for r in session.scalars(
         select(FeedRelease).where(FeedRelease.id.in_(select(func.max(FeedRelease.id)).group_by(FeedRelease.feed))))}
     previous_hashes: dict[str, str] = {}
@@ -301,7 +324,7 @@ def build(session: Session, store, taxonomy: Taxonomy, *, now: datetime | None =
         except Exception:  # noqa: BLE001 - missing object -> rebuild that feed
             log.warning("previous feed object unreadable", extra={"feed": name, "key": release.object_key})
     created = []
-    for f in render(session, taxonomy, meta):
+    for f in render(session, taxonomy, meta, adtech=adtech):
         digest = _content_hash(f.body)
         if previous_hashes.get(f.name) == digest:
             continue

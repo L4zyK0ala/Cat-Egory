@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import UTC, datetime
 
 from classification.taxonomy import default_taxonomy
 from common.config import get_settings
@@ -17,8 +18,16 @@ log = logging.getLogger("category.feeds")
 def build_feeds() -> int:
     from crawler.storage import S3Store
 
-    store = S3Store(get_settings())
+    settings = get_settings()
+    store = S3Store(settings)
     with session_factory()() as session, session.begin():
-        releases = build(session, store, default_taxonomy())
+        if settings.adtech_lists:
+            from .adtech import expire_stale
+
+            expired = expire_stale(session, now=datetime.now(UTC), days=settings.adtech_stale_days)
+            if expired:
+                log.info("ad and tracker names withdrawn, not seen", extra={"count": expired})
+        releases = build(session, store, default_taxonomy(), adtech=settings.adtech_lists,
+                         homepage=settings.public_site_url.rstrip("/") + "/feeds")
     log.info("feeds built", extra={"new_releases": len(releases)})
     return len(releases)

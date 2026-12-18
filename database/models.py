@@ -644,6 +644,35 @@ class ThirdPartyHost(Base):
                       Index("ix_third_party_hosts_registrable", "registrable", "last_seen"))
 
 
+
+class AdtechHost(Base):
+    """A person's decision on an outside name (backend/app/adtech.py): an ad or tracker host that goes into the
+    Türkiye ad and tracker lists (``tr-ads``, ``tr-trackers``, ``profile-dns``), or one that never does (a CDN, a
+    payment widget). Candidates come from ``third_party_hosts``; only a decision here publishes anything, and no
+    model decides. ``scope`` says whether the whole registrable name is listed or one host under it (a name that
+    also serves the site itself, such as ``mc.yandex.ru``). ``evidence`` keeps the measurement the decision was
+    made on."""
+
+    __tablename__ = "adtech_hosts"
+
+    id: Mapped[int] = _pk()
+    name: Mapped[str] = mapped_column(String(253), nullable=False, unique=True)  # normalised ASCII
+    registrable: Mapped[str] = mapped_column(String(253), nullable=False, index=True)
+    scope: Mapped[str] = mapped_column(String(16), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    evidence: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    note: Mapped[str | None] = mapped_column(String(500))
+    decided_at: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+
+    __table_args__ = (
+        CheckConstraint("scope IN ('registrable', 'host')", name="scope_value"),
+        CheckConstraint("kind IN ('ads', 'tracking', 'popunder', 'infrastructure', 'ignore')", name="kind_value"),
+        CheckConstraint("status IN ('listed', 'rejected', 'withdrawn')", name="status_value"),
+        Index("ix_adtech_hosts_status_kind", "status", "kind"),
+    )
+
 # --------------------------------------------------------------------------- Yaş Mama (classification/yasmama.py)
 
 

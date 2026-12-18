@@ -28,6 +28,8 @@ x-backend: &backend
     # Yaş Mama, the local classifier, in shadow mode (classification/yasmama.py); beat reads it for the weekly training
     CATEGORY_LOCAL_SHADOW: ${CATEGORY_LOCAL_SHADOW:-false}
     CATEGORY_LOCAL_TRAIN_ON_AI_LABELS: ${CATEGORY_LOCAL_TRAIN_ON_AI_LABELS:-true}
+    # Türkiye ad and tracker lists (backend/app/adtech.py): the API serves them, the worker builds them
+    CATEGORY_ADTECH_LISTS: ${CATEGORY_ADTECH_LISTS:-false}
     CATEGORY_LOCAL_CLASS_BALANCE: ${CATEGORY_LOCAL_CLASS_BALANCE:-0.5}
     # Faz 3 cascade (OPERATIONS.md "Faz 3: the tiered cascade"); the defaults are common/config.py's
     CATEGORY_LOCAL_CASCADE: ${CATEGORY_LOCAL_CASCADE:-false}

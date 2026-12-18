@@ -106,8 +106,10 @@ def _active_own_threat_domains(session: Session) -> set[str]:
     )
 
 
-def _collect_custom_domains(session: Session, cats: str, security: bool) -> tuple[list[str], list[str], bool]:
-    """Validate category ids and return ``(sorted_domains, canonical_requested_cats, has_content_cats)``."""
+def _collect_custom_domains(session: Session, cats: str, security: bool, ads: bool = False,
+                            trackers: bool = False) -> tuple[list[str], list[str], bool]:
+    """Validate category ids and return ``(sorted_domains, canonical_requested_cats, has_content_cats)``.
+    ``ads`` / ``trackers`` add the Türkiye ad and tracker lists (backend/app/adtech.py) once they are published."""
     tax = default_taxonomy()
     valid_content = set(tax.assignable_ids("content"))
     valid_risk = set(tax.assignable_ids("risk"))
@@ -117,8 +119,10 @@ def _collect_custom_domains(session: Session, cats: str, security: bool) -> tupl
     unknown = [c for c in requested if c not in valid_content and c not in valid_risk]
     if unknown:
         raise ApiError(422, "invalid_category", f"unknown category id(s): {', '.join(unknown)}")
-    if not requested and not security:
-        raise ApiError(422, "empty_selection", "select at least one category or security=true")
+    if not requested and not security and not ads and not trackers:
+        raise ApiError(422, "empty_selection", "select at least one category, security, ads or trackers")
+    if (ads or trackers) and not get_settings().adtech_lists:
+        raise ApiError(422, "not_published", "the ad and tracker lists are not published yet")
 
     content_cats = [c for c in requested if c in valid_content]
     risk_cats = [c for c in requested if c in valid_risk]
@@ -156,16 +160,22 @@ def _collect_custom_domains(session: Session, cats: str, security: bool) -> tupl
                 )
             ).all()
         )
+    if ads or trackers:
+        from ..adtech import listed_names
+
+        names = listed_names(session)
+        domains |= set(names["tr-ads"] if ads else []) | set(names["tr-trackers"] if trackers else [])
     return sorted(domains), requested, bool(content_cats)
 
 
-def _render_custom(session: Session, fmt: str, cats: str, security: bool) -> tuple[bytes, str]:
+def _render_custom(session: Session, fmt: str, cats: str, security: bool, ads: bool = False,
+                   trackers: bool = False) -> tuple[bytes, str]:
     if fmt not in _CUSTOM_FORMATS:
         raise ApiError(404, "not_found", "unsupported format (use txt, hosts, rpz or adblock)")
-    ordered, requested, has_content = _collect_custom_domains(session, cats, security)
+    ordered, requested, has_content = _collect_custom_domains(session, cats, security, ads, trackers)
     tax = default_taxonomy()
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
-    parts = (["security"] if security else []) + requested
+    parts = (["security"] if security else []) + (["ads"] if ads else []) + (["trackers"] if trackers else []) + requested
     title = f"custom profile ({', '.join(parts)})"
     lic = OWN_DATA_LICENSE if has_content else THREAT_LICENSE
     meta = Meta(version=f"{now.strftime('%Y.%m.%d')}.1", generated_at=now, taxonomy_version=tax.version)
@@ -180,11 +190,13 @@ def custom_feed(
     request: Request,
     cats: str = Query("", description="Comma-separated category IDs (e.g. adult-content,gambling,social-media)"),
     security: bool = Query(True, description="Include all confirmed CC0 security threats"),
+    ads: bool = Query(False, description="Include the Türkiye ad list (tr-ads, CC0)"),
+    trackers: bool = Query(False, description="Include the Türkiye tracker list (tr-trackers, CC0)"),
     session: Session = Depends(get_session),
     principal: Principal = Depends(get_principal),
     client=Depends(get_redis),
 ) -> Response:
-    body, etag = _render_custom(session, fmt, cats, security)
+    body, etag = _render_custom(session, fmt, cats, security, ads, trackers)
     record_feed(client, request, principal, f"custom.{fmt}")  # a valid request only (bad ones raised above)
     headers = {
         "ETag": etag,
@@ -202,9 +214,11 @@ def custom_feed_head(
     request: Request,
     cats: str = Query(""),
     security: bool = Query(True),
+    ads: bool = Query(False),
+    trackers: bool = Query(False),
     session: Session = Depends(get_session),
 ) -> Response:
-    _, etag = _render_custom(session, fmt, cats, security)
+    _, etag = _render_custom(session, fmt, cats, security, ads, trackers)
     headers = {"ETag": etag, "Cache-Control": "public, max-age=900", "Content-Type": MEDIA_TYPES[fmt]}
     return Response(status_code=304 if request.headers.get("if-none-match") == etag else 200, headers=headers)
 

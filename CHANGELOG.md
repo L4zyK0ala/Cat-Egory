@@ -5,6 +5,19 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Feeds
+- **Türkiye ad and tracker lists.** The outside-host measurement now feeds three new lists: `tr-ads` (ad networks
+  and pop-unders), `tr-trackers` (analytics, pixels, marketing tags) and `profile-dns` ("DNS Filter": both plus every
+  confirmed threat), in the four list formats and under CC0 like the threat lists. A name is listed only when a person
+  decides so in the admin tab "Dış alan adları"; no model decides. Candidates are names at least 5 Turkish sites
+  loaded in 30 days with a script, frame, request or pixel; CDNs, big platforms, captchas, consent tools and payment
+  widgets are never listed whole, though one ad host under them can be. Each decision keeps the measurement it was
+  made on, a listed name can be withdrawn, and one no site has loaded for 90 days is withdrawn on its own.
+  `/feeds/adtech` and `GET /api/v1/adtech` list every entry with its evidence and where to report a mistake; the
+  custom builder takes `ads=true` and `trackers=true`. Off until `CATEGORY_ADTECH_LISTS=true`.
+- Every list file names its homepage and update interval (`Homepage:`, `Expires: 1 day`), which AdGuard, uBlock
+  Origin and Pi-hole front ends read. The headers reach a file with its next content change.
+
 ### Crawler
 - **Outside hosts of scanned pages are measured.** The crawler now notes which outside hosts a home page loads
   (host names and request types only, never paths or query strings), and the core worker keeps them per site in

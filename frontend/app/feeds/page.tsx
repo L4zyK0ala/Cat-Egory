@@ -47,6 +47,9 @@ export default async function Feeds() {
     list("profile-family", t("Family", "Aile"),
          t("All threats plus adult content, gambling, drugs, violence, weapons, hate and proxies.",
            "Bütün tehditler artı yetişkin içerik, kumar, uyuşturucu, şiddet, silah, nefret ve proxy siteleri.")),
+    list("profile-dns", t("DNS Filter", "DNS filtresi"),
+         t("Ads and trackers seen on Türkiye's sites, plus every confirmed threat. A person decides every entry.",
+           "Türkiye'deki sitelerde görülen reklam ve izleyiciler, artı onaylanmış bütün tehditler. Her kaydı bir insan seçer.")),
     list("profile-business", t("Business", "İş yeri"),
          t("All threats plus adult content, gambling, drugs, violence, weapons, hate, piracy and proxies: for company networks.",
            "Bütün tehditler artı yetişkin içerik, kumar, uyuşturucu, şiddet, silah, nefret, korsan içerik ve proxy siteleri: şirket ağları için.")),
@@ -56,11 +59,21 @@ export default async function Feeds() {
   const desc = (c: Category) => categoryDescription(locale, c.id, c.description);
   const threats = cats.filter((c) => c.kind === "risk" && !c.is_group)
     .map((c) => list(c.id, name(c), desc(c))).filter((x): x is FeedList => !!x);
-  const groups = cats.filter((c) => c.kind === "content" && c.is_group).map((g) => ({
+  // the Türkiye ad and tracker lists (shown once published): a group of their own, ahead of the content groups
+  const adtech = [
+    list("tr-ads", t("Türkiye ads", "Türkiye reklamları"),
+         t("Ad networks and pop-unders Türkiye's sites load, decided one by one.",
+           "Türkiye'deki sitelerin yüklediği reklam ağları ve pop-under'lar, tek tek karar verilerek.")),
+    list("tr-trackers", t("Türkiye trackers", "Türkiye izleyicileri"),
+         t("Analytics, tracking pixels and marketing tags Türkiye's sites load.",
+           "Türkiye'deki sitelerin yüklediği analitik, izleme pikselleri ve pazarlama etiketleri.")),
+  ].filter((x): x is FeedList => !!x);
+  const groups = [...(adtech.length ? [{ id: "adtech", name: t("Ads and trackers", "Reklam ve izleyiciler"), lists: adtech }] : []),
+                  ...cats.filter((c) => c.kind === "content" && c.is_group).map((g) => ({
     id: g.id, name: name(g),
     lists: cats.filter((c) => c.parent_id === g.id && !c.is_group).map((c) => list(c.id, name(c), desc(c)))
       .filter((x): x is FeedList => !!x),
-  })).filter((g) => g.lists.length > 0);
+  }))].filter((g) => g.lists.length > 0);
 
   const security = byName.get("security.rpz");
   const data = [
@@ -90,7 +103,11 @@ export default async function Feeds() {
           <CustomFeedBuilder
             base={base}
             categories={cats.filter((c) => c.kind === "content" && !c.is_group).map((c) => ({ id: c.id, name: c.name }))}
+            adtech={adtech.length > 0}
           />
+          {adtech.length > 0 && (
+            <p className="muted">{t("Why is a name on the ad or tracker list? See ", "Bir ad neden reklam ya da izleyici listesinde? ")}
+              <Link href="/feeds/adtech">{t("every entry and its evidence", "her kaydı ve kanıtını görün")}</Link>.</p>)}
 
           <h2>{t("All Data", "Tüm veri")}</h2>
           <div className="feed-data">

@@ -41,11 +41,15 @@ const PRESETS: { id: string; en: string; tr: string; security: boolean; cats: st
   },
 ];
 
-export default function CustomFeedBuilder({ base, categories }: { base: string; categories: CatOption[] }) {
+/** ``adtech``: the Türkiye ad and tracker lists are published, so they can be mixed in (backend/app/adtech.py). */
+export default function CustomFeedBuilder({ base, categories, adtech = false }:
+  { base: string; categories: CatOption[]; adtech?: boolean }) {
   const t = useT();
   const locale = useLocale();
   const [selected, setSelected] = useState<string[]>(["adult-content", "gambling", "illegal-gambling", "piracy"]);
   const [security, setSecurity] = useState(true);
+  const [ads, setAds] = useState(false);
+  const [trackers, setTrackers] = useState(false);
   const [fmt, setFmt] = useState<Fmt>("rpz");
 
   const validIds = useMemo(() => new Set(categories.map((c) => c.id)), [categories]);
@@ -64,11 +68,13 @@ export default function CustomFeedBuilder({ base, categories }: { base: string; 
     const params = new URLSearchParams();
     if (sorted.length > 0) params.set("cats", sorted.join(","));
     if (!security) params.set("security", "false");
+    if (adtech && ads) params.set("ads", "true");
+    if (adtech && trackers) params.set("trackers", "true");
     const qs = params.toString();
     return `${base}/api/v1/feeds/custom.${fmt}${qs ? `?${qs}` : ""}`;
-  }, [base, fmt, security, selected]);
+  }, [base, fmt, security, selected, adtech, ads, trackers]);
 
-  const canBuild = security || selected.length > 0;
+  const canBuild = security || selected.length > 0 || (adtech && (ads || trackers));
 
   return (
     <section id="custom-builder" className="panel stack" style={{ marginTop: 24 }}>
@@ -108,6 +114,16 @@ export default function CustomFeedBuilder({ base, categories }: { base: string; 
         {t("Include all confirmed security threats (phishing, malware, scams — CC0)",
            "Tüm onaylanmış güvenlik tehditlerini dahil et (oltalama, zararlı yazılım, dolandırıcılık — CC0)")}
       </label>
+      {adtech && (<>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+          <input type="checkbox" checked={ads} onChange={(e) => setAds(e.target.checked)} />
+          {t("Include the Türkiye ad list (tr-ads — CC0)", "Türkiye reklam listesini dahil et (tr-ads — CC0)")}
+        </label>
+        <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+          <input type="checkbox" checked={trackers} onChange={(e) => setTrackers(e.target.checked)} />
+          {t("Include the Türkiye tracker list (tr-trackers — CC0)", "Türkiye izleyici listesini dahil et (tr-trackers — CC0)")}
+        </label>
+      </>)}
 
       <div className="risk-pills">
         {categories.map((c) => {
@@ -133,7 +149,8 @@ export default function CustomFeedBuilder({ base, categories }: { base: string; 
             {selected.length > 0
               ? t(`Includes ${selected.length} content category(ies)${security ? " + all security threats" : ""}. Licence: CC BY 4.0.`,
                   `${selected.length} içerik kategorisi${security ? " + tüm güvenlik tehditleri" : ""} içerir. Lisans: CC BY 4.0.`)
-              : t("Security threats only. Licence: CC0 1.0 (public domain).", "Yalnızca güvenlik tehditleri. Lisans: CC0 1.0 (kamu malı).")}
+              : t("Security threats, ads and trackers only. Licence: CC0 1.0 (public domain).",
+                  "Yalnız güvenlik tehditleri, reklamlar ve izleyiciler. Lisans: CC0 1.0 (kamu malı).")}
           </div>
         </div>
       ) : (

@@ -207,6 +207,13 @@ class Settings(BaseSettings):
     # outside hosts a home page asks for (ad networks, trackers, CDNs), measured for an ad and tracker list
     third_party_hosts: bool = Field(default=True, description="record the outside hosts scanned home pages load")
     third_party_keep_days: int = Field(default=90, ge=7, description="drop a site's outside host not seen this long")
+    # the Türkiye ad and tracker lists made from it (backend/app/adtech.py): a person decides, the lists follow
+    adtech_lists: bool = Field(default=False, description="publish tr-ads, tr-trackers, profile-dns and the public "
+                                                          "list of decisions (off until the first review round)")
+    adtech_min_turkish_sites: int = Field(default=5, ge=1, description="an outside name is a candidate once this "
+                                                                       "many Turkish sites load it in 30 days")
+    adtech_stale_days: int = Field(default=90, ge=30, description="a listed name not seen on any site this long is "
+                                                                 "withdrawn")
     max_in_flight_scans: int = 4
     # threat fast lane: jobs at this priority or more urgent (lower number) get their own queues and worker,
     # and may use extra crawl slots, so a suspected phishing site is not stuck behind routine scans
