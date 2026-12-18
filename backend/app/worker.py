@@ -31,7 +31,7 @@ celery_app = Celery("category", broker=settings.redis_url, backend=settings.redi
                     include=["backend.app.scan_tasks", "backend.app.classify_tasks", "backend.app.feed_tasks",
                              "backend.app.ingest_tasks", "backend.app.discovery", "backend.app.threat_tasks",
                              "backend.app.report_tasks", "backend.app.demand_tasks",
-                             "backend.app.community_tasks"])
+                             "backend.app.community_tasks", "backend.app.adtech_auto"])
 celery_app.conf.update(
     task_serializer="json",
     result_serializer="json",
@@ -54,6 +54,7 @@ celery_app.conf.update(
         "artifacts-purge": {"task": "category.maintenance.purge_artifacts", "schedule": 3600.0, "options": {"expires": 3000}},
         "scan-schedule": {"task": "category.scan.schedule", "schedule": 300.0},
         "feeds-build": {"task": "category.feeds.build", "schedule": 3600.0},
+        "adtech-auto": {"task": "category.maintenance.adtech_auto", "schedule": 3600.0, "options": {"expires": 3000}},
         "sources-sync": {"task": "category.ingest.sync_due", "schedule": 3600.0},
         "discovery-queue": {"task": "category.discovery.queue", "schedule": 900.0, "options": {"expires": 800}},
         "community-intake": {"task": "category.maintenance.community_intake", "schedule": 900.0,

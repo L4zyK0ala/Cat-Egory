@@ -110,3 +110,21 @@ def run(payload: dict) -> dict:
                                       "error": result.error_code, "blocked": result.blocked_reason,
                                       "ms": result.timings.get("total_ms")})
     return result.to_dict()  # passed to the linked persist task on the core worker
+
+
+@celery_app.task(name="category.crawl.adtech_probe", ignore_result=True, soft_time_limit=600, time_limit=660)
+def adtech_probe(payload: dict) -> dict:
+    """Open a few Turkish sites with and without one outside name (crawler/probe.py); the core worker judges."""
+    from .probe import probe
+
+    settings = get_settings()
+    try:
+        result = probe(payload, settings)
+    except SoftTimeLimitExceeded:
+        result = {"name": payload.get("name"), "error": "timeout"}
+    except Exception as exc:  # noqa: BLE001 - always hand a result back so the judgement is closed
+        log.exception("adtech probe failed", extra={"name": payload.get("name")})
+        result = {"name": payload.get("name"), "error": type(exc).__name__}
+    result["judgement_id"] = payload.get("judgement_id")
+    log.info("adtech probe finished", extra={"name": result.get("name"), "error": result.get("error")})
+    return result

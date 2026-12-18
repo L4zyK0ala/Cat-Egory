@@ -665,12 +665,53 @@ class AdtechHost(Base):
     note: Mapped[str | None] = mapped_column(String(500))
     decided_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
+    # who decided: a person, or the automatic pipeline (backend/app/adtech_auto.py: a model's judgement that a
+    # breakage test on real sites confirmed); automatic decisions are audited in weekly random samples
+    origin: Mapped[str] = mapped_column(String(8), nullable=False, server_default="person")
+    confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    audit_verdict: Mapped[str | None] = mapped_column(String(8))
+    audited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
+        CheckConstraint("origin IN ('person', 'auto')", name="origin_value"),
+        CheckConstraint("audit_verdict IS NULL OR audit_verdict IN ('right', 'wrong')", name="audit_value"),
         CheckConstraint("scope IN ('registrable', 'host')", name="scope_value"),
         CheckConstraint("kind IN ('ads', 'tracking', 'popunder', 'infrastructure', 'ignore')", name="kind_value"),
         CheckConstraint("status IN ('listed', 'rejected', 'withdrawn')", name="status_value"),
         Index("ix_adtech_hosts_status_kind", "status", "kind"),
+    )
+
+
+class AdtechJudgement(Base):
+    """One automatic look at a candidate outside name (backend/app/adtech_auto.py): the crawler's probe (three
+    Turkish sites that load it, opened with and without it, their ads.txt, the name's own home page), the model's
+    answer and what came of it. Kept for the audit and for the token count; a name is looked at again only after
+    ``adtech_retry_days``."""
+
+    __tablename__ = "adtech_judgements"
+
+    id: Mapped[int] = _pk()
+    name: Mapped[str] = mapped_column(String(253), nullable=False, index=True)
+    status: Mapped[str] = mapped_column(String(16), nullable=False)  # probing | judged | failed
+    created_at: Mapped[datetime] = _now()
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    probe: Mapped[dict] = mapped_column(JSONB, nullable=False, server_default=text("'{}'::jsonb"))
+    breakage: Mapped[str | None] = mapped_column(String(16))  # ok | broken | inconclusive
+    ads_txt_sites: Mapped[int | None] = mapped_column(Integer)
+    provider: Mapped[str | None] = mapped_column(String(32))
+    model: Mapped[str | None] = mapped_column(String(128))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer)
+    ai_kind: Mapped[str | None] = mapped_column(String(16))
+    ai_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    ai_reason: Mapped[str | None] = mapped_column(String(500))
+    outcome: Mapped[str | None] = mapped_column(String(16))  # listed | rejected | held | skipped
+    error: Mapped[str | None] = mapped_column(String(300))
+
+    __table_args__ = (
+        CheckConstraint("status IN ('probing', 'judged', 'failed')", name="status_value"),
+        Index("ix_adtech_judgements_status_created", "status", "created_at"),
     )
 
 # --------------------------------------------------------------------------- Yaş Mama (classification/yasmama.py)

@@ -30,6 +30,8 @@ x-backend: &backend
     CATEGORY_LOCAL_TRAIN_ON_AI_LABELS: ${CATEGORY_LOCAL_TRAIN_ON_AI_LABELS:-true}
     # Türkiye ad and tracker lists (backend/app/adtech.py): the API serves them, the worker builds them
     CATEGORY_ADTECH_LISTS: ${CATEGORY_ADTECH_LISTS:-false}
+    # deciding on its own (backend/app/adtech_auto.py): the core worker asks the crawler and the model
+    CATEGORY_ADTECH_AUTO: ${CATEGORY_ADTECH_AUTO:-true}
     CATEGORY_LOCAL_CLASS_BALANCE: ${CATEGORY_LOCAL_CLASS_BALANCE:-0.5}
     # Faz 3 cascade (OPERATIONS.md "Faz 3: the tiered cascade"); the defaults are common/config.py's
     CATEGORY_LOCAL_CASCADE: ${CATEGORY_LOCAL_CASCADE:-false}

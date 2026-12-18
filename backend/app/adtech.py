@@ -1,7 +1,9 @@
-"""The Türkiye ad and tracker lists: a person's decisions on the outside names Türkiye's sites load.
+"""The Türkiye ad and tracker lists: decisions on the outside names Türkiye's sites load.
 
 ``third_party.py`` measures which outside hosts the home pages we scan ask for. Here that measurement becomes
-lists, and only by a person's decision (admin "Dış alan adları" tab); no model decides, so the lists can say so.
+lists. A name is decided by the automatic pipeline (``adtech_auto.py``: a model's judgement on the evidence, which
+lists a name only when opening real sites without it breaks none of them; a person audits random samples every
+week) or by a person (admin "Dış alan adları" tab), whose decision always wins.
 
 * **Candidates** are worked out on the fly: names loaded by at least ``adtech_min_turkish_sites`` Turkish sites in
   30 days, with a request that can carry an ad or a tracker (a script, a frame, an XHR, a beacon, an image: a
@@ -74,6 +76,9 @@ class Decision:
     status: str
     decided_at: datetime
     note: str | None
+    origin: str = "person"
+    confidence: float | None = None
+    audit_verdict: str | None = None
 
 
 @dataclass
@@ -108,12 +113,13 @@ def review_rows(session: Session, *, now: datetime, min_sites: int, days: int = 
     decided: dict[str, list[Decision]] = {}
     for d in session.scalars(select(AdtechHost).where(AdtechHost.registrable.in_(regs)).order_by(AdtechHost.name)):
         decided.setdefault(d.registrable, []).append(
-            Decision(d.name, d.scope, d.kind, d.status, d.decided_at, d.note))
+            Decision(d.name, d.scope, d.kind, d.status, d.decided_at, d.note, d.origin,
+                     None if d.confidence is None else float(d.confidence), d.audit_verdict))
     infra = _infrastructure(session, regs)
     out = []
     for r in rows:
         mine = decided.get(r.registrable, [])
-        if mine:  # the name or a host under it: a person has looked at it
+        if mine:  # the name or a host under it: a person or the pipeline decided
             reason = "decided"
         elif r.registrable in NEVER_LIST:
             reason = "never_list"
@@ -138,8 +144,8 @@ def measure(session: Session, name: str, scope: str, *, now: datetime, days: int
                func.max(ThirdPartyHost.last_seen))
         .join(Domain, Domain.id == ThirdPartyHost.domain_id)
         .where(where, ThirdPartyHost.last_seen >= now - timedelta(days=days))).one()
-    kinds = session.scalars(select(distinct(func.unnest(ThirdPartyHost.kinds))).where(
-        where, ThirdPartyHost.last_seen >= now - timedelta(days=days))).all()
+    kinds = session.scalars(select(func.unnest(ThirdPartyHost.kinds)).where(
+        where, ThirdPartyHost.last_seen >= now - timedelta(days=days)).distinct()).all()
     hosts = sorted(row[2] or [], key=lambda h: (len(h), h))
     return {"sites": row[0], "turkish_sites": row[1], "hosts": hosts[:10], "host_count": len(hosts),
             "kinds": sorted(kinds), "first_seen": row[3].isoformat() if row[3] else None,
@@ -147,12 +153,14 @@ def measure(session: Session, name: str, scope: str, *, now: datetime, days: int
 
 
 def _snapshot(h: AdtechHost | None) -> dict | None:
-    return None if h is None else {"scope": h.scope, "kind": h.kind, "status": h.status, "note": h.note}
+    return None if h is None else {"scope": h.scope, "kind": h.kind, "status": h.status, "note": h.note,
+                                   "origin": h.origin, "confidence": None if h.confidence is None else float(h.confidence)}
 
 
 def decide(session: Session, raw_name: str, kind: str, *, now: datetime, principal=None, note: str | None = None,
-           request_id: str | None = None) -> AdtechHost:
-    """A person's decision on a name (the registrable name, or one host under it). Deciding again replaces it."""
+           request_id: str | None = None, origin: str = "person", confidence: float | None = None) -> AdtechHost:
+    """A decision on a name (the registrable name, or one host under it): a person's, or the automatic pipeline's
+    (``origin="auto"``, backend/app/adtech_auto.py). Deciding again replaces it; an audit verdict stays."""
     if kind not in KINDS:
         raise AdtechError("invalid_kind", f"kind must be one of {', '.join(KINDS)}")
     name, registrable = _name(raw_name)
@@ -169,6 +177,7 @@ def decide(session: Session, raw_name: str, kind: str, *, now: datetime, princip
         session.add(row)
     row.kind, row.status = kind, "listed" if kind in LISTED_KINDS else "rejected"
     row.evidence, row.note, row.decided_at, row.updated_at = evidence, (note or None), now, now
+    row.origin, row.confidence = origin, confidence
     session.flush()
     audit.record(session, action="adtech.decide", target_type="adtech_host", target_id=name, before=before,
                  after=_snapshot(row), principal=principal, request_id=request_id)

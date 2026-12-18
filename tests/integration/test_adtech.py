@@ -193,7 +193,7 @@ def test_public_list_and_custom_feed(measured, client, admin, monkeypatch):
 
     monkeypatch.setattr(get_settings(), "adtech_lists", True)
     body = client.get("/api/v1/adtech").json()
-    assert body["license"] == "CC0-1.0" and "no model" in body["decided_by"]
+    assert body["license"] == "CC0-1.0" and "audits" in body["decided_by"]
     assert [(e["name"], e["list"], e["turkish_sites"]) for e in body["entries"]] == [
         ("adnet.com.tr", "tr-ads", 5), ("mc.yandex.ru", "tr-trackers", 5)]
     text = client.get("/api/v1/feeds/custom.txt?security=false&ads=true&trackers=true").text

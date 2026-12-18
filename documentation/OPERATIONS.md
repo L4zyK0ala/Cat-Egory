@@ -413,8 +413,8 @@ CDNs, fonts and payment widgets show up too: a high count alone does not make a 
 
 ### Türkiye ad and tracker lists (decisions on outside hosts)
 
-The same tab is where the measurement becomes lists (`backend/app/adtech.py`, `/api/v1/admin/adtech/*`). Only a
-person's decision lists a name; no model decides, and the public pages say so.
+The same tab is where the measurement becomes lists (`backend/app/adtech.py`, `/api/v1/admin/adtech/*`). Most names
+are decided by the automatic pipeline below; a person decides over it at any time and audits a weekly sample.
 
 - **Candidates** (the tab's default view) are names that at least `CATEGORY_ADTECH_MIN_TURKISH_SITES` (5) Turkish
   sites loaded in 30 days with a script, frame, request, beacon or image, and that nobody has decided on (neither
@@ -429,6 +429,29 @@ person's decision lists a name; no model decides, and the public pages say so.
 - **Withdraw** takes a listed name off the lists (a reported false positive) but keeps it decided; **Kararı sil**
   forgets the decision, and the name can be a candidate again. A listed name no scanned site has loaded for
   `CATEGORY_ADTECH_STALE_DAYS` (90) is withdrawn at the next hourly feed build.
+- **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). Every hour
+  `category.maintenance.adtech_auto` sends the crawler the next `CATEGORY_ADTECH_PROBES_PER_HOUR` (4) candidates,
+  most Turkish sites first. The crawler (`category.crawl.adtech_probe`, `crawler/probe.py`) opens
+  `CATEGORY_ADTECH_PROBE_SITES` (3) Turkish sites that loaded the name in the last 7 days twice, as they are and
+  with every request to the name aborted, reads their `ads.txt` and the name's own home page (robots.txt honoured,
+  through the egress proxy, nothing stored but the numbers). `category.classify.adtech_judge` then works out:
+  - the **breakage test**: a site is broken without the name when its page fails, lands on another host, returns
+    an error, or keeps less than 70% of its visible text or links; the test is ok when at least two sites dropped
+    the name's requests and none broke;
+  - **ads.txt**: how many of the sites name it among the companies they sell ads through;
+  - the **model's answer** (the configured provider, EVREN in production; the tokens count against
+    `CATEGORY_AI_DAILY_TOKEN_CAP`): ads, popunder, tracking, infrastructure or unknown, with a confidence.
+
+  It lists the name when the model says ads, popunder or tracking with at least `CATEGORY_ADTECH_AUTO_CONFIDENCE`
+  (0.90) and the breakage test is ok; it marks it infrastructure when the model says so with that confidence.
+  Anything else stays a candidate, with the judgement shown under it, and is looked at again after
+  `CATEGORY_ADTECH_RETRY_DAYS` (30); a failed probe (crawler error, EVREN's daily limit) after a day. Nothing is
+  decided when the name's own page aims text at a model, nor over a person's decision. Each judgement is kept in
+  `adtech_judgements` (the probe, the answer, the tokens).
+- **Weekly audit** ("Haftalık denetim" in the tab's view picker, `GET/POST /api/v1/admin/adtech/audit`): 20 random
+  automatic decisions a week, the same sample all week, with the evidence and the breakage test per site. *Doğru*
+  records the verdict; *Yanlış* with a kind makes that the decision (a person's), without one it withdraws a listed
+  name. The count of audited decisions and the share that was right is public on `/feeds/adtech`.
 - **Publishing** is off until `CATEGORY_ADTECH_LISTS=true` (in `.env`, then `make up`): the hourly build then writes
   `tr-ads` (ads, pop-unders), `tr-trackers` and `profile-dns` (both plus every confirmed threat) in the four list
   formats, CC0; `/api/v1/adtech` and the `/feeds/adtech` page list every entry with its evidence; the custom builder

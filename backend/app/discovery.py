@@ -40,6 +40,7 @@ from common.config import Settings, get_settings
 from common.timeutil import local_midnight, quota_day_start
 from crawler.result import INFRA_ERRORS
 from database.models import (
+    AdtechJudgement,
     AIPrediction,
     DataSource,
     Domain,
@@ -106,10 +107,11 @@ CACHED_QUOTA_PERCENT = 3
 
 def tokens_since(session: Session, since: datetime) -> int:
     """AI tokens (in + out) used since ``since`` by real providers (the offline mock costs nothing), including
-    model comparisons (``classification/model_compare.py``): they spend the same account's quota. Input tokens read
+    model comparisons (``classification/model_compare.py``) and ad and tracker judgements (``adtech_auto.py``):
+    they spend the same account's quota. Input tokens read
     from the prompt cache count ``CACHED_QUOTA_PERCENT`` of their number (rounded up), as EVREN counts them."""
     total = 0
-    for table in (AIPrediction, ModelComparison):
+    for table in (AIPrediction, ModelComparison, AdtechJudgement):
         cached = func.least(func.coalesce(table.cached_input_tokens, 0), func.coalesce(table.input_tokens, 0))
         counted = (func.coalesce(table.input_tokens, 0) - cached
                    + (cached * CACHED_QUOTA_PERCENT + 99) // 100 + func.coalesce(table.output_tokens, 0))

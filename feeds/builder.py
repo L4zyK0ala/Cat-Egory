@@ -252,8 +252,9 @@ def next_version(session: Session, now: datetime) -> str:
 
 
 def adtech_files(session: Session, meta: Meta, every_threat: list[str]) -> list[FeedFile]:
-    """The Türkiye ad and tracker lists (backend/app/adtech.py): names a person listed, CC0 like the threat lists.
-    ``profile-dns`` adds the security threats, so one subscription blocks ads, trackers and threats."""
+    """The Türkiye ad and tracker lists (backend/app/adtech.py): names the automatic pipeline (adtech_auto.py) or a
+    person listed, CC0 like the threat lists. ``profile-dns`` adds the security threats, so one subscription blocks
+    ads, trackers and threats."""
     from backend.app.adtech import DNS_PROFILE, FEEDS, listed_names
 
     names = listed_names(session)

@@ -214,6 +214,15 @@ class Settings(BaseSettings):
                                                                        "many Turkish sites load it in 30 days")
     adtech_stale_days: int = Field(default=90, ge=30, description="a listed name not seen on any site this long is "
                                                                  "withdrawn")
+    # deciding on its own (backend/app/adtech_auto.py): a model judges, a breakage test confirms, a person audits
+    adtech_auto: bool = Field(default=True, description="judge candidates automatically (probe + model)")
+    adtech_probes_per_hour: int = Field(default=4, ge=0, le=60, description="candidates probed an hour; each opens "
+                                                                           "about 7 pages in the crawler")
+    adtech_probe_sites: int = Field(default=3, ge=2, le=5, description="Turkish sites opened with and without the name")
+    adtech_auto_confidence: float = Field(default=0.9, ge=0.5, le=1.0, description="the model's confidence an "
+                                                                                     "automatic decision needs")
+    adtech_retry_days: int = Field(default=30, ge=1, description="a candidate the pipeline left open is looked at "
+                                                                 "again after this many days")
     max_in_flight_scans: int = 4
     # threat fast lane: jobs at this priority or more urgent (lower number) get their own queues and worker,
     # and may use extra crawl slots, so a suspected phishing site is not stuck behind routine scans
