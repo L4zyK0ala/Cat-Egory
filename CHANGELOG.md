@@ -68,6 +68,9 @@ release may contain breaking changes.
   rule version), so they can be read without a database query. A verdict the new checks stopped says why.
 
 ### Operations
+- Go 1.27.5 for the images we build with Go (`gosu` in the PostgreSQL image, certstream, process-exporter) and
+  cloudflared 2026.12.2: the CVE watch reported CVE-2026-97050 in Go's standard library on 2026-12-18. The other
+  images it named (Grafana, Prometheus, Alertmanager, node-exporter, Redis, SeaweedFS) wait for their own releases.
 - **The system disk no longer holds backups or the object store.** Each nightly set is a full dump plus the whole
   object store (24.8 GB on 2026-12-17, ~1.2 GB more a day while artefacts are kept 180 days), and three of them on the
   system disk had taken ~75 GB of it. `backup.sh` now writes straight to `BACKUP_DIR` (the backup disk, checked with

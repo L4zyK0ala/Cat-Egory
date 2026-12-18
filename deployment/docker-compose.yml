@@ -440,7 +440,7 @@ services:
   # Going public (documentation/OPERATIONS.md): dials out to Cloudflare, so no port is opened at home. On the `tunnel`
   # network it can reach the public site and the public API and nothing else: not the admin containers or the database.
   cloudflared:
-    image: cloudflare/cloudflared:2026.11.2
+    image: cloudflare/cloudflared:2026.12.2
     profiles: ["public"]
     command: ["tunnel", "--no-autoupdate", "run"]
     environment:
