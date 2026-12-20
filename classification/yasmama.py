@@ -627,7 +627,9 @@ def train(session: Session, store, settings: Settings, now: datetime | None = No
     """Snapshot, train, score and store a model. Returns the new current model, or why nothing was trained."""
     started, now = time.monotonic(), now or datetime.now(UTC)
     stats = snapshot(session, settings)
-    all_examples = list(session.scalars(select(TrainingExample)))
+    # A fixed order: saga visits the rows in this order, and the model it stops at after MAX_ITER differs with it
+    # (the planner's row order changes once the tables have statistics).
+    all_examples = list(session.scalars(select(TrainingExample).order_by(TrainingExample.domain_id)))
     examples = select_examples(all_examples, settings.local_max_train)
     learn = [e for e in examples if not held_out(e.domain_id)]
     test = [e for e in examples if held_out(e.domain_id)]
