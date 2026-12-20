@@ -95,7 +95,7 @@ function Decided({ api, d, onDone }: { api: string; d: Decision; onDone: (msg: s
         ? t(`automatic ${pct(d.confidence)}`, `otomatik ${pct(d.confidence)}`) : t("person", "insan")}</span>
       {d.audit_verdict && <span className={`badge ${d.audit_verdict === "right" ? "ok" : "danger"}`}>
         {d.audit_verdict === "right" ? t("audited: right", "denetim: doğru") : t("audited: wrong", "denetim: yanlış")}</span>}
-      {d.note && <span className="muted">{d.note}</span>}
+      {d.note && <span className="muted">{noteText(t, d.note)}</span>}
       {d.status === "listed" && (
         <button className="secondary" onClick={() => void post("/api/v1/admin/adtech/withdraw",
           t(`Take ${d.name} off the lists?`, `${d.name} listeden çıkarılsın mı?`))}>{t("Withdraw", "Geri çek")}</button>)}
@@ -108,20 +108,85 @@ function Decided({ api, d, onDone }: { api: string; d: Decision; onDone: (msg: s
 
 const pct = (v: number | null | undefined) => (v === null || v === undefined ? "" : `%${Math.round(v * 100)}`);
 
+type T = ReturnType<typeof useT>;
+// The backend (adtech_auto.py) writes its errors and site checks in English; these are the ones it can write.
+const AI_KINDS: Record<string, { en: string; tr: string }> = {
+  ads: { en: "ads", tr: "reklam" }, popunder: { en: "pop-under", tr: "pop-under" },
+  tracking: { en: "tracking", tr: "izleyici" }, infrastructure: { en: "infrastructure", tr: "altyapı" },
+  unknown: { en: "unknown", tr: "bilinmiyor" },
+};
+const kindText = (t: T, k: string) => (AI_KINDS[k] ? t(AI_KINDS[k].en, AI_KINDS[k].tr) : k);
+
+// crawler/probe.py and crawler/browser.py codes; anything else (an exception's class name) is shown as it is
+const PROBE_ERRORS: Record<string, string> = {
+  timeout: "zaman aşımı", "no sites": "site sonucu yok", "no page": "sayfa yok", no_response: "cevap yok",
+  dns_failure: "DNS çözülemedi", connection_failed: "bağlantı kurulamadı", tls_error: "TLS hatası",
+  too_many_redirects: "çok fazla yönlendirme", navigation_error: "sayfaya gidilemedi", aborted: "yükleme iptal edildi",
+  page_crashed: "sayfa çöktü", browser_crashed: "tarayıcı çöktü", download_refused: "indirme reddedildi",
+};
+
+function errorText(t: T, e: string | null | undefined): string {
+  if (!e) return "";
+  const rest = (prefix: string) => e.slice(prefix.length).trim();
+  if (e === "lost: the crawler never answered") return t(e, "tarayıcı cevap vermedi");
+  if (e === "too few recent Turkish sites to test") return t(e, "son 7 günde deneyecek yeterli Türk sitesi yok");
+  if (e === "no model configured") return t(e, "model ayarlı değil");
+  if (e.startsWith("probe:")) return t(e, `inceleme hatası: ${PROBE_ERRORS[rest("probe:")] ?? rest("probe:")}`);
+  if (e.startsWith("own page aims text at a model:"))
+    return t(e, `adın kendi sayfası modele yönelik metin içeriyor: ${rest("own page aims text at a model:")}`);
+  if (e.startsWith("model:")) return t(e, `model hatası: ${rest("model:")}`);
+  if (e.startsWith("answer:")) return t(e, `modelin cevabı okunamadı: ${rest("answer:")}`);
+  return t(e, `karar kaydedilemedi: ${e}`);
+}
+
+const SITE_RESULTS: Record<string, string> = {
+  ok: "sorunsuz", broken: "bozuyor", absent: "ad bu sefer yüklenmedi", untested: "denenemedi",
+};
+
+function whyText(t: T, w: string | undefined): string {
+  if (!w) return "";
+  if (w.startsWith("page failed:")) {
+    const r = w.slice("page failed:".length).trim();
+    return t(w, `sayfa açılmadı: ${PROBE_ERRORS[r] ?? r}`);
+  }
+  const fixed: Record<string, string> = {
+    "landed on another host": "başka bir adrese gitti", "lost visible text": "görünür metin kayboldu",
+    "lost links": "bağlantılar kayboldu",
+  };
+  return fixed[w] ? t(w, fixed[w]) : w;  // "HTTP 404" reads the same in both
+}
+
+const siteText = (t: T, x: SiteCheck) =>
+  `${x.site}: ${SITE_RESULTS[x.result] ? t(x.result, SITE_RESULTS[x.result]) : x.result}${x.why ? ` (${whyText(t, x.why)})` : ""}`;
+
+// "automatic: ads 0.95, breakage ok, ads.txt 2/3. <reason>" (adtech_auto.judge_result) and the audit's own notes
+function noteText(t: T, n: string): string {
+  const m = /^automatic: (\w+) ([\d.]+), breakage (\w+), ads\.txt (\d+)\/(\d+)\.\s*(.*)$/s.exec(n);
+  if (m) {
+    const breakage: Record<string, string> = { ok: "sorunsuz", broken: "bozuyor", inconclusive: "belirsiz" };
+    return t(n, `otomatik: ${kindText(t, m[1])} %${Math.round(Number(m[2]) * 100)}, bozulma testi ${breakage[m[3]] ?? m[3]}, `
+      + `ads.txt ${m[4]}/${m[5]}. ${m[6]}`.trimEnd());
+  }
+  const a = /^audit: the automatic (\w+) was wrong$/.exec(n);
+  if (a) return t(n, `denetim: otomatik ${kindText(t, a[1])} kararı yanlıştı`);
+  return n;
+}
+
 function JudgementLine({ j }: { j: Judgement }) {
   const t = useT();
   if (j.status === "probing") return <div className="muted small">{t("Being checked automatically…", "Otomatik inceleniyor…")}</div>;
   if (j.status === "failed") return <div className="muted small">{t(`Automatic check failed (${j.error}); tried again tomorrow.`,
-    `Otomatik inceleme başarısız (${j.error}); yarın yeniden denenir.`)}</div>;
+    `Otomatik inceleme başarısız (${errorText(t, j.error)}); yarın yeniden denenir.`)}</div>;
   const parts = [
-    j.ai_kind && t(`model: ${j.ai_kind} ${pct(j.ai_confidence)}`, `model: ${j.ai_kind} ${pct(j.ai_confidence)}`),
+    j.ai_kind && `model: ${kindText(t, j.ai_kind)} ${pct(j.ai_confidence)}`,
     j.breakage && t(`breakage test: ${j.breakage}`, `bozulma testi: ${{ ok: "sorunsuz", broken: "bozuyor", inconclusive: "belirsiz" }[j.breakage]}`),
     j.ads_txt_sites !== null && `ads.txt: ${j.ads_txt_sites}`,
   ].filter(Boolean).join(" · ");
-  const held = j.outcome === "held" ? t(" — left open, looked at again in 30 days", " — bekletildi, 30 gün sonra yeniden bakılır") : "";
+  const held = j.outcome === "held" ? t(" — left open, looked at again in 30 days", " — bekletildi, 30 gün sonra yeniden bakılır")
+    : j.outcome === "skipped" ? t(" — skipped: decided meanwhile", " — atlandı: bu arada karar verilmiş") : "";
   return (
-    <div className="muted small" title={j.sites.map((x) => `${x.site}: ${x.result}${x.why ? ` (${x.why})` : ""}`).join("\n")}>
-      {parts}{held}{j.error ? ` (${j.error})` : ""}{j.ai_reason ? <><br />{j.ai_reason}</> : null}
+    <div className="muted small" title={j.sites.map((x) => siteText(t, x)).join("\n")}>
+      {parts}{held}{j.error ? ` (${errorText(t, j.error)})` : ""}{j.ai_reason ? <><br />{j.ai_reason}</> : null}
     </div>
   );
 }
@@ -174,9 +239,9 @@ function AuditView({ api }: { api: string }) {
                   {d.judgement && <>
                     <br />ads.txt: {d.judgement.ads_txt_sites ?? "?"}
                     {d.judgement.sites.map((x) => (
-                      <div key={x.site} className="muted mono">{x.site}: {x.result}
+                      <div key={x.site} className="muted mono">{x.site}: {SITE_RESULTS[x.result] ? t(x.result, SITE_RESULTS[x.result]) : x.result}
                         {x.text_kept !== undefined ? ` · ${t("text", "metin")} ${pct(x.text_kept)} · ${t("links", "bağlantı")} ${pct(x.links_kept)}` : ""}
-                        {x.why ? ` (${x.why})` : ""}</div>))}
+                        {x.why ? ` (${whyText(t, x.why)})` : ""}</div>))}
                   </>}
                 </td>
                 <td>
