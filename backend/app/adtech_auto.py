@@ -12,8 +12,9 @@ their ``ads.txt`` is read, and so is the name's own home page. ``judge`` then wo
   answers ads / popunder / tracking / infrastructure / unknown with a confidence.
 
 The crawler's Redis user may only write to the ``scan`` and ``fast`` queues (deployment/redis/crawler.acl), so a
-probe's result goes first to ``handoff`` on the scan worker, which passes it on to ``judge`` on the classify queue
-(the worker that holds the provider's key).
+probe's result goes first to ``handoff`` on the scan worker, which passes it on to ``judge`` on the core worker (the
+one that holds the provider's key). It goes to that worker's maintenance queue, not classify: the classify queue can
+hold hundreds of site classifications, and a judgement would wait hours behind them.
 
 The pipeline lists a name only when the model says ads, popunder or tracking with at least
 ``adtech_auto_confidence`` **and** the breakage test is ok. It marks a name infrastructure (never listed, no longer a
@@ -385,11 +386,11 @@ def probe_link():
 
 @celery_app.task(name="category.scan.adtech_handoff", ignore_result=True, soft_time_limit=30, time_limit=60)
 def handoff(result: dict) -> None:
-    """Pass a probe's result from the crawler on to ``judge`` (the crawler cannot reach the classify queue)."""
+    """Pass a probe's result from the crawler on to ``judge`` (the crawler cannot reach the core worker's queues)."""
     if not isinstance(result, dict):
         log.warning("adtech probe result dropped: not an object")
         return
-    judge.apply_async(args=[result], queue="classify")
+    judge.apply_async(args=[result], queue="maintenance")  # not behind the classify backlog
 
 
 @celery_app.task(name="category.classify.adtech_judge", ignore_result=True, soft_time_limit=600, time_limit=660)

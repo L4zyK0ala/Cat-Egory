@@ -436,7 +436,8 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   with every request to the name aborted, reads their `ads.txt` and the name's own home page (robots.txt honoured,
   through the egress proxy, nothing stored but the numbers). The result goes through
   `category.scan.adtech_handoff` on the scan worker, because the crawler's Redis user may only write to the scan
-  and fast queues (`deployment/redis/crawler.acl`). `category.classify.adtech_judge` then works out:
+  and fast queues (`deployment/redis/crawler.acl`). `category.classify.adtech_judge` then runs on the core worker's
+  maintenance queue (the classify queue can hold hundreds of site classifications) and works out:
   - the **breakage test**: a site is broken without the name when its page fails, lands on another host, returns
     an error, or keeps less than 70% of its visible text or links; the test is ok when at least two sites dropped
     the name's requests and none broke;
