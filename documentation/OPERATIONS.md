@@ -429,7 +429,7 @@ are decided by the automatic pipeline below; a person decides over it at any tim
 - **Withdraw** takes a listed name off the lists (a reported false positive) but keeps it decided; **Kararı sil**
   forgets the decision, and the name can be a candidate again. A listed name no scanned site has loaded for
   `CATEGORY_ADTECH_STALE_DAYS` (90) is withdrawn at the next hourly feed build.
-- **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). Every hour
+- **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). On the hour
   `category.maintenance.adtech_auto` sends the crawler the next `CATEGORY_ADTECH_PROBES_PER_HOUR` (4) candidates,
   most Turkish sites first. The crawler (`category.crawl.adtech_probe`, `crawler/probe.py`) opens
   `CATEGORY_ADTECH_PROBE_SITES` (3) Turkish sites that loaded the name in the last 7 days twice, as they are and

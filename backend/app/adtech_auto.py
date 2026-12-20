@@ -1,8 +1,8 @@
 """Deciding on the ad and tracker candidates without a person at every name (backend/app/adtech.py).
 
-Every hour ``auto`` takes the next few candidates (most Turkish sites first) and asks the crawler to probe each one
-(crawler/probe.py): a few Turkish sites that load it are opened twice, as they are and with the name blocked, their
-``ads.txt`` is read, and so is the name's own home page. ``judge`` then works out on the core worker:
+At the top of every hour ``auto`` takes the next few candidates (most Turkish sites first) and asks the crawler to probe
+each one (crawler/probe.py): a few Turkish sites that load it are opened twice, as they are and with the name blocked,
+their ``ads.txt`` is read, and so is the name's own home page. ``judge`` then works out on the core worker:
 
 * **Breakage**: a site is *broken* without the name when its page fails, lands elsewhere, or keeps less than
   ``KEEP`` of its visible text or links. The test is *ok* when at least two sites dropped the name's requests and

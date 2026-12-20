@@ -54,7 +54,9 @@ celery_app.conf.update(
         "artifacts-purge": {"task": "category.maintenance.purge_artifacts", "schedule": 3600.0, "options": {"expires": 3000}},
         "scan-schedule": {"task": "category.scan.schedule", "schedule": 300.0},
         "feeds-build": {"task": "category.feeds.build", "schedule": 3600.0},
-        "adtech-auto": {"task": "category.maintenance.adtech_auto", "schedule": 3600.0, "options": {"expires": 3000}},
+        # on the hour, not an hour after beat (re)started, so a run is easy to find in the logs
+        "adtech-auto": {"task": "category.maintenance.adtech_auto", "schedule": crontab(minute=0),
+                        "options": {"expires": 3000}},
         "sources-sync": {"task": "category.ingest.sync_due", "schedule": 3600.0},
         "discovery-queue": {"task": "category.discovery.queue", "schedule": 900.0, "options": {"expires": 800}},
         "community-intake": {"task": "category.maintenance.community_intake", "schedule": 900.0,
