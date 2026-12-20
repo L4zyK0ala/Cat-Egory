@@ -123,8 +123,8 @@ def adtech_probe(payload: dict) -> dict:
     except SoftTimeLimitExceeded:
         result = {"name": payload.get("name"), "error": "timeout"}
     except Exception as exc:  # noqa: BLE001 - always hand a result back so the judgement is closed
-        log.exception("adtech probe failed", extra={"name": payload.get("name")})
+        log.exception("adtech probe failed", extra={"host": payload.get("name")})
         result = {"name": payload.get("name"), "error": type(exc).__name__}
     result["judgement_id"] = payload.get("judgement_id")
-    log.info("adtech probe finished", extra={"name": result.get("name"), "error": result.get("error")})
+    log.info("adtech probe finished", extra={"host": result.get("name"), "error": result.get("error")})
     return result

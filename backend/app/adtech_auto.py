@@ -401,5 +401,5 @@ def judge(result: dict) -> str:
     ask = None if provider.name == "mock" else provider_ask(provider)  # the offline mock knows no companies
     with session_factory()() as session, session.begin():
         outcome = judge_result(session, settings, result, now=datetime.now(UTC), ask=ask)
-    log.info("adtech judged", extra={"name": result.get("name"), "outcome": outcome})
+    log.info("adtech judged", extra={"host": result.get("name"), "outcome": outcome})
     return outcome
