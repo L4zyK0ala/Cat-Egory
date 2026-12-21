@@ -26,6 +26,8 @@ def test_ads_txt_fetch_handles_missing_and_html_pages():
             return httpx.Response(404)
         if req.url.host == "spa.com.tr":  # answers every path with its home page
             return httpx.Response(200, text="<html>", headers={"content-type": "text/html"})
+        if req.url.host == "caps.com.tr":  # MIME types ignore case
+            return httpx.Response(200, text="adnet.com.tr, 1, DIRECT", headers={"content-type": "Text/Plain"})
         return httpx.Response(200, text="adnet.com.tr, 1, DIRECT", headers={"content-type": "text/plain"})
 
     t = httpx.MockTransport(handler)
@@ -33,6 +35,7 @@ def test_ads_txt_fetch_handles_missing_and_html_pages():
     assert fetch_ads_txt("missing.com.tr", **kw) == []
     assert fetch_ads_txt("spa.com.tr", **kw) == []
     assert fetch_ads_txt("ok.com.tr", **kw) == ["adnet.com.tr"]
+    assert fetch_ads_txt("caps.com.tr", **kw) == ["adnet.com.tr"]
 
 
 def test_matches_name_and_subdomains_only():

@@ -64,7 +64,7 @@ def fetch_ads_txt(site: str, *, agent: str, proxy_url: str | None, proxy_token: 
                         continue
                     if resp.status_code >= 400:
                         return []
-                    if "text/plain" not in resp.headers.get("content-type", "text/plain"):
+                    if "text/plain" not in resp.headers.get("content-type", "text/plain").lower():
                         return []  # a site that answers every path with its home page
                     body = b""
                     for chunk in resp.iter_bytes():
