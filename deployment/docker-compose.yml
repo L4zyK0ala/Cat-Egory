@@ -32,6 +32,10 @@ x-backend: &backend
     CATEGORY_ADTECH_LISTS: ${CATEGORY_ADTECH_LISTS:-false}
     # deciding on its own (backend/app/adtech_auto.py): the core worker asks the crawler and the model
     CATEGORY_ADTECH_AUTO: ${CATEGORY_ADTECH_AUTO:-true}
+    CATEGORY_ADTECH_PROBES_PER_HOUR: ${CATEGORY_ADTECH_PROBES_PER_HOUR:-4}
+    CATEGORY_ADTECH_PROBE_SITES: ${CATEGORY_ADTECH_PROBE_SITES:-5}
+    # the judgements' own EVREN token budget a day, apart from CATEGORY_AI_DAILY_TOKEN_CAP
+    CATEGORY_ADTECH_DAILY_TOKENS: ${CATEGORY_ADTECH_DAILY_TOKENS:-1000000}
     CATEGORY_LOCAL_CLASS_BALANCE: ${CATEGORY_LOCAL_CLASS_BALANCE:-0.5}
     # Faz 3 cascade (OPERATIONS.md "Faz 3: the tiered cascade"); the defaults are common/config.py's
     CATEGORY_LOCAL_CASCADE: ${CATEGORY_LOCAL_CASCADE:-false}

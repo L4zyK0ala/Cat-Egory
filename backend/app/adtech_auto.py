@@ -23,7 +23,8 @@ again after ``adtech_retry_days``. The name's own page is untrusted: if it aims 
 
 A person decides over the pipeline at any time, and audits a random sample of its decisions every week
 (``audit_sample``, ``record_audit``); the public list shows how many were audited and how many were right.
-Every judgement is kept (``AdtechJudgement``), tokens included, so the daily token cap counts it.
+Every judgement is kept (``AdtechJudgement``), tokens included: they count towards the account's usage
+(``tokens_since``) and against their own daily budget (``adtech_daily_tokens``), not ``ai_daily_token_cap``.
 """
 from __future__ import annotations
 
@@ -121,14 +122,15 @@ def start(session: Session, settings: Settings, *, now: datetime) -> list[dict]:
     close_lost(session, now=now)
     if not settings.adtech_auto or settings.adtech_probes_per_hour == 0:
         return []
-    if settings.ai_daily_token_cap:
-        from common.timeutil import quota_day_start
+    # Its own small budget, not ai_daily_token_cap: site classification fills that cap by the evening, and a
+    # judgement costs ~2k tokens. EVREN's own daily limit still stops it (quota_paused in auto).
+    from common.timeutil import quota_day_start
 
-        from .discovery import tokens_since
+    from .discovery import tokens_since
 
-        if tokens_since(session, quota_day_start(now, settings.evren_quota_reset_utc_hour)) >= \
-                settings.ai_daily_token_cap:
-            return []
+    if tokens_since(session, quota_day_start(now, settings.evren_quota_reset_utc_hour),
+                    tables=(AdtechJudgement,)) >= settings.adtech_daily_tokens:
+        return []
     busy = _busy_names(session, now=now, retry_days=settings.adtech_retry_days)
     _, rows = review_rows(session, now=now, min_sites=settings.adtech_min_turkish_sites, limit=2000)
     payloads = []

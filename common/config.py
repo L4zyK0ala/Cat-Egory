@@ -218,7 +218,10 @@ class Settings(BaseSettings):
     adtech_auto: bool = Field(default=True, description="judge candidates automatically (probe + model)")
     adtech_probes_per_hour: int = Field(default=4, ge=0, le=60, description="candidates probed an hour; each opens "
                                                                            "about 7 pages in the crawler")
-    adtech_probe_sites: int = Field(default=3, ge=2, le=5, description="Turkish sites opened with and without the name")
+    adtech_probe_sites: int = Field(default=5, ge=2, le=5, description="Turkish sites opened with and without the name "
+                                    "(five, since an ad often does not load on a given visit)")
+    adtech_daily_tokens: int = Field(default=1_000_000, ge=0, description="EVREN tokens the judgements may use per "
+                                     "EVREN day; their own budget, apart from ai_daily_token_cap. 0 = no probes")
     adtech_auto_confidence: float = Field(default=0.9, ge=0.5, le=1.0, description="the model's confidence an "
                                                                                      "automatic decision needs")
     adtech_retry_days: int = Field(default=30, ge=1, description="a candidate the pipeline left open is looked at "

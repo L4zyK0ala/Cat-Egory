@@ -66,10 +66,21 @@ def host(engine, name):
 def test_start_probes_candidates_once(engine):
     payloads = start(engine)
     assert {p["name"] for p in payloads} == {"adnet.com.tr", "popnet.com.tr", "trackco.com.tr"}
-    assert all(len(p["sites"]) == 3 for p in payloads)                  # adtech_probe_sites
+    assert all(len(p["sites"]) == 5 for p in payloads)                  # adtech_probe_sites
     assert all(s in TR_SITES for p in payloads for s in p["sites"])   # Turkish sites only, never world.com
     assert start(engine) == []                                        # already being probed
     assert len(start(engine, adtech_probes_per_hour=0)) == 0
+
+
+@pytest.mark.usefixtures("measured")
+def test_judgements_have_their_own_token_budget(engine):
+    with Session(engine) as s, s.begin():
+        s.add(AdtechJudgement(name="spent.com.tr", status="judged", provider="evren", input_tokens=4000,
+                              output_tokens=1000, created_at=NOW))
+    assert start(engine, adtech_daily_tokens=5000) == []              # its own budget is used up
+    assert start(engine, adtech_daily_tokens=0) == []
+    # site classification's cap (full by the evening) does not stop it
+    assert len(start(engine, ai_daily_token_cap=1000, adtech_daily_tokens=5001)) == 3
 
 
 @pytest.mark.usefixtures("measured")
@@ -85,12 +96,12 @@ def test_lists_when_the_model_is_sure_and_nothing_breaks(engine):
     assert judge(engine, probe(p, ads=["adnet.com.tr"]), ask) == "listed"
     row = host(engine, "adnet.com.tr")
     assert (row.status, row.kind, row.origin, float(row.confidence)) == ("listed", "ads", "auto", 0.95)
-    assert "breakage ok" in row.note and "ads.txt 3/3" in row.note
-    assert '"sites_listing_it": 3' in ask.prompts[0] and "Programmatic advertising" in ask.prompts[0]
+    assert "breakage ok" in row.note and "ads.txt 5/5" in row.note
+    assert '"sites_listing_it": 5' in ask.prompts[0] and "Programmatic advertising" in ask.prompts[0]
     with Session(engine) as s:
         j = s.scalar(select(AdtechJudgement).where(AdtechJudgement.name == "adnet.com.tr"))
-        assert (j.status, j.outcome, j.breakage, j.ads_txt_sites, j.model) == ("judged", "listed", "ok", 3, "test-model")
-        assert tokens_since(s, NOW - timedelta(minutes=1)) >= 960        # counted against the daily cap
+        assert (j.status, j.outcome, j.breakage, j.ads_txt_sites, j.model) == ("judged", "listed", "ok", 5, "test-model")
+        assert tokens_since(s, NOW - timedelta(minutes=1)) >= 960        # counted in the account's usage
         assert s.scalar(select(AuditLog.action).where(AuditLog.target_id == "adnet.com.tr")) == "adtech.decide"
     assert judge(engine, probe(p), ask) == "skipped"                     # a judgement closes once
 

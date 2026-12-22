@@ -432,7 +432,7 @@ are decided by the automatic pipeline below; a person decides over it at any tim
 - **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). On the hour
   `category.maintenance.adtech_auto` sends the crawler the next `CATEGORY_ADTECH_PROBES_PER_HOUR` (4) candidates,
   most Turkish sites first. The crawler (`category.crawl.adtech_probe`, `crawler/probe.py`) opens
-  `CATEGORY_ADTECH_PROBE_SITES` (3) Turkish sites that loaded the name in the last 7 days twice, as they are and
+  `CATEGORY_ADTECH_PROBE_SITES` (5) Turkish sites that loaded the name in the last 7 days twice, as they are and
   with every request to the name aborted, reads their `ads.txt` and the name's own home page (robots.txt honoured,
   through the egress proxy, nothing stored but the numbers). The result goes through
   `category.scan.adtech_handoff` on the scan worker, because the crawler's Redis user may only write to the scan
@@ -442,8 +442,10 @@ are decided by the automatic pipeline below; a person decides over it at any tim
     an error, or keeps less than 70% of its visible text or links; the test is ok when at least two sites dropped
     the name's requests and none broke;
   - **ads.txt**: how many of the sites name it among the companies they sell ads through;
-  - the **model's answer** (the configured provider, EVREN in production; the tokens count against
-    `CATEGORY_AI_DAILY_TOKEN_CAP`): ads, popunder, tracking, infrastructure or unknown, with a confidence.
+  - the **model's answer** (the configured provider, EVREN in production): ads, popunder, tracking,
+    infrastructure or unknown, with a confidence. Judgements have their own budget,
+    `CATEGORY_ADTECH_DAILY_TOKENS` (1M a day, ~2k tokens each), apart from `CATEGORY_AI_DAILY_TOKEN_CAP`, which
+    site classification fills by the evening; they still stop while EVREN's daily limit is used up.
 
   It lists the name when the model says ads, popunder or tracking with at least `CATEGORY_ADTECH_AUTO_CONFIDENCE`
   (0.90) and the breakage test is ok; it marks it infrastructure when the model says so with that confidence.
