@@ -216,8 +216,8 @@ class Settings(BaseSettings):
                                                                  "withdrawn")
     # deciding on its own (backend/app/adtech_auto.py): a model judges, a breakage test confirms, a person audits
     adtech_auto: bool = Field(default=True, description="judge candidates automatically (probe + model)")
-    adtech_probes_per_hour: int = Field(default=4, ge=0, le=60, description="candidates probed an hour; each opens "
-                                                                           "about 7 pages in the crawler")
+    adtech_probes_per_hour: int = Field(default=12, ge=0, le=60, description="candidates probed an hour, three at a "
+                                        "time; each opens about 12 pages in the crawler")
     adtech_probe_sites: int = Field(default=5, ge=2, le=5, description="Turkish sites opened with and without the name "
                                     "(five, since an ad often does not load on a given visit)")
     adtech_daily_tokens: int = Field(default=1_000_000, ge=0, description="EVREN tokens the judgements may use per "

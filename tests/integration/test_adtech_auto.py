@@ -24,8 +24,8 @@ def site(name, *, kept_text=None, blocked=2, ads=None):
             "ads_txt": ads or []}
 
 
-def probe(payload, *, broken=False, own=None, ads=None):
-    sites = [site(s, ads=ads) for s in payload["sites"]]
+def probe(payload, *, broken=False, own=None, ads=None, blocked=2):
+    sites = [site(s, ads=ads, blocked=blocked) for s in payload["sites"]]
     if broken:
         sites[0] = site(payload["sites"][0], kept_text=100)
     return {"judgement_id": payload["judgement_id"], "name": payload["name"], "sites": sites,
@@ -86,7 +86,19 @@ def test_judgements_have_their_own_token_budget(engine):
 @pytest.mark.usefixtures("measured")
 def test_probes_per_hour_and_the_auto_switch(engine):
     assert len(start(engine, adtech_probes_per_hour=1)) == 1
+    assert start(engine, adtech_probes_per_hour=1) == []              # one started in the last hour
     assert start(engine, adtech_auto=False) == []
+
+
+@pytest.mark.usefixtures("measured")
+def test_three_probes_in_flight_at_most(engine, monkeypatch):
+    monkeypatch.setattr(adtech_auto, "IN_FLIGHT", 2)
+    payloads = start(engine)
+    assert len(payloads) == 2 and start(engine) == []                 # the crawler has two to work on
+    judge(engine, probe(payloads[0]), answer("unknown", 0.5))
+    assert len(start(engine)) == 1                                    # one came back: room for the next
+    with Session(engine) as s, s.begin():                             # a lost probe no longer counts
+        assert adtech_auto._in_flight(s, now=NOW + timedelta(hours=7)) == 0
 
 
 @pytest.mark.usefixtures("measured")
@@ -124,6 +136,41 @@ def test_what_is_not_listed(engine, kind, confidence, broken, outcome):
         with Session(engine) as s:  # looked at again only after adtech_retry_days
             assert "trackco.com.tr" in adtech_auto._busy_names(s, now=NOW, retry_days=30)
             assert "trackco.com.tr" not in adtech_auto._busy_names(s, now=NOW + timedelta(days=31), retry_days=30)
+
+
+@pytest.mark.usefixtures("measured")
+@pytest.mark.parametrize(("kind", "ads", "outcome"), [
+    ("ads", ["adnet.com.tr"], "listed"),       # no site asked for it this visit, but their ads.txt names it
+    ("ads", [], "held"),                       # nothing stands in for the test
+    ("tracking", ["adnet.com.tr"], "held"),    # ads.txt says nothing about tracking
+])
+def test_ads_txt_stands_in_for_a_test_that_could_not_tell(engine, kind, ads, outcome):
+    p = payload_for(start(engine), "adnet.com.tr")
+    assert judge(engine, probe(p, ads=ads, blocked=0), answer(kind, 0.95)) == outcome
+    if outcome == "listed":
+        assert "breakage inconclusive, ads.txt 5/5" in host(engine, "adnet.com.tr").note
+
+
+@pytest.mark.usefixtures("measured")
+@pytest.mark.parametrize(("kind", "confidence", "broken", "soon"), [
+    ("ads", 0.95, True, True),        # sure, but a site broke: tested again tomorrow on other visits
+    ("tracking", 0.8, False, False),  # not sure: in adtech_retry_days
+    ("unknown", 0.99, False, False),
+])
+def test_a_sure_answer_the_test_held_back_is_tried_the_next_day(engine, kind, confidence, broken, soon):
+    def busy(now):
+        with Session(engine) as s:
+            return "trackco.com.tr" in adtech_auto._busy_names(s, now=now, retry_days=30)
+
+    judge(engine, probe(payload_for(start(engine), "trackco.com.tr"), broken=broken), answer(kind, confidence))
+    assert busy(NOW + timedelta(hours=12))
+    assert busy(NOW + timedelta(days=2)) is not soon
+    if soon:  # at most SOON_TRIES judgements, then it waits like the rest
+        with Session(engine) as s, s.begin():
+            for days in (2, 3):
+                s.add(AdtechJudgement(name="trackco.com.tr", status="judged", outcome="held", breakage="broken",
+                                      ai_kind="ads", ai_confidence=0.95, created_at=NOW + timedelta(days=days)))
+        assert busy(NOW + timedelta(days=5))
 
 
 @pytest.mark.usefixtures("measured")

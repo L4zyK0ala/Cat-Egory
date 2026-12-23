@@ -1,12 +1,13 @@
 """Deciding on the ad and tracker candidates without a person at every name (backend/app/adtech.py).
 
-At the top of every hour ``auto`` takes the next few candidates (most Turkish sites first) and asks the crawler to probe
-each one (crawler/probe.py): a few Turkish sites that load it are opened twice, as they are and with the name blocked,
-their ``ads.txt`` is read, and so is the name's own home page. ``judge`` then works out on the core worker:
+Every ten minutes ``auto`` takes the next candidates (most Turkish sites first), up to ``adtech_probes_per_hour``
+an hour and ``IN_FLIGHT`` at a time, and asks the crawler to probe each one (crawler/probe.py): a few Turkish sites
+that load it are opened twice, as they are and with the name blocked, their ``ads.txt`` is read, and so is the
+name's own home page. ``judge`` then works out on the core worker:
 
 * **Breakage**: a site is *broken* without the name when its page fails, lands elsewhere, or keeps less than
-  ``KEEP`` of its visible text or links. The test is *ok* when at least two sites dropped the name's requests and
-  none broke.
+  ``KEEP`` of its visible text or of its links to the site itself (an ad widget's links going away is the point of
+  blocking it, not breakage). The test is *ok* when at least two sites dropped the name's requests and none broke.
 * **ads.txt**: how many of the sites name it among the companies they sell ads through.
 * **The model** (the configured provider, EVREN in production) reads that evidence and what it knows of the name and
   answers ads / popunder / tracking / infrastructure / unknown with a confidence.
@@ -17,9 +18,12 @@ one that holds the provider's key). It goes to that worker's maintenance queue, 
 hold hundreds of site classifications, and a judgement would wait hours behind them.
 
 The pipeline lists a name only when the model says ads, popunder or tracking with at least
-``adtech_auto_confidence`` **and** the breakage test is ok. It marks a name infrastructure (never listed, no longer a
-candidate) only when the model says so with that confidence. Anything else stays a candidate and is looked at
-again after ``adtech_retry_days``. The name's own page is untrusted: if it aims text at a model, nothing is decided.
+``adtech_auto_confidence`` **and** the breakage test is ok, or, for ads, the test could not tell (no site dropped the
+name's requests that visit) but at least one site's ``ads.txt`` names it. It marks a name infrastructure (never
+listed, no longer a candidate) only when the model says so with that confidence. Anything else stays a candidate and
+is looked at again after ``adtech_retry_days``; when only the breakage test stood in the way of a sure answer, the
+next day (``RETRY_SOON``, at most ``SOON_TRIES`` judgements in ``adtech_retry_days``). The name's own page is
+untrusted: if it aims text at a model, nothing is decided.
 
 A person decides over the pipeline at any time, and audits a random sample of its decisions every week
 (``audit_sample``, ``record_audit``); the public list shows how many were audited and how many were right.
@@ -59,6 +63,10 @@ MIN_LINKS = 10      # ... and this many links
 MIN_OK_SITES = 2    # sites that dropped the name's requests and did not break
 LOST_AFTER = timedelta(hours=6)   # a probe the crawler never answered
 FAILED_RETRY = timedelta(days=1)  # a probe that failed (crawler error, the model unavailable) is tried again
+RETRY_SOON = timedelta(days=1)    # a sure answer the breakage test held back (or an unreadable answer) ...
+SOON_TRIES = 3                    # ... is tried again the next day, up to this many judgements in adtech_retry_days
+IN_FLIGHT = 3       # probes the crawler works on at once, so the site scans keep their share of it
+TOO_FEW_SITES = "too few recent Turkish sites to test"
 SITE_DAYS = 7       # sample sites loaded the name this recently
 AUDIT_WEEKLY = 20
 
@@ -101,12 +109,50 @@ def _sample_sites(session: Session, name: str, *, now: datetime, n: int) -> list
         .limit(n)))
 
 
-def _busy_names(session: Session, *, now: datetime, retry_days: int) -> set[str]:
+def _retry_soon(outcome: str | None, breakage: str | None, error: str | None, kind: str | None,
+                confidence: float | None, sure: float) -> bool:
+    """Held for want of evidence, not on it: the model was sure of a listed kind but the breakage test could not tell
+    or saw a site break (a visit can time out or show another page), or its answer could not be read."""
+    if outcome != "held":
+        return False
+    if (error or "").startswith("answer:"):
+        return True
+    return (kind in LISTED_KINDS and confidence is not None and float(confidence) >= sure
+            and breakage in ("inconclusive", "broken"))
+
+
+def _busy_names(session: Session, *, now: datetime, retry_days: int, sure: float = 0.9) -> set[str]:
+    """Names not to probe now: being probed, failed in the last day, or judged in the last ``retry_days`` (the next
+    day instead when ``_retry_soon``, up to ``SOON_TRIES`` judgements)."""
     j = AdtechJudgement
-    return set(session.scalars(select(j.name).where(
+    busy = set(session.scalars(select(j.name).where(
         ((j.status == "probing") & (j.created_at >= now - LOST_AFTER))
-        | ((j.status == "judged") & (j.created_at >= now - timedelta(days=retry_days)))
         | ((j.status == "failed") & (j.created_at >= now - FAILED_RETRY)))))
+    judged: dict[str, list] = {}
+    for row in session.execute(
+            select(j.name, j.created_at, j.outcome, j.breakage, j.error, j.ai_kind, j.ai_confidence)
+            .where(j.status == "judged", j.created_at >= now - timedelta(days=retry_days))
+            .order_by(j.created_at.desc(), j.id.desc())):
+        judged.setdefault(row.name, []).append(row)
+    for name, rows in judged.items():
+        last = rows[0]
+        soon = (len(rows) < SOON_TRIES and last.created_at < now - RETRY_SOON
+                and _retry_soon(last.outcome, last.breakage, last.error, last.ai_kind, last.ai_confidence, sure))
+        if not soon:
+            busy.add(name)
+    return busy
+
+
+def _started_last_hour(session: Session, *, now: datetime) -> int:
+    j = AdtechJudgement
+    return session.scalar(select(func.count()).select_from(j).where(
+        j.created_at > now - timedelta(hours=1), (j.error.is_(None)) | (j.error != TOO_FEW_SITES))) or 0
+
+
+def _in_flight(session: Session, *, now: datetime) -> int:
+    j = AdtechJudgement
+    return session.scalar(select(func.count()).select_from(j).where(
+        j.status == "probing", j.created_at >= now - LOST_AFTER)) or 0
 
 
 def close_lost(session: Session, *, now: datetime) -> int:
@@ -131,11 +177,15 @@ def start(session: Session, settings: Settings, *, now: datetime) -> list[dict]:
     if tokens_since(session, quota_day_start(now, settings.evren_quota_reset_utc_hour),
                     tables=(AdtechJudgement,)) >= settings.adtech_daily_tokens:
         return []
-    busy = _busy_names(session, now=now, retry_days=settings.adtech_retry_days)
+    room = min(settings.adtech_probes_per_hour - _started_last_hour(session, now=now),
+               IN_FLIGHT - _in_flight(session, now=now))
+    if room <= 0:
+        return []
+    busy = _busy_names(session, now=now, retry_days=settings.adtech_retry_days, sure=settings.adtech_auto_confidence)
     _, rows = review_rows(session, now=now, min_sites=settings.adtech_min_turkish_sites, limit=2000)
     payloads = []
     for r in rows:
-        if len(payloads) >= settings.adtech_probes_per_hour:
+        if len(payloads) >= room:
             break
         name = r.row.registrable
         if not r.candidate or name in busy:
@@ -144,7 +194,7 @@ def start(session: Session, settings: Settings, *, now: datetime) -> list[dict]:
         j = AdtechJudgement(name=name, status="probing", probe={"sites": sites}, created_at=now)
         session.add(j)
         if len(sites) < MIN_OK_SITES:
-            j.status, j.error, j.finished_at = "failed", "too few recent Turkish sites to test", now
+            j.status, j.error, j.finished_at = "failed", TOO_FEW_SITES, now
             continue
         session.flush()
         payloads.append({"judgement_id": j.id, "name": name, "sites": sites})
@@ -172,15 +222,17 @@ def site_breakage(entry: dict) -> dict:
     if not without.get("blocked"):
         out["result"] = "absent"
         return out
+    # links to the site itself when the probe counted them: an ad widget's own links are meant to go
+    links = "own_links" if "own_links" in normal and "own_links" in without else "links"
     out["text_kept"] = _share(without.get("text"), normal.get("text"))
-    out["links_kept"] = _share(without.get("links"), normal.get("links"))
+    out["links_kept"] = _share(without.get(links), normal.get(links))
     if normal.get("final_host") and without.get("final_host") != normal.get("final_host"):
         out["result"], out["why"] = "broken", "landed on another host"
     elif (without.get("status") or 0) >= 400 > (normal.get("status") or 0):
         out["result"], out["why"] = "broken", f"HTTP {without.get('status')}"
     elif (normal.get("text") or 0) >= MIN_TEXT and out["text_kept"] < KEEP:
         out["result"], out["why"] = "broken", "lost visible text"
-    elif (normal.get("links") or 0) >= MIN_LINKS and out["links_kept"] < KEEP:
+    elif (normal.get(links) or 0) >= MIN_LINKS and out["links_kept"] < KEEP:
         out["result"], out["why"] = "broken", "lost links"
     else:
         out["result"] = "ok"
@@ -282,7 +334,10 @@ def judge_result(session: Session, settings: Settings, result: dict, *, now: dat
     sure = confidence >= settings.adtech_auto_confidence
     note = f"automatic: {kind} {confidence:.2f}, breakage {verdict}, ads.txt {listing}/{read}. {reason}"[:500]
     try:
-        if kind in LISTED_KINDS and sure and verdict == "ok":
+        # ads.txt is what a site publishes about the companies that sell its ad space: for an ad name it stands in
+        # for a breakage test that could not tell (the name's requests did not come that visit), never for a broken one
+        tested = verdict == "ok" or (kind == "ads" and verdict == "inconclusive" and listing >= 1)
+        if kind in LISTED_KINDS and sure and tested:
             decide(session, j.name, kind, now=now, note=note, origin="auto", confidence=confidence)
             j.outcome = "listed"
         elif kind == "infrastructure" and sure:
@@ -363,7 +418,7 @@ def record_audit(session: Session, name: str, verdict: str, *, now: datetime, ki
 
 @celery_app.task(name="category.maintenance.adtech_auto", ignore_result=True, soft_time_limit=240, time_limit=300)
 def auto() -> int:
-    """Send the crawler the next candidates to probe (``adtech_probes_per_hour``)."""
+    """Send the crawler the next candidates to probe (``adtech_probes_per_hour``, ``IN_FLIGHT`` at a time)."""
     from .classify_tasks import quota_paused
 
     settings = get_settings()

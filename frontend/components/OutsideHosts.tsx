@@ -336,8 +336,8 @@ function ViewTable({ api }: { api: string }) {
         {t(`Since ${data.since}. A candidate is loaded by at least ${data.min_sites} sites with a script, frame, request or pixel. `,
           `${data.since} tarihinden beri. Aday: en az ${data.min_sites} sitede betik, çerçeve, istek ya da piksel olarak yüklenen ad. `)}
         {data.auto
-          ? t("Candidates are checked automatically, a few every hour: a model judges, and a name is listed only if opening Turkish sites without it breaks none. You can decide over it at any time. ",
-            "Adaylar her saat birkaç tane otomatik incelenir: model karar verir, bir ad ancak Türk siteleri o ad olmadan açıldığında hiçbiri bozulmuyorsa listeye girer. İstediğiniz an kararı değiştirebilirsiniz. ")
+          ? t("Candidates are checked automatically, up to 12 an hour: a model judges, and a name is listed only if opening Turkish sites without it breaks none (an ad name also when the test could not tell and the sites' ads.txt names it). You can decide over it at any time. ",
+            "Adaylar saatte 12'ye kadar otomatik incelenir: model karar verir, bir ad ancak Türk siteleri o ad olmadan açıldığında hiçbiri bozulmuyorsa listeye girer (reklam adı, test sonuç vermediğinde sitelerin ads.txt dosyası onu sayıyorsa da). İstediğiniz an kararı değiştirebilirsiniz. ")
           : t("The automatic check is off (CATEGORY_ADTECH_AUTO). ", "Otomatik inceleme kapalı (CATEGORY_ADTECH_AUTO). ")}
         {data.lists_published
           ? t("Decisions reach tr-ads, tr-trackers and profile-dns within the hour.",

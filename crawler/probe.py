@@ -2,9 +2,10 @@
 
 For one candidate outside name it opens a few Turkish sites that load it, each twice: as it is, then with every
 request to the name aborted, the way a DNS blocker would. It notes what the page holds both times (visible text,
-links, loaded images), so the core worker can tell whether blocking the name breaks the page. It also reads each
-site's ``ads.txt`` (the IAB list of companies a site sells ads through) and the name's own home page, for the
-model. Every request goes through the egress proxy, robots.txt is honoured, nothing is stored but the numbers.
+links, links to the site itself, loaded images), so the core worker can tell whether blocking the name breaks the
+page. It also reads each site's ``ads.txt`` (the IAB list of companies a site sells ads through) and the name's own
+home page, for the model. Every request goes through the egress proxy, robots.txt is honoured, nothing is stored
+but the numbers.
 """
 from __future__ import annotations
 
@@ -27,6 +28,13 @@ OWN_TEXT_CHARS = 1500
 PAGE_JS = """() => ({
   text: ((document.body && document.body.innerText) || "").length,
   links: document.links.length,
+  own_links: (() => {
+    const base = location.hostname.replace(/^www\\./, "");
+    return Array.from(document.links).filter((a) => {
+      const h = a.hostname.replace(/^www\\./, "");
+      return h === base || h.endsWith("." + base) || base.endsWith("." + h);
+    }).length;
+  })(),
   images: Array.from(document.images).filter((i) => i.complete && i.naturalWidth > 1).length,
   elements: document.getElementsByTagName("*").length,
 })"""

@@ -429,9 +429,10 @@ are decided by the automatic pipeline below; a person decides over it at any tim
 - **Withdraw** takes a listed name off the lists (a reported false positive) but keeps it decided; **Kararı sil**
   forgets the decision, and the name can be a candidate again. A listed name no scanned site has loaded for
   `CATEGORY_ADTECH_STALE_DAYS` (90) is withdrawn at the next hourly feed build.
-- **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). On the hour
-  `category.maintenance.adtech_auto` sends the crawler the next `CATEGORY_ADTECH_PROBES_PER_HOUR` (4) candidates,
-  most Turkish sites first. The crawler (`category.crawl.adtech_probe`, `crawler/probe.py`) opens
+- **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). Every ten
+  minutes `category.maintenance.adtech_auto` sends the crawler the next candidates, most Turkish sites first: up to
+  `CATEGORY_ADTECH_PROBES_PER_HOUR` (12) in any hour and three at a time (`IN_FLIGHT`), so site scans keep most of
+  the crawler. The crawler (`category.crawl.adtech_probe`, `crawler/probe.py`) opens
   `CATEGORY_ADTECH_PROBE_SITES` (5) Turkish sites that loaded the name in the last 7 days twice, as they are and
   with every request to the name aborted, reads their `ads.txt` and the name's own home page (robots.txt honoured,
   through the egress proxy, nothing stored but the numbers). The result goes through
@@ -439,8 +440,9 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   and fast queues (`deployment/redis/crawler.acl`). `category.classify.adtech_judge` then runs on the core worker's
   maintenance queue (the classify queue can hold hundreds of site classifications) and works out:
   - the **breakage test**: a site is broken without the name when its page fails, lands on another host, returns
-    an error, or keeps less than 70% of its visible text or links; the test is ok when at least two sites dropped
-    the name's requests and none broke;
+    an error, or keeps less than 70% of its visible text or of its links to the site itself (an ad widget's links
+    going away is the point of blocking it); the test is ok when at least two sites dropped the name's requests and
+    none broke;
   - **ads.txt**: how many of the sites name it among the companies they sell ads through;
   - the **model's answer** (the configured provider, EVREN in production): ads, popunder, tracking,
     infrastructure or unknown, with a confidence. Judgements have their own budget,
@@ -448,9 +450,12 @@ are decided by the automatic pipeline below; a person decides over it at any tim
     site classification fills by the evening; they still stop while EVREN's daily limit is used up.
 
   It lists the name when the model says ads, popunder or tracking with at least `CATEGORY_ADTECH_AUTO_CONFIDENCE`
-  (0.90) and the breakage test is ok; it marks it infrastructure when the model says so with that confidence.
-  Anything else stays a candidate, with the judgement shown under it, and is looked at again after
-  `CATEGORY_ADTECH_RETRY_DAYS` (30); a failed probe (crawler error, EVREN's daily limit) after a day. Nothing is
+  (0.90) and the breakage test is ok, or, for ads, the test could not tell (no site asked for the name that visit)
+  but at least one site's `ads.txt` names it; it marks it infrastructure when the model says so with that
+  confidence. Anything else stays a candidate, with the judgement shown under it, and is looked at again after
+  `CATEGORY_ADTECH_RETRY_DAYS` (30). The next day instead: a failed probe (crawler error, EVREN's daily limit), and
+  a sure answer only the breakage test held back (inconclusive or a broken site; at most three judgements in those
+  30 days). Nothing is
   decided when the name's own page aims text at a model, nor over a person's decision. Each judgement is kept in
   `adtech_judgements` (the probe, the answer, the tokens).
 - **Weekly audit** ("Haftalık denetim" in the tab's view picker, `GET/POST /api/v1/admin/adtech/audit`): 20 random

@@ -55,6 +55,16 @@ def test_breakage_per_site():
     assert site_breakage({"site": "x", "skipped": "parsed"})["result"] == "untested"
 
 
+def test_links_to_the_site_itself_when_counted():
+    # an ad widget's 60 links go with it; the site's own 40 stay: not broken
+    e = entry(links=100, kept_links=40)
+    assert site_breakage(e)["why"] == "lost links"                        # an older probe counted all links
+    e["normal"]["own_links"], e["without"]["own_links"] = 40, 39
+    assert site_breakage(e)["result"] == "ok"
+    e["without"]["own_links"] = 10
+    assert site_breakage(e)["why"] == "lost links"
+
+
 def test_breakage_needs_two_good_sites_and_no_broken_one():
     assert breakage([entry(), entry("b.com.tr")])[0] == "ok"
     assert breakage([entry(), entry("b.com.tr", blocked=0)])[0] == "inconclusive"

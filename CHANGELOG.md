@@ -7,15 +7,17 @@ release may contain breaking changes.
 
 ### Feeds
 - **The ad and tracker lists decide on their own.** Deciding on outside names turned out to need evidence a person
-  does not have at hand, so a pipeline now does it, a few candidates an hour. The crawler opens three Turkish sites
-  that load a candidate twice, as they are and with the name blocked, and reads their `ads.txt` and the name's own
-  home page; an AI model (EVREN in production) judges from that evidence. A name is listed only when the model says
-  ads, pop-under or tracking with at least 0.90 confidence **and** no site broke without it (its page failed, moved
-  or lost 30% of its text or links); a confident "infrastructure" takes it off the candidates. Anything else stays a
-  candidate and is looked at again in 30 days. A person can decide over any name at any time, and audits a random
-  sample of 20 automatic decisions a week in the admin tab; `/feeds/adtech` and `GET /api/v1/adtech` show who
-  decided each entry and how many audited decisions were right. Tokens count against the daily AI token cap.
-  `CATEGORY_ADTECH_AUTO=false` turns it off.
+  does not have at hand, so a pipeline now does it, up to 12 candidates an hour, three at a time. The crawler opens
+  five Turkish sites that load a candidate twice, as they are and with the name blocked, and reads their `ads.txt`
+  and the name's own home page; an AI model (EVREN in production) judges from that evidence. A name is listed only
+  when the model says ads, pop-under or tracking with at least 0.90 confidence **and** no site broke without it (its
+  page failed, moved, or lost 30% of its text or of its links to the site itself); for an ad name, sites naming it
+  in their `ads.txt` also count when no site asked for it during the test. A confident "infrastructure" takes it off
+  the candidates. Anything else stays a candidate and is looked at again in 30 days, or the next day when only the
+  breakage test held back a sure answer. A person can decide over any name at any time, and audits a random sample
+  of 20 automatic decisions a week in the admin tab; `/feeds/adtech` and `GET /api/v1/adtech` show who decided each
+  entry and how many audited decisions were right. Judgements have their own daily token budget
+  (`CATEGORY_ADTECH_DAILY_TOKENS`). `CATEGORY_ADTECH_AUTO=false` turns it off.
 - **Türkiye ad and tracker lists.** The outside-host measurement now feeds three new lists: `tr-ads` (ad networks
   and pop-unders), `tr-trackers` (analytics, pixels, marketing tags) and `profile-dns` ("DNS Filter": both plus every
   confirmed threat), in the four list formats and under CC0 like the threat lists. A name is listed by the automatic
