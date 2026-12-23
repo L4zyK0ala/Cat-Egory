@@ -273,7 +273,17 @@ button.chip.chip-pick:focus-visible { outline: 2px solid var(--red); outline-off
 .quick-secondary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 13px; }
 .quick-secondary .chip { margin: 0; display: inline-flex; align-items: center; gap: 4px; }
 .quick-secondary form { flex: 1 1 140px; min-width: 0; }
-.quick-extra { width: 100%; min-width: 0; padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
+.quick-extra { width: 100%; min-width: 0; }
+.quick-extra input { padding-top: 5px; padding-bottom: 5px; font-size: 13px; }
+/* the category picker's own suggestion list (components/CategoryCombo.tsx) */
+.combo { position: relative; min-width: 0; }
+.combo input { width: 100%; box-sizing: border-box; }
+.combo-list { position: absolute; z-index: 20; left: 0; right: 0; top: calc(100% + 4px); margin: 0; padding: 4px;
+  list-style: none; background: var(--panel); border: 1.5px solid var(--line); border-radius: 12px; box-shadow: var(--shadow);
+  max-height: 300px; overflow-y: auto; font-size: 14px; }
+.combo-list li { padding: 6px 10px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; gap: 10px; }
+.combo-list li .mono { font-size: 12px; }
+.combo-list li.active { background: var(--red-soft); }
 .chip-x { all: unset; cursor: pointer; padding: 0 2px; line-height: 1; font-size: 15px; color: var(--muted); }
 .chip-x:hover, .chip-x:focus-visible { color: var(--red); }
 .chip-x:focus-visible { outline: 2px solid var(--red); outline-offset: 1px; border-radius: 3px; }

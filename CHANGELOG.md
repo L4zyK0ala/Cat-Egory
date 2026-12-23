@@ -54,6 +54,9 @@ release may contain breaking changes.
   "The site is dangerous (phishing, scam, malware…)".
 
 ### Admin
+- The category boxes in quick review suggest categories as you type, Turkish or English names, with or without
+  Turkish letters ("cevrim" finds "Çevrimiçi Topluluklar"): ↑/↓ to choose, Enter sets it. They no longer rely on
+  the browser's `<datalist>`, which some browsers do not show (none with autofill turned off).
 - **Review: pick the main category from the model's own.** A click on one of the model's secondary categories
   makes it the main category (the model's main one becomes secondary); approve or Enter applies it, a click on the
   main chip undoes it. Before, the category had to be typed.

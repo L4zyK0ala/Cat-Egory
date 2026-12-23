@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, getKey, postConfirmed } from "@/lib/client";
+import CategoryCombo from "./CategoryCombo";
 import KeyGate from "./KeyGate";
 import { Screenshot } from "./ReviewQueue";
 import VtBadge, { vtEngines, type Vt } from "./VtBadge";
@@ -134,6 +135,7 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   const content = useMemo(() => cats.filter((c) => c.kind === "content" && !c.is_group), [cats]);
   const risks = useMemo(() => cats.filter((c) => c.kind === "risk" && !c.is_group), [cats]);
   const name = useCallback((id: string) => categoryName(locale, id, cats.find((c) => c.id === id)?.name), [cats, locale]);
+  const options = useMemo(() => content.map((c) => ({ id: c.id, label: name(c.id), also: [c.id, c.name] })), [content, name]);
   const current = items[0];
   const next = items[1];
   const changed = current?.reason === "threat_page_changed";
@@ -219,8 +221,8 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
     return content.find((c) => same(c.id) || same(c.name) || same(name(c.id)))?.id;
   }, [content, locale, name]);
 
-  const addSecondary = useCallback(() => {
-    const id = resolve(extra);
+  const addSecondary = useCallback((picked?: string) => {
+    const id = picked ?? resolve(extra);
     if (!id) { setMsg({ ok: false, text: t("Choose a category from the list.", "Listeden bir kategori seçin.") }); return; }
     setSecondary((xs) => (xs.includes(id) || xs.length >= MAX_SECONDARY ? xs : [...xs, id]));
     setExtra("");
@@ -496,10 +498,11 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
               </>) : <p className="muted">{t("No model prediction.", "Model tahmini yok.")}</p>}
 
               <form className="row" onSubmit={(e) => { e.preventDefault(); void decide("set"); }}>
-                <input ref={picker} list="quick-cats" value={choice} onChange={(e) => setChoice(e.target.value)}
-                       placeholder={t("S — type a category, Enter to set", "S — kategori yazın, Enter ile atayın")} aria-label={t("Category", "Kategori")} className="quick-picker"
-                       onKeyDown={(e) => { if (e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
-                <datalist id="quick-cats">{content.map((c) => <option key={c.id} value={name(c.id)}>{c.id}</option>)}</datalist>
+                {/* Enter on a listed category sets it at once; a click only fills the box (Enter then sets it) */}
+                <CategoryCombo inputRef={picker} options={options} value={choice} onChange={setChoice}
+                               onPick={(id, how) => { setChoice(name(id)); if (how === "enter") void decide("set", id); }}
+                               placeholder={t("S — type a category, Enter to set", "S — kategori yazın, Enter ile atayın")}
+                               label={t("Category", "Kategori")} className="quick-picker" />
               </form>
 
               <div className="quick-secondary">
@@ -514,10 +517,9 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
                 ))}
                 {secondary.length < MAX_SECONDARY && (
                   <form onSubmit={(e) => { e.preventDefault(); addSecondary(); }}>
-                    <input ref={extraPicker} list="quick-cats" value={extra} onChange={(e) => setExtra(e.target.value)}
-                           placeholder={t("E — add", "E — ekle")} aria-label={t("Add a secondary category", "İkincil kategori ekle")}
-                           className="quick-extra"
-                           onKeyDown={(e) => { if (e.key === "Escape") (e.target as HTMLInputElement).blur(); }} />
+                    <CategoryCombo inputRef={extraPicker} options={options} value={extra} onChange={setExtra}
+                                   onPick={(id) => addSecondary(id)} placeholder={t("E — add", "E — ekle")}
+                                   label={t("Add a secondary category", "İkincil kategori ekle")} className="quick-extra" />
                   </form>
                 )}
               </div>
