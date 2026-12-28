@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call } from "@/lib/client";
 import { categoryName, intl } from "@/lib/i18n";
+import { Ring, Stat } from "./Charts";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
 import { Report as AllThreats } from "./SgbReport";
@@ -49,17 +50,15 @@ function ListingRate({ l }: { l: Listing }) {
   if (l.reported === 0) return <div className="notice">{t("Nothing reported yet: the listing rate appears after the first report.",
                                                           "Henüz bildirim yok: listeye girme oranı ilk bildirimden sonra görünür.")}</div>;
   return (
-    <div className="tiles">
-      <div className="panel tile"><div className="label">{t("Listed after our report", "Bildirimden sonra listeye giren")}</div>
-        <div className="value">{pct(l.rate)}</div>
-        <div className="muted" style={{ fontSize: 13 }}>{t(`${l.listed} of ${l.reported} reported domains`, `bildirilen ${l.reported} alan adından ${l.listed}`)}</div></div>
-      <div className="panel tile"><div className="label">{t(`Reports ${l.settled_days}+ days old`, `${l.settled_days} günden eski bildirimler`)}</div>
-        <div className="value">{pct(l.settled_rate)}</div>
-        <div className="muted" style={{ fontSize: 13 }}>{l.settled ? t(`${l.settled_listed} of ${l.settled}`, `${l.settled} bildirimden ${l.settled_listed}`)
-          : t(`none yet; newer reports had little time`, `henüz yok; yeni bildirimler için erken`)}</div></div>
-      <div className="panel tile"><div className="label">{t("Time to listing (median)", "Listeye girme süresi (ortanca)")}</div>
-        <div className="value">{l.median_days == null ? "–" : t(`${l.median_days} d`, `${l.median_days} gün`)}</div>
-        <div className="muted" style={{ fontSize: 13 }}>{t("from the report to the list", "bildirimden listeye")}</div></div>
+    <div className="stats">
+      <Stat label={t("Listed after our report", "Bildirimden sonra listeye giren")} value={null}
+            ring={<Ring value={l.rate} text={pct(l.rate)} label={t("Listed", "Listeye giren")} size={92} />}
+            sub={t(`${l.listed} of ${l.reported} reported domains`, `bildirilen ${l.reported} alan adından ${l.listed}`)} />
+      <Stat label={t(`Reports ${l.settled_days}+ days old`, `${l.settled_days} günden eski bildirimler`)} value={null}
+            ring={<Ring value={l.settled_rate} text={pct(l.settled_rate)} label={t("Listed", "Listeye giren")} size={92} />}
+            sub={l.settled ? t(`${l.settled_listed} of ${l.settled}`, `${l.settled} bildirimden ${l.settled_listed}`) : t("none yet; newer reports had little time", "henüz yok; yeni bildirimler için erken")} />
+      <Stat label={t("Time to listing (median)", "Listeye girme süresi (ortanca)")} value={l.median_days == null ? "–" : t(`${l.median_days} d`, `${l.median_days} gün`)}
+            sub={t("from the report to the list", "bildirimden listeye")} />
     </div>
   );
 }

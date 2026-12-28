@@ -198,15 +198,15 @@ button, a.button {
   cursor: pointer; font-weight: 700; transition: background .15s ease, transform .15s ease;
 }
 a.button { display: inline-block; text-decoration: none; font-size: 14px; }
-button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):not(.lang):not(.sub-tabs *, .chip-pick, .chip-x):hover,
+button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):not(.lang):not(.sub-tabs *, .chip-pick, .chip-x, .link, .todo-card):hover,
 a.button:not(.secondary):hover { background: var(--red-deep); border-color: var(--red-deep); color: #fff; }
 button.secondary, a.button.secondary { background: transparent; color: var(--red-deep); border-color: var(--line); }
 button.secondary:hover, a.button.secondary:hover { background: var(--red-soft); border-color: var(--red); color: var(--red-deep); }
 button.danger { background: var(--red-deep); border-color: var(--red-deep); color: #fff; }
 button:disabled { opacity: .5; cursor: default; }
 @media (prefers-color-scheme: dark) {
-  button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):not(.lang):not(.sub-tabs *, .chip-pick, .chip-x) { color: #1B1412; }
-  button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):not(.lang):not(.sub-tabs *, .chip-pick, .chip-x):hover,
+  button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):not(.lang):not(.sub-tabs *, .chip-pick, .chip-x, .link, .todo-card) { color: #1B1412; }
+  button:not(.secondary):not(.risk-pill):not(.risk-preset):not(.shot-trigger):not(.menu-button):not(.lang):not(.sub-tabs *, .chip-pick, .chip-x, .link, .todo-card):hover,
   a.button:not(.secondary):hover { color: #1B1412; }
 }
 .search { display: flex; gap: 10px; margin: 18px 0 8px; }

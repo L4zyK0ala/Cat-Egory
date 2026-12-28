@@ -40,6 +40,8 @@ class DecisionOut(BaseModel):
     origin: Literal["person", "auto"] = "person"
     confidence: float | None = None
     audit_verdict: Literal["right", "wrong"] | None = None
+    blocks: list[str] = Field(default_factory=list, description="for a listed name: the names the lists write for it, "
+                                                                "each with its subdomains")
 
 
 class JudgementOut(BaseModel):
@@ -87,6 +89,8 @@ class ReviewOut(BaseModel):
     turkish_sites: int
     names: int
     candidates: int
+    decided: dict[str, int] = Field(description="every decision by where it put the name: ads (pop-unders included), "
+                                                "tracking, never (infrastructure, ignored) and withdrawn")
     lists_published: bool
     auto: bool = Field(description="the automatic pipeline is on (CATEGORY_ADTECH_AUTO)")
     audit_left: int = Field(description="automatic decisions still to audit this week")
@@ -109,7 +113,6 @@ class FullDecisionOut(DecisionOut):
 
 
 class AuditRow(FullDecisionOut):
-    blocks: list[str] = Field(description="the names the lists write for it, each with its subdomains")
     judgement: JudgementOut | None = None
 
 
@@ -154,14 +157,17 @@ def review(days: int = Query(30, ge=1, le=90), min_sites: int | None = Query(Non
               or (view == "decided" and r.decisions)]
     judged = adtech_auto.latest(session, [r.row.registrable for r in picked])
     done, left = adtech_auto.audit_sample(session, now=now)
+    blocks = adtech.blocks(session, [d for r in picked for d in r.decisions if d.status == "listed"], now=now)
     return ReviewOut(
         days=days, since=(now - timedelta(days=days)).date().isoformat(), turkish_only=turkish, min_sites=floor,
         sites=totals["sites"], turkish_sites=totals["turkish_sites"], names=totals["names"],
-        candidates=sum(r.candidate for r in rows), lists_published=settings.adtech_lists, auto=settings.adtech_auto,
+        candidates=sum(r.candidate for r in rows), decided=adtech.decided_counts(session),
+        lists_published=settings.adtech_lists, auto=settings.adtech_auto,
         audit_left=len(left),
         rows=[ReviewRow(name=r.row.registrable, sites=r.row.sites, turkish_sites=r.row.turkish_sites,
                         hosts=r.row.hosts, kinds=r.row.kinds, examples=r.row.examples, candidate=r.candidate,
-                        reason=r.reason, decisions=[DecisionOut(**d.__dict__) for d in r.decisions],
+                        reason=r.reason,
+                        decisions=[DecisionOut(**d.__dict__, blocks=blocks.get(d.name, [])) for d in r.decisions],
                         judgement=_judgement(judged.get(r.row.registrable)))
               for r in picked])
 
@@ -221,7 +227,7 @@ def audit_list(_: Principal = Depends(require("scans:read")), session: Session =
     judged = adtech_auto.latest(session, [h.registrable for h in rows])
     names = adtech.blocks(session, [h for h in rows if h.status == "listed"])
     return AuditOut(weekly=adtech_auto.AUDIT_WEEKLY, done_this_week=done, **adtech_auto.audit_stats(session),
-                    rows=[AuditRow(**_out(h).model_dump(), blocks=names.get(h.name, []),
+                    rows=[AuditRow(**{**_out(h).model_dump(), "blocks": names.get(h.name, [])},
                                    judgement=_judgement(judged.get(h.registrable)))
                           for h in rows])
 

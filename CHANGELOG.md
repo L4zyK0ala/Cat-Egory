@@ -64,6 +64,17 @@ release may contain breaking changes.
   bottom (the wrapped row of ten links took a third of the screen) with the other pages behind "Menu". Both show live
   counts of the work that waits, updated after each decision. **Ctrl/⌘ K** goes to any page, opens a domain's page or
   adds and scans a domain. The overview lists what waits, most urgent first, beside the state of the AI and the crawler.
+- **Outside hosts says what to do.** The page opened on a table of candidates that need nothing from a person, with five
+  unexplained buttons per row. It now starts with the three things that are left, and the weekly audit asks one question
+  at a time ("the AI says this is a tracker, so the lists block it. Is that right?") with the evidence in plain words
+  beside it. Names that are blocked, undecided and not blocked have their own views, each saying what it is for, and every
+  choice says what it does. `GET /api/v1/admin/adtech/review` gives the decisions' counts and what each listed name blocks.
+- **Charts and figures.** One set of charts for the panel (lines with a readout under the pointer, columns, rings, ranked
+  bars), drawn at their real width: on a wide screen the old ones blew their labels up. The overview shows the last 14
+  days of scans and categories; Trends starts with its chart and folds names one visitor asked for once; Lazer Pointer
+  shows the three steps towards flagging by itself and its table against people's decisions; Yaş Mama is in four parts
+  instead of one page of tables.
+- Abuse reports: a filter for sites that are still up, and drafts about sites that are gone can be closed together.
 - On a phone the review buttons stay in reach at the bottom and the next card starts at its top; the tables of scans,
   threats, abuse reports and outside hosts become cards. On a wide screen the letter to USOM stands beside the list.
 - A moderation card points at one action instead of three. The long explanations on each page are folded away. The sign-in

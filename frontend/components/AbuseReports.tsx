@@ -22,6 +22,9 @@ function Reports({ api }: { api: string }) {
   const [data, setData] = useState<Page | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [msg, setMsg] = useState("");
+  const [only, setOnly] = useState<"all" | "active" | "gone">("all");
+  const [closing, setClosing] = useState<number | null>(null);  // how many are closed so far
+  const [sure, setSure] = useState(false);
   const LABEL: Record<Status, string> = { draft: t("To send", "Gönderilecek"), sent: t("Sent", "Gönderildi"),
     dismissed: t("Dismissed", "Vazgeçildi"), no_contact: t("No contact found", "Adres bulunamadı") };
   const KIND: Record<Item["kind"], string> = { registrar: t("Registrar", "Kayıt firması"), hosting: t("Hosting", "Barındırma"), none: "–" };
@@ -39,6 +42,21 @@ function Reports({ api }: { api: string }) {
     void load();
   }
 
+  /** The site is down or the flag withdrawn: nothing left to report. One request each, the API has no bulk call. */
+  async function closeGone(items: Item[]) {
+    setSure(false);
+    let done = 0, failed = "";
+    setClosing(0);
+    for (const i of items) {
+      const r = await call<Item>(api, `/api/v1/admin/abuse-reports/${i.id}/dismiss`, { method: "POST" });
+      if (!r.ok && r.code !== "already_decided") { failed = `${r.message} (${r.code})`; break; }
+      setClosing(++done);
+    }
+    setClosing(null);
+    setMsg(failed ? t(`${done} closed, then it stopped: ${failed}`, `${done} taslak kapatıldı, sonra durdu: ${failed}`) : t(`${done} drafts closed.`, `${done} taslak kapatıldı.`));
+    void load();
+  }
+
   async function copyBody(i: Item) {
     try { await navigator.clipboard.writeText(i.body); setMsg(t("Text copied.", "Metin kopyalandı.")); }
     catch { setMsg(t("Copying is blocked here: select the text instead.", "Kopyalama engelli: metni seçerek kopyalayın.")); }
@@ -50,6 +68,9 @@ function Reports({ api }: { api: string }) {
   }
 
   if (!data) return <p className="muted">{msg || t("Loading…", "Yükleniyor…")}</p>;
+  const gone = data.items.filter((i) => i.status === "draft" && !i.threat_active);
+  const active = data.items.length - data.items.filter((i) => !i.threat_active).length;
+  const items = data.items.filter((i) => only === "all" || (only === "active") === i.threat_active);
   return (
     <div className="stack">
       <div className="row">
@@ -59,14 +80,29 @@ function Reports({ api }: { api: string }) {
           <button type="button" aria-pressed={status === "all"} onClick={() => setStatus("all")}>{t("All", "Tümü")}</button>
         </div>
         <button className="secondary btn-sm" onClick={runNow}>{t("Prepare Drafts Now", "Taslakları Şimdi Hazırla")}</button>
-        {msg && <span className="muted">{msg}</span>}
+        {msg && <span className="muted" role="status">{msg}</span>}
       </div>
-      {data.items.length === 0 ? <div className="notice">{t("Nothing here.", "Burada bir şey yok.")}</div> : (
+      {status === "draft" && gone.length > 0 && (
+        <div className="panel gone">
+          <div><b>{closing !== null ? t(`Closing… ${closing}/${gone.length}`, `Kapatılıyor… ${closing}/${gone.length}`)
+            : t(`${gone.length} of ${data.items.length} drafts are about sites that are already gone`, `${data.items.length} taslağın ${gone.length} tanesinin sitesi çoktan kapanmış`)}</b>
+            <span className="muted">{t("The site is down or the flag was withdrawn, so there is nothing left to report.", "Site kapanmış ya da işareti geri çekilmiş; bildirilecek bir şey kalmamış.")}</span></div>
+          {closing === null && (sure
+            ? <><button className="btn-sm" onClick={() => void closeGone(gone)}>{t(`Yes, close ${gone.length} drafts`, `Evet, ${gone.length} taslağı kapat`)}</button>
+                <button className="secondary btn-sm" onClick={() => setSure(false)}>{t("Cancel", "Vazgeç")}</button></>
+            : <button className="secondary btn-sm" onClick={() => setSure(true)}>{t("Close them together", "Hepsini birlikte kapat")}</button>)}
+        </div>)}
+      {data.items.length > 0 && (
+        <div className="sub-tabs" role="group" aria-label={t("Site now", "Site şu an")}>
+          {([["all", t("All sites", "Tüm siteler"), data.items.length], ["active", t("Still up", "Hâlâ açık"), active], ["gone", t("Gone", "Kapanmış"), data.items.length - active]] as const).map(([k, l, c]) => (
+            <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)}>{l} ({c})</button>))}
+        </div>)}
+      {items.length === 0 ? <div className="notice">{t("Nothing here.", "Burada bir şey yok.")}</div> : (
         <div className="panel cards-sm">
           <table>
             <thead><tr><th>{t("Domain", "Alan adı")}</th><th>{t("To", "Alıcı")}</th><th>{t("Finding", "Bulgu")}</th>
               <th>{t("Site now", "Site şu an")}</th><th></th></tr></thead>
-            <tbody>{data.items.map((i) => (<Fragment key={i.id}>
+            <tbody>{items.map((i) => (<Fragment key={i.id}>
               <tr>
                 <td className="mono card-title">{i.domain}<div className="muted" style={{ fontSize: 12 }}>{day(i.created_at)}</div></td>
                 <td data-label={t("To", "Alıcı")}>{i.recipient ? <><span className="mono">{i.recipient}</span><div className="muted" style={{ fontSize: 12 }}>{KIND[i.kind]}{i.organisation && ` · ${i.organisation}`}</div>

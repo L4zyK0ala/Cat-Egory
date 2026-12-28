@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "@/lib/client";
+import { Ring, Split } from "./Charts";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
 import { intl } from "@/lib/i18n";
@@ -27,11 +28,6 @@ function useFormat() {
     return { pct: (v: number | null) => (v === null ? "–" : pct.format(v)), num: (v: number) => num.format(v),
              when: (v: string | null) => (v ? when.format(new Date(v)) : "–") };
   }, [locale]);
-}
-
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return <div className="panel tile"><div className="label">{label}</div><div className="value">{value}</div>
-    <div className="muted small">{sub}</div></div>;
 }
 
 function View({ api }: { api: string }) {
@@ -87,50 +83,63 @@ function View({ api }: { api: string }) {
     ? (g.qualified ? t("Flagging by itself", "Kendi başına işaretliyor") : t("Allowed, not proven yet", "İzinli, henüz kanıtlanmadı"))
     : t("Shadow mode (measuring only)", "Gölge mod (yalnız ölçüyor)");
 
-  return (<>
-    <div className="tiles">
-      <Tile label={t("Status", "Durum")} value={state}
-        sub={t(`up to ${g.max_per_day} flags a day; today ${g.flagged_today}`, `günde en fazla ${g.max_per_day} işaret; bugün ${g.flagged_today}`)} />
-      <Tile label={t("Precision", "İsabet")} value={f.pct(m.precision)}
-        sub={t(`${f.num(m.tp)} right of ${f.num(judged)} decided positives; needs ${f.pct(g.min_precision)}`,
-               `karar verilen ${f.num(judged)} pozitiften ${f.num(m.tp)} doğru; gereken ${f.pct(g.min_precision)}`)} />
-      <Tile label={t("Recall", "Yakalama")} value={f.pct(m.recall)}
-        sub={t(`${f.num(m.fn)} threats people flagged that it missed`, `insanların işaretleyip kaçırdığı ${f.num(m.fn)} tehdit`)} />
-      <Tile label={t("Waiting for a person", "İnsan kararı bekleyen")} value={f.num(m.pending)}
-        sub={t(`${f.num(m.verdicts)} domains judged, ${f.num(m.positive)} positive`, `${f.num(m.verdicts)} alan adı, ${f.num(m.positive)} pozitif`)} />
-    </div>
+  const left = Math.max(0, g.min_decisions - judged);
+  const steps = [
+    { ok: judged >= g.min_decisions, text: t(`${f.num(g.min_decisions)} of its positives decided by people`, `${f.num(g.min_decisions)} pozitifine insan karar vermiş olmalı`),
+      now: left ? t(`${f.num(judged)} so far, ${f.num(left)} to go`, `şu an ${f.num(judged)}, kalan ${f.num(left)}`) : t(`${f.num(judged)} decided`, `${f.num(judged)} karar`) },
+    { ok: m.precision !== null && m.precision >= g.min_precision, text: t(`At least ${f.pct(g.min_precision)} of them right`, `En az ${f.pct(g.min_precision)} doğru çıkmalı`),
+      now: m.precision === null ? t("no decision yet", "henüz karar yok") : f.pct(m.precision) },
+    { ok: g.auto, text: t("The switch is on", "Anahtar açık olmalı"), now: g.auto ? t("on", "açık") : t("off (CATEGORY_THREAT_DETECTOR_AUTO)", "kapalı (CATEGORY_THREAT_DETECTOR_AUTO)") },
+  ];
+  const cell = (n: number, kind: "good" | "bad", what: string) => <td className={`matrix-${kind}`}><b>{f.num(n)}</b><span>{what}</span></td>;
 
-    <div className="panel">
-      <strong>{t("Towards flagging by itself", "Kendi başına işaretlemeye doğru")}</strong>{" "}
-      <span className="muted small mono">{m.rule}</span>
-      <p className="muted small">{t(
-        `It may flag alone once people decided ${g.min_decisions} of its positive verdicts and at least ${f.pct(g.min_precision)} were right. Every 10th flag still goes to a person. Switch: CATEGORY_THREAT_DETECTOR_AUTO.`,
-        `Pozitif kararlarından ${g.min_decisions} tanesine insan karar verip en az ${f.pct(g.min_precision)} doğru çıkınca tek başına işaretleyebilir. Her 10 işaretten biri yine insana gider. Anahtar: CATEGORY_THREAT_DETECTOR_AUTO.`)}</p>
-      <span className="meter-cell"><span className="meter" aria-hidden="true"><span style={{ width: `${progress * 100}%` }} /></span>
-        {f.num(judged)} / {f.num(g.min_decisions)}</span>
-      <table className="small">
-        <thead><tr><th></th><th className="num">{t("Person: threat", "İnsan: tehdit")}</th><th className="num">{t("Person: not a threat", "İnsan: tehdit değil")}</th></tr></thead>
-        <tbody>
-          <tr><td>{t("Laser Pointer: positive", "Lazer Pointer: pozitif")}</td><td className="num">{f.num(m.tp)}</td><td className="num">{f.num(m.fp)}</td></tr>
-          <tr><td>{t("Laser Pointer: negative", "Lazer Pointer: negatif")}</td><td className="num">{f.num(m.fn)}</td><td className="num">{f.num(m.tn)}</td></tr>
-        </tbody>
-      </table>
-      <p className="muted small">{t(
-        `${f.num(m.listed)} of its positives are also on a threat list · ${f.num(m.flagged)} flags added by itself · ${f.num(m.withdrawn)} of those withdrawn`,
-        `Pozitiflerinden ${f.num(m.listed)} tanesi bir tehdit listesinde de var · kendi eklediği ${f.num(m.flagged)} işaret · bunlardan geri alınan ${f.num(m.withdrawn)}`)}</p>
+  return (<div className="stack">
+    <section className="panel gate">
+      <div className="gate-state"><span className={`badge ${g.auto && g.qualified ? "ok" : "pending"}`}>{state}</span>
+        <h2>{t("Towards flagging by itself", "Kendi başına işaretlemeye doğru")}</h2>
+        <ol>{steps.map((s, i) => <li key={i} className={s.ok ? "ok" : ""}><i aria-hidden="true">{s.ok ? "✓" : i + 1}</i><span>{s.text}<small className="muted">{s.now}</small></span></li>)}</ol>
+        <p className="muted small">{t(`Then up to ${g.max_per_day} flags a day; every 10th still goes to a person. Today: ${g.flagged_today}. Rule: `,
+          `Sonra günde en fazla ${g.max_per_day} işaret koyar; her 10 işaretten biri yine insana gider. Bugün: ${g.flagged_today}. Kural: `)}<span className="mono">{m.rule}</span></p></div>
+      <div className="gate-rings">
+        <figure><Ring value={progress} text={`${f.num(judged)}/${f.num(g.min_decisions)}`} label={t("Decisions", "Karar")} tone={progress >= 1 ? "ok" : "a"} size={124} />
+          <figcaption>{t("Decided positives", "Karar verilen pozitif")}</figcaption></figure>
+        <figure><Ring value={m.precision} text={f.pct(m.precision)} label={t("Precision", "İsabet")} goal={g.min_precision} tone={m.precision !== null && m.precision >= g.min_precision ? "ok" : "a"} size={124} />
+          <figcaption>{t("Right when it says threat", "Tehdit dediğinde haklı")}</figcaption></figure>
+      </div>
+    </section>
+
+    <div className="two">
+      <section className="panel"><h2>{t("Against people's decisions", "İnsan kararlarıyla karşılaştırma")}</h2>
+        <table className="matrix">
+          <thead><tr><th></th><th>{t("Person: threat", "İnsan: tehdit")}</th><th>{t("Person: not a threat", "İnsan: tehdit değil")}</th></tr></thead>
+          <tbody>
+            <tr><th>{t("It said threat", "Tehdit dedi")}</th>{cell(m.tp, "good", t("right", "haklı"))}{cell(m.fp, "bad", t("false alarm", "yanlış alarm"))}</tr>
+            <tr><th>{t("It saw no proof", "Kanıt görmedi")}</th>{cell(m.fn, "bad", t("missed", "kaçırdı"))}{cell(m.tn, "good", t("right", "haklı"))}</tr>
+          </tbody>
+        </table>
+        <p className="muted small">{t("It only speaks up when the page itself proves the threat, so it misses many on purpose: a person still sees those.",
+          "Yalnız sayfanın kendisi tehdidi kanıtladığında konuşur; bu yüzden çoğunu bilerek geçer. Onları yine bir insan görür.")}</p></section>
+      <section className="panel"><h2>{t("Its work so far", "Şimdiye kadarki işi")}</h2>
+        <Split parts={[{ key: "pos", name: t("said threat", "tehdit dedi"), value: m.positive, tone: "bad" }, { key: "neg", name: t("no proof", "kanıt yok"), value: Math.max(0, m.verdicts - m.positive), tone: "n" }]} />
+        <dl className="facts-list">
+          <div><dt>{t("Waiting for a person's decision", "İnsan kararı bekleyen")}</dt><dd>{f.num(m.pending)}</dd></div>
+          <div><dt>{t("Of all threats people flagged, it caught", "İnsanların işaretlediği tehditlerden yakaladığı")}</dt><dd>{f.pct(m.recall)}</dd></div>
+          <div><dt>{t("Its positives a threat list also names", "Pozitiflerinden bir tehdit listesinde de olan")}</dt><dd>{f.num(m.listed)}</dd></div>
+          <div><dt>{t("Flags it added / taken back", "Kendi koyduğu / geri alınan işaret")}</dt><dd>{f.num(m.flagged)} / {f.num(m.withdrawn)}</dd></div>
+        </dl></section>
     </div>
 
     <h2>{t("Wrong Positives", "Yanlış Pozitifler")}</h2>
     <p className="muted">{t(
       "Pages it called a threat and a person decided were not, from every version of the rule, newest first. Read these before changing the rule.",
       "Tehdit dediği ama insanın tehdit değil dediği sayfalar. Kuralın her sürümünden, en yenisi üstte. Kural değişmeden önce bunlara bakılır.")}</p>
-    <div className="panel"><table>
+    <div className="panel cards-sm"><table>
       <thead><tr><th>{t("When", "Zaman")}</th><th>{t("Domain", "Alan adı")}</th><th>{t("Rule", "Kural")}</th>
         <th>{t("Why it said threat", "Neden tehdit dedi")}</th></tr></thead>
       <tbody>{data.wrong.length === 0 && <tr><td colSpan={4} className="muted">{t("None yet.", "Henüz yok.")}</td></tr>}
         {data.wrong.map((v, i) => (
-          <tr key={`${v.domain}-${v.rule}-${i}`}><td className="small">{f.when(v.created_at)}</td>
-            <td className="mono small"><a href={`/domain/${encodeURIComponent(v.domain)}`}>{v.domain}</a></td>
+          <tr key={`${v.domain}-${v.rule}-${i}`}><td className="small muted">{f.when(v.created_at)}</td>
+            <td className="mono small card-title"><a href={`/domain/${encodeURIComponent(v.domain)}`}>{v.domain}</a></td>
             <td className="mono small">{v.rule.replace("page_proven_", "")}</td>
             <td className="small">{reason(v.signals) || "–"}</td></tr>
         ))}</tbody>
@@ -154,19 +163,19 @@ function View({ api }: { api: string }) {
     </table></div>
 
     <h2>{t("Latest Verdicts", "Son Kararlar")}</h2>
-    <div className="panel"><table>
+    <div className="panel cards-sm"><table>
       <thead><tr><th>{t("When", "Zaman")}</th><th>{t("Domain", "Alan adı")}</th><th>{t("Verdict", "Karar")}</th>
         <th>{t("Why", "Neden")}</th></tr></thead>
       <tbody>{data.recent.length === 0 && <tr><td colSpan={4} className="muted">{t("No verdict yet.", "Henüz karar yok.")}</td></tr>}
         {data.recent.map((v, i) => (
-          <tr key={`${v.domain}-${i}`}><td className="small">{f.when(v.created_at)}</td>
-            <td className="mono small"><a href={`/domain/${encodeURIComponent(v.domain)}`}>{v.domain}</a></td>
+          <tr key={`${v.domain}-${i}`}><td className="small muted">{f.when(v.created_at)}</td>
+            <td className="mono small card-title"><a href={`/domain/${encodeURIComponent(v.domain)}`}>{v.domain}</a></td>
             <td><span className={`badge ${v.positive ? "danger" : "ok"}`}>{v.positive ? kindBadge(v.signals.kind) : t("no proof", "kanıt yok")}</span>
               {v.action === "flagged" && <> <span className="badge pending">{t("flagged", "işaretledi")}</span></>}</td>
             <td className="small">{reason(v.signals) || "–"}</td></tr>
         ))}</tbody>
     </table></div>
-  </>);
+  </div>);
 }
 
 export default function Detector({ api }: { api: string }) {

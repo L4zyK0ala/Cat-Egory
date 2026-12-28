@@ -290,7 +290,18 @@ def _hosts_under(session: Session, names: list[str], *, now: datetime) -> dict[s
     return out
 
 
-def blocks(session: Session, rows: list[AdtechHost], *, exact: bool = False,
+def decided_counts(session: Session) -> dict[str, int]:
+    """Every decision, by where it put the name: on the ad or the tracker list, never listed, or withdrawn."""
+    out = dict(ads=0, tracking=0, never=0, withdrawn=0)
+    for kind, status, n in session.execute(select(AdtechHost.kind, AdtechHost.status, func.count())
+                                           .group_by(AdtechHost.kind, AdtechHost.status)):
+        where = "withdrawn" if status == "withdrawn" else "never" if status == "rejected" else \
+            "tracking" if kind == "tracking" else "ads"
+        out[where] += n
+    return out
+
+
+def blocks(session: Session, rows: list[AdtechHost] | list[Decision], *, exact: bool = False,
            now: datetime | None = None) -> dict[str, list[str]]:
     """Decision name -> the names a list writes for it. By default for formats where a name covers its subdomains
     (AdGuard / uBlock, RPZ). ``exact``: for hosts files and plain lists, which block only the very name they spell, so

@@ -416,7 +416,9 @@ CDNs, fonts and payment widgets show up too: a high count alone does not make a 
 The same tab is where the measurement becomes lists (`backend/app/adtech.py`, `/api/v1/admin/adtech/*`). Most names
 are decided by the automatic pipeline below; a person decides over it at any time and audits a weekly sample.
 
-- **Candidates** (the tab's default view) are names that at least `CATEGORY_ADTECH_MIN_TURKISH_SITES` (5) Turkish
+- **What is left for a person** stands on top of the tab: the weekly audit (yes or no questions, one name at a time;
+  keys `E`, `H`, `G`), a look at the most used names that are blocked, and, optional, the names the pipeline is unsure of.
+- **Candidates** ("Kararsız kalanlar") are names that at least `CATEGORY_ADTECH_MIN_TURKISH_SITES` (5) Turkish
   sites loaded in 30 days with a script, frame, request, beacon or image, and that nobody has decided on (neither
   the name nor a host under it). Never candidates: `NEVER_LIST` in `adtech.py` (CDNs, big platforms, captchas,
   consent tools, payments: blocking them breaks pages), names Cat-Egory classifies as CDN, cloud, search or hosting,
@@ -426,7 +428,7 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   candidate). A whole name on `NEVER_LIST` cannot be listed, only hosts under it. A name no scanned site loaded in
   30 days cannot be decided on. Each decision keeps the measurement it was made on and is in the audit log
   (`adtech.decide`, `adtech.withdraw`, `adtech.undecide`, `adtech.expire`).
-- **Withdraw** takes a listed name off the lists (a reported false positive) but keeps it decided; **Kararı sil**
+- **Listeden çıkar** takes a listed name off the lists (a reported false positive) but keeps it decided; "… kararını sil" under **Değiştir**
   forgets the decision, and the name can be a candidate again. A listed name no scanned site has loaded for
   `CATEGORY_ADTECH_STALE_DAYS` (90) is withdrawn at the next hourly feed build.
 - **Automatic decisions** (`backend/app/adtech_auto.py`, on unless `CATEGORY_ADTECH_AUTO=false`). Every ten
@@ -465,7 +467,7 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   whole. A person who picks the whole name in the tab lists it whole. Hosts under a listed name count when at least
   two sites loaded them in the last 90 days (the most loaded one always). `.adblock` and `.rpz` cover subdomains, so
   they carry the shortest names; `.txt` and `.hosts` block only what they spell, so they carry every such host too.
-- **Weekly audit** ("Haftalık denetim" in the tab's view picker, `GET/POST /api/v1/admin/adtech/audit`): 20 random
+- **Weekly audit** ("Haftalık denetim", the tab's first view, `GET/POST /api/v1/admin/adtech/audit`): 20 random
   automatic decisions a week, the same sample all week, with the evidence and the breakage test per site. *Doğru*
   records the verdict; *Yanlış* with a kind makes that the decision (a person's), without one it withdraws a listed
   name. The count of audited decisions and the share that was right is public on `/feeds/adtech`.

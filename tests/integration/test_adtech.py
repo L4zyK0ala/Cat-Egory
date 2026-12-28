@@ -238,7 +238,10 @@ def test_admin_api(measured, client, admin, make_key):
     assert r.status_code == 200 and (r.json()["name"], r.json()["scope"]) == ("ads.adnet.com.tr", "host")
     assert client.post("/api/v1/admin/adtech/decide", headers=admin,
                        json={"name": "jsdelivr.net", "kind": "ads"}).json()["error"]["code"] == "never_list"
-    decided = client.get("/api/v1/admin/adtech/review?view=decided", headers=admin).json()["rows"]
+    whole = client.get("/api/v1/admin/adtech/review?view=decided", headers=admin).json()
+    assert whole["decided"] == {"ads": 1, "tracking": 0, "never": 0, "withdrawn": 0}
+    decided = whole["rows"]
+    assert decided[0]["decisions"][0]["blocks"] == ["ads.adnet.com.tr"]  # what the lists would write for it
     assert [(r["name"], r["decisions"][0]["name"]) for r in decided] == [("adnet.com.tr", "ads.adnet.com.tr")]
     assert client.post("/api/v1/admin/adtech/withdraw", headers=admin, json={"name": "ads.adnet.com.tr"}).json()[
         "status"] == "withdrawn"

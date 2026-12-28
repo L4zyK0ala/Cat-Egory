@@ -4,7 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { call } from "@/lib/client";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
-import { intl } from "@/lib/i18n";
+import { categoryName, formatDay, intl } from "@/lib/i18n";
+import { BarRows, Legend, LineChart, Stat } from "./Charts";
 
 type DomainDemand = { domain: string; lookups: number; callers: number; days: number; known: boolean;
   classification_status: string | null; primary: string | null };
@@ -19,6 +20,7 @@ function View({ api, canAdd }: { api: string; canAdd: boolean }) {
   const [days, setDays] = useState(30);
   const [data, setData] = useState<Data | null>(null);
   const [msg, setMsg] = useState("");
+  const [allUnknown, setAllUnknown] = useState(false);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const n = (v: number) => v.toLocaleString(intl(locale));
 
@@ -39,69 +41,74 @@ function View({ api, canAdd }: { api: string; canAdd: boolean }) {
   }
 
   if (!data) return <p className="muted">{msg || t("Loading…", "Yükleniyor…")}</p>;
-  const visitors = t("Visitors", "Ziyaretçi");
   const empty = <div className="notice">{t("Nothing counted in this period yet.", "Bu dönemde henüz sayılan bir şey yok.")}</div>;
+  const total = data.daily.reduce((a, d) => a + d.lookups, 0);
+  const downloads = data.feeds.reduce((a, f) => a + f.downloads, 0);
+  const peak = data.daily.reduce<DayTotal | null>((best, d) => (!best || d.lookups > best.lookups ? d : best), null);
+  const day = (iso: string) => formatDay(locale, iso);
+  const lookupsName = t("Lookups", "Sorgu"), domainsName = t("Distinct domains", "Farklı alan adı");
+  const popular = data.unknown.filter((d) => d.callers > 1);
+  const once = data.unknown.length - popular.length;
+  const list = allUnknown ? data.unknown : popular;
   return (
     <div className="stack">
       <div className="row">
-        <select value={days} aria-label={t("Period", "Dönem")} onChange={(e) => setDays(Number(e.target.value))}>
-          {[1, 7, 30, 90].map((d) => <option key={d} value={d}>{t(`Last ${d} days`, `Son ${d} gün`)}</option>)}
-        </select>
-        <span className="muted">{t(`Since ${data.since}`, `${data.since} tarihinden beri`)}</span>
-        {msg && <span className="muted">{msg}</span>}
+        <div className="sub-tabs" role="group" aria-label={t("Period", "Dönem")}>
+          {[7, 30, 90].map((d) => <button key={d} type="button" aria-pressed={days === d} onClick={() => setDays(d)}>{t(`${d} days`, `${d} gün`)}</button>)}</div>
+        <span className="muted">{t(`Since ${day(data.since)}`, `${day(data.since)} tarihinden beri`)}</span>
+      </div>
+      {msg && <div className="notice" role="status">{msg}</div>}
+      <div className="stats">
+        <Stat label={t("Lookups", "Sorgu")} value={n(total)} spark={data.daily.map((d) => d.lookups)}
+              sub={peak ? t(`busiest day ${day(peak.day)}: ${n(peak.lookups)}`, `en yoğun gün ${day(peak.day)}: ${n(peak.lookups)}`) : undefined} />
+        <Stat label={t("List downloads", "Liste indirme")} value={n(downloads)} sub={t(`${data.feeds.length} different files`, `${data.feeds.length} farklı dosya`)} />
+        <Stat label={t("Looked up but unknown", "Sorgulanan ama kayıtsız")} value={`${n(data.unknown.length)}${data.unknown.length >= 50 ? "+" : ""}`}
+              sub={t(`${n(popular.length)} by more than one visitor`, `${n(popular.length)} tanesini birden çok ziyaretçi sordu`)} />
       </div>
 
-      <h2>{t("Looked Up, Not in the Database", "Sorgulanan Ama Veritabanında Olmayan")}</h2>
-      <p className="muted">{t(
-        `Names with at least ${data.min_callers} different visitors on one day are added and scanned automatically (a daily cap applies). "Visitors" adds up each day's distinct visitors.`,
-        `Aynı gün en az ${data.min_callers} farklı ziyaretçinin sorguladığı adlar kendiliğinden eklenip taranır (günlük üst sınır var). "Ziyaretçi" her günün farklı ziyaretçi sayısının toplamıdır.`)}</p>
-      {data.unknown.length === 0 ? empty : (
-        <div className="panel"><table>
-          <thead><tr><th>{t("Domain", "Alan adı")}</th><th className="num">{visitors}</th><th className="num">{t("Lookups", "Sorgu")}</th>
-            <th className="num">{t("Days", "Gün")}</th><th></th></tr></thead>
-          <tbody>{data.unknown.map((d) => (
-            <tr key={d.domain}><td className="mono">{d.domain}</td><td className="num">{n(d.callers)}</td>
-              <td className="num">{n(d.lookups)}</td><td className="num">{d.days}</td>
-              <td>{added.has(d.domain) ? <span className="muted">{t("Added", "Eklendi")}</span>
-                : canAdd && <button className="secondary btn-sm" onClick={() => add(d.domain)}>{t("Add and Scan", "Ekle ve Tara")}</button>}</td></tr>
-          ))}</tbody>
-        </table></div>
-      )}
+      {data.daily.length > 1 && (
+        <section className="panel"><h2>{t("Per day", "Günlük")}</h2>
+          <Legend series={[{ name: lookupsName, tone: "a" }, { name: domainsName, tone: "b" }]} />
+          <LineChart label={t("Lookups per day", "Günlük sorgu")} labels={data.daily.map((d) => day(d.day))}
+            series={[{ name: lookupsName, tone: "a", values: data.daily.map((d) => d.lookups) }, { name: domainsName, tone: "b", values: data.daily.map((d) => d.domains) }]}
+            tip={(i) => (<><strong>{day(data.daily[i].day)}</strong>
+              <div><i className="key key-a" />{lookupsName}: {n(data.daily[i].lookups)}</div>
+              <div><i className="key key-b" />{domainsName}: {n(data.daily[i].domains)}</div></>)} />
+          <details className="admin-how"><summary>{t("As a table", "Tablo olarak")}</summary><table>
+            <thead><tr><th>{t("Day", "Gün")}</th><th className="num">{lookupsName}</th><th className="num">{domainsName}</th></tr></thead>
+            <tbody>{[...data.daily].reverse().map((d) => (
+              <tr key={d.day}><td>{day(d.day)}</td><td className="num">{n(d.lookups)}</td><td className="num">{n(d.domains)}</td></tr>))}</tbody>
+          </table></details></section>)}
 
-      <h2>{t("Most Looked-Up Known Sites", "En Çok Sorgulanan Kayıtlı Siteler")}</h2>
-      {data.known.length === 0 ? empty : (
-        <div className="panel"><table>
-          <thead><tr><th>{t("Domain", "Alan adı")}</th><th>{t("Category", "Kategori")}</th><th className="num">{visitors}</th>
-            <th className="num">{t("Lookups", "Sorgu")}</th></tr></thead>
-          <tbody>{data.known.map((d) => (
-            <tr key={d.domain}><td><Link className="mono" href={`/domain/${encodeURIComponent(d.domain)}`}>{d.domain}</Link></td>
-              <td>{d.primary ?? <span className="muted">{d.classification_status}</span>}</td>
-              <td className="num">{n(d.callers)}</td><td className="num">{n(d.lookups)}</td></tr>
-          ))}</tbody>
-        </table></div>
-      )}
+      <div className="two">
+        <section className="panel"><h2>{t("Most looked-up sites", "En çok sorgulanan siteler")}</h2>
+          {data.known.length === 0 ? empty : <BarRows limit={12} more={(k) => t(`Show all ${k}`, `Tümünü göster (${k})`)} rows={data.known.map((d) => ({
+            key: d.domain, value: d.callers, note: t(`${n(d.lookups)} lookups`, `${n(d.lookups)} sorgu`),
+            name: <><Link className="mono" href={`/domain/${encodeURIComponent(d.domain)}`}>{d.domain}</Link> <small className="muted">{d.primary ? categoryName(locale, d.primary, d.primary) : d.classification_status}</small></> }))} />}
+          <p className="muted small">{t("Bars: visitors, each day's distinct visitors added up.", "Çubuk: ziyaretçi sayısı, her günün farklı ziyaretçilerinin toplamı.")}</p></section>
+        <section className="panel"><h2>{t("Most used lists", "En çok kullanılan listeler")}</h2>
+          {data.feeds.length === 0 ? empty : <BarRows limit={12} more={(k) => t(`Show all ${k}`, `Tümünü göster (${k})`)} rows={[...data.feeds].sort((x, y) => y.callers - x.callers).map((f) => ({
+            key: f.feed, value: f.callers, note: t(`${n(f.downloads)} requests`, `${n(f.downloads)} istek`), name: <span className="mono">{f.feed}</span> }))} />}
+          <p className="muted small">{t("Bars: visitors. Requests also count firewalls that only ask whether a list changed.",
+            "Çubuk: ziyaretçi sayısı. İstek sayısına, yalnız listenin değişip değişmediğini soran güvenlik duvarları da dahildir.")}</p></section>
+      </div>
 
-      <h2>{t("List Downloads", "Liste İndirmeleri")}</h2>
-      <p className="muted">{t("Requests include the \"not modified\" checks of firewalls that poll a list; the visitor count is the better measure of how many use it.",
-        "İstek sayısına, listeyi düzenli yoklayan güvenlik duvarlarının \"değişmedi\" kontrolleri de dahildir; kaç kişinin kullandığını ziyaretçi sayısı daha iyi gösterir.")}</p>
-      {data.feeds.length === 0 ? empty : (
-        <div className="panel"><table>
-          <thead><tr><th>{t("List", "Liste")}</th><th className="num">{visitors}</th><th className="num">{t("Requests", "İstek")}</th></tr></thead>
-          <tbody>{data.feeds.map((f) => (
-            <tr key={f.feed}><td className="mono">{f.feed}</td><td className="num">{n(f.callers)}</td><td className="num">{n(f.downloads)}</td></tr>
-          ))}</tbody>
-        </table></div>
-      )}
-
-      {data.daily.length > 0 && (<>
-        <h2>{t("Per Day", "Günlük")}</h2>
-        <div className="panel"><table>
-          <thead><tr><th>{t("Day", "Gün")}</th><th className="num">{t("Lookups", "Sorgu")}</th><th className="num">{t("Distinct domains", "Farklı alan adı")}</th></tr></thead>
-          <tbody>{[...data.daily].reverse().map((d) => (
-            <tr key={d.day}><td>{d.day}</td><td className="num">{n(d.lookups)}</td><td className="num">{n(d.domains)}</td></tr>
-          ))}</tbody>
-        </table></div>
-      </>)}
+      <section className="panel"><h2>{t("Looked up, not in the database", "Sorgulanan ama veritabanında olmayan")}</h2>
+        <p className="muted">{t(`Names at least ${data.min_callers} visitors ask for on one day are added and scanned by themselves. Add others here when you want them.`,
+          `Aynı gün en az ${data.min_callers} ziyaretçinin sorduğu adlar kendiliğinden eklenip taranır. İstediğiniz diğerlerini buradan ekleyebilirsiniz.`)}</p>
+        {data.unknown.length === 0 ? empty : (<>
+          {list.length > 0 && <div className="cards-sm"><table>
+            <thead><tr><th>{t("Domain", "Alan adı")}</th><th className="num">{t("Visitors", "Ziyaretçi")}</th><th className="num">{lookupsName}</th>
+              <th className="num">{t("Days", "Gün")}</th><th></th></tr></thead>
+            <tbody>{list.map((d) => (
+              <tr key={d.domain}><td className="mono card-title">{d.domain}</td><td className="num" data-label={t("Visitors", "Ziyaretçi")}>{n(d.callers)}</td>
+                <td className="num" data-label={lookupsName}>{n(d.lookups)}</td><td className="num" data-label={t("Days", "Gün")}>{d.days}</td>
+                <td className="card-actions">{added.has(d.domain) ? <span className="badge ok">{t("Added", "Eklendi")}</span>
+                  : canAdd && <button className="secondary btn-sm" onClick={() => add(d.domain)}>{t("Add and scan", "Ekle ve tara")}</button>}</td></tr>))}</tbody>
+          </table></div>}
+          {once > 0 && !allUnknown && <button type="button" className="secondary btn-sm" onClick={() => setAllUnknown(true)}>
+            {t(`Show ${n(once)} more, each asked by one visitor`, `Birer ziyaretçinin sorduğu ${n(once)} adı da göster`)}</button>}</>)}
+      </section>
     </div>
   );
 }
