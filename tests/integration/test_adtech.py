@@ -1,7 +1,9 @@
+import re
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from backend.app import adtech
@@ -139,6 +141,74 @@ def feed(store, engine, name):
     return None if key is None else store.get(key).decode()
 
 
+TRACKERS = {
+    # every site loads the telemetry host, one also shows a picture from the site people visit
+    "visualstudio.com": [["dc.services.visualstudio.com"]] * 4 + [["dc.services.visualstudio.com",
+                                                                   "www.visualstudio.com", "visualstudio.com"]],
+    # a random collector per page under one analytics name
+    "bik.gov.tr": [["cdn.p.analitik.bik.gov.tr", f"v2-{i}.collector.p.analitik.bik.gov.tr"] for i in range(5)],
+    "plausible.io": [["plausible.io"]] * 5,                    # the bare name is the service
+    "newrelic.com": [["js-agent.newrelic.com"]] * 4 + [["odd.newrelic.com"]],
+}
+
+
+@pytest.fixture
+def trackers(client, engine, admin):
+    for i, name in enumerate(TR_SITES[:5]):
+        scanned(client, engine, admin, name, {h: ["script"] for per_site in TRACKERS.values() for h in per_site[i]})
+
+
+def test_a_tracker_blocks_only_the_hosts_sites_load(trackers, engine):
+    for name in TRACKERS:
+        decide(engine, name, "tracking", origin="auto", confidence=0.95, narrow=True)
+    with Session(engine) as s:
+        listed = {h.name: h for h in adtech.public_rows(s)}
+        assert {n: h.scope for n, h in listed.items()} == {"visualstudio.com": "hosts", "bik.gov.tr": "hosts",
+                                                           "plausible.io": "registrable", "newrelic.com": "hosts"}
+        assert adtech.blocks(s, list(listed.values())) == {
+            "visualstudio.com": ["dc.services.visualstudio.com"],    # never its own front page
+            "bik.gov.tr": ["p.analitik.bik.gov.tr"],
+            "plausible.io": ["plausible.io"],
+            "newrelic.com": ["js-agent.newrelic.com"]}               # one site alone does not add a host
+        exact = adtech.blocks(s, list(listed.values()), exact=True)
+        assert exact["bik.gov.tr"] == ["cdn.p.analitik.bik.gov.tr", "p.analitik.bik.gov.tr"]
+        assert exact["visualstudio.com"] == ["dc.services.visualstudio.com"]
+        # half a year later no site has loaded them
+        assert adtech.blocks(s, [listed["newrelic.com"]], now=datetime.now(UTC) + timedelta(days=180)) == {
+            "newrelic.com": []}
+
+
+def test_a_person_who_picks_the_whole_name_gets_it(trackers, engine):
+    decide(engine, "newrelic.com", "tracking", origin="auto", narrow=True)
+    decide(engine, "newrelic.com", "tracking")
+    decide(engine, "bik.gov.tr", "ads", narrow=True)  # ad networks are listed whole
+    with Session(engine) as s:
+        assert adtech.listed_names(s) == {"tr-ads": ["bik.gov.tr"], "tr-trackers": ["newrelic.com"]}
+
+
+def test_ad_hosts_are_spelled_out_for_exact_formats(client, engine, admin):
+    for i, name in enumerate(TR_SITES[:5]):
+        scanned(client, engine, admin, name, {"ad.doubleclick.net": ["script"], f"r{i}.frame.doubleclick.net": ["document"]})
+    decide(engine, "doubleclick.net", "ads", origin="auto", narrow=True)
+    with Session(engine) as s:
+        assert adtech.listed_names(s)["tr-ads"] == ["doubleclick.net"]
+        assert adtech.listed_names(s, exact=True)["tr-ads"] == ["ad.doubleclick.net", "doubleclick.net"]
+
+
+def test_migration_narrows_the_trackers_listed_whole(trackers, engine):
+    for name in TRACKERS:
+        decide(engine, name, "tracking", origin="auto")
+    decide(engine, "newrelic.com", "tracking")  # a person's choice stays
+    path = Path(__file__).parents[2] / "database/migrations/versions/20261228_0025_adtech_hosts_scope.py"
+    update = re.search(r'op\.execute\("""(.*?)"""\)', path.read_text(), re.S)[1]
+    with Session(engine) as s, s.begin():
+        s.execute(text(update))
+    with Session(engine) as s:
+        assert {h.name: h.scope for h in adtech.public_rows(s)} == {
+            "visualstudio.com": "hosts", "bik.gov.tr": "hosts", "plausible.io": "registrable",
+            "newrelic.com": "registrable"}
+
+
 def test_feeds_only_when_published(measured, engine):
     decide(engine, "adnet.com.tr", "ads")
     decide(engine, "mc.yandex.ru", "tracking")
@@ -153,7 +223,8 @@ def test_feeds_only_when_published(measured, engine):
     assert [ln for ln in ads.splitlines() if not ln.startswith("!")] == ["||adnet.com.tr^"]
     assert "0.0.0.0 mc.yandex.ru" in feed(store, engine, "tr-trackers.hosts")
     dns = [ln for ln in feed(store, engine, "profile-dns.txt").splitlines() if not ln.startswith("#")]
-    assert dns == ["adnet.com.tr", "mc.yandex.ru"]
+    assert dns == ["adnet.com.tr", "ads.adnet.com.tr", "mc.yandex.ru"]  # a plain list blocks only what it spells
+    assert "0.0.0.0 ads.adnet.com.tr" in feed(store, engine, "tr-ads.hosts")
 
 
 def test_admin_api(measured, client, admin, make_key):
@@ -196,9 +267,14 @@ def test_public_list_and_custom_feed(measured, client, admin, monkeypatch):
     assert body["license"] == "CC0-1.0" and "audits" in body["decided_by"]
     assert [(e["name"], e["list"], e["turkish_sites"]) for e in body["entries"]] == [
         ("adnet.com.tr", "tr-ads", 5), ("mc.yandex.ru", "tr-trackers", 5)]
-    text = client.get("/api/v1/feeds/custom.txt?security=false&ads=true&trackers=true").text
-    assert [ln for ln in text.splitlines() if not ln.startswith("#")] == ["adnet.com.tr", "mc.yandex.ru"]
-    assert "custom profile (ads, trackers)" in text
+    plain = client.get("/api/v1/feeds/custom.txt?security=false&ads=true&trackers=true").text
+    assert [ln for ln in plain.splitlines() if not ln.startswith("#")] == ["adnet.com.tr", "ads.adnet.com.tr",
+                                                                          "mc.yandex.ru"]
+    rules = client.get("/api/v1/feeds/custom.adblock?security=false&ads=true").text
+    assert [ln for ln in rules.splitlines() if not ln.startswith("!")] == ["||adnet.com.tr^"]
+    assert [(e["scope"], e["blocks"]) for e in body["entries"]] == [("registrable", ["adnet.com.tr"]),
+                                                                    ("host", ["mc.yandex.ru"])]
+    assert "custom profile (ads, trackers)" in plain
     only_ads = client.get("/api/v1/feeds/custom.txt?security=false&ads=true").text
     assert "mc.yandex.ru" not in only_ads
 

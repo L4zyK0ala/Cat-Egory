@@ -31,7 +31,8 @@ Kind = Literal["ads", "popunder", "tracking", "infrastructure", "ignore"]
 
 class DecisionOut(BaseModel):
     name: str
-    scope: Literal["registrable", "host"]
+    scope: Literal["registrable", "host", "hosts"] = Field(
+        description="registrable: the name and every subdomain; host: one host; hosts: those under it that sites load")
     kind: Kind
     status: Literal["listed", "rejected", "withdrawn"]
     decided_at: datetime
@@ -108,6 +109,7 @@ class FullDecisionOut(DecisionOut):
 
 
 class AuditRow(FullDecisionOut):
+    blocks: list[str] = Field(description="the names the lists write for it, each with its subdomains")
     judgement: JudgementOut | None = None
 
 
@@ -217,8 +219,10 @@ def undecide(body: WithdrawIn, request: Request, principal: Principal = Depends(
 def audit_list(_: Principal = Depends(require("scans:read")), session: Session = Depends(get_session)) -> AuditOut:
     done, rows = adtech_auto.audit_sample(session, now=datetime.now(UTC))
     judged = adtech_auto.latest(session, [h.registrable for h in rows])
+    names = adtech.blocks(session, [h for h in rows if h.status == "listed"])
     return AuditOut(weekly=adtech_auto.AUDIT_WEEKLY, done_this_week=done, **adtech_auto.audit_stats(session),
-                    rows=[AuditRow(**_out(h).model_dump(), judgement=_judgement(judged.get(h.registrable)))
+                    rows=[AuditRow(**_out(h).model_dump(), blocks=names.get(h.name, []),
+                                   judgement=_judgement(judged.get(h.registrable)))
                           for h in rows])
 
 
@@ -238,7 +242,11 @@ def audit_verdict(body: AuditIn, request: Request, principal: Principal = Depend
 
 class PublicEntry(BaseModel):
     name: str
-    scope: Literal["registrable", "host"] = Field(description="registrable: the name and every subdomain")
+    scope: Literal["registrable", "host", "hosts"] = Field(
+        description="registrable: the name and every subdomain; host: one host; hosts: only the hosts under it that "
+                    "sites load, because the name itself is a site people visit")
+    blocks: list[str] = Field(description="the names the lists write for it, each with its subdomains (the txt and "
+                                          "hosts files spell out the hosts seen)")
     list: Literal["tr-ads", "tr-trackers"]
     kind: Literal["ads", "popunder", "tracking"]
     listed_at: datetime
@@ -271,9 +279,12 @@ def public_list(session: Session = Depends(get_session)) -> PublicOut:
     if not get_settings().adtech_lists:
         raise ApiError(404, "not_found", "the ad and tracker lists are not published yet")
     entries = []
-    for h in adtech.public_rows(session):
+    rows = adtech.public_rows(session)
+    names = adtech.blocks(session, rows)
+    for h in rows:
         ev = h.evidence or {}
-        entries.append(PublicEntry(name=h.name, scope=h.scope, list="tr-trackers" if h.kind == "tracking" else "tr-ads",
+        entries.append(PublicEntry(name=h.name, scope=h.scope, blocks=names[h.name],
+                                   list="tr-trackers" if h.kind == "tracking" else "tr-ads",
                                    kind=h.kind, listed_at=h.decided_at, turkish_sites=int(ev.get("turkish_sites") or 0),
                                    request_types=list(ev.get("kinds") or []), decided_by=h.origin,
                                    confidence=None if h.confidence is None else float(h.confidence),

@@ -192,9 +192,19 @@ def adblock(meta: Meta, title: str, domains: list[str], license: str = OWN_DATA_
             + "".join(f"||{d}^\n" for d in domains)).encode()
 
 
-def list_files(meta: Meta, name: str, title: str, domains: list[str], license: str = OWN_DATA_LICENSE) -> list[FeedFile]:
-    return [FeedFile(f"{name}.{ext}", fmt(meta, title, domains, license), len(domains), license)
-            for ext, fmt in (("txt", txt), ("hosts", hosts), ("rpz", rpz), ("adblock", adblock))]
+FORMATS = {"txt": txt, "hosts": hosts, "rpz": rpz, "adblock": adblock}
+EXACT_FORMATS = frozenset({"txt", "hosts"})  # block only the names they spell, not the subdomains
+
+
+def list_files(meta: Meta, name: str, title: str, domains: list[str], license: str = OWN_DATA_LICENSE,
+               exact: list[str] | None = None) -> list[FeedFile]:
+    """The four files of one list. ``exact``: the names for the formats that do not cover subdomains, when they
+    differ (backend/app/adtech.py ``blocks``)."""
+    files = []
+    for ext, fmt in FORMATS.items():
+        names = exact if exact is not None and ext in EXACT_FORMATS else domains
+        files.append(FeedFile(f"{name}.{ext}", fmt(meta, title, names, license), len(names), license))
+    return files
 
 
 def csv_all(meta: Meta, rows) -> bytes:
@@ -254,16 +264,17 @@ def next_version(session: Session, now: datetime) -> str:
 def adtech_files(session: Session, meta: Meta, every_threat: list[str]) -> list[FeedFile]:
     """The Türkiye ad and tracker lists (backend/app/adtech.py): names the automatic pipeline (adtech_auto.py) or a
     person listed, CC0 like the threat lists. ``profile-dns`` adds the security threats, so one subscription blocks
-    ads, trackers and threats."""
+    ads, trackers and threats. The txt and hosts files spell out every host sites load; the other two need only the
+    names above them."""
     from backend.app.adtech import DNS_PROFILE, FEEDS, listed_names
 
-    names = listed_names(session)
+    names, exact = listed_names(session), listed_names(session, exact=True)
     files = []
     for feed, (title, _) in FEEDS.items():
-        files += list_files(meta, feed, title, names[feed], THREAT_LICENSE)
+        files += list_files(meta, feed, title, names[feed], THREAT_LICENSE, exact[feed])
     dns_name, dns_title = DNS_PROFILE
-    together = sorted(set(every_threat).union(*names.values()))
-    return files + list_files(meta, dns_name, dns_title, together, THREAT_LICENSE)
+    together, together_exact = (sorted(set(every_threat).union(*n.values())) for n in (names, exact))
+    return files + list_files(meta, dns_name, dns_title, together, THREAT_LICENSE, together_exact)
 
 
 def render(session: Session, taxonomy: Taxonomy, meta: Meta, *, adtech: bool = False) -> list[FeedFile]:

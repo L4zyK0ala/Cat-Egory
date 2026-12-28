@@ -27,6 +27,12 @@ release may contain breaking changes.
   made on, a listed name can be withdrawn, and one no site has loaded for 90 days is withdrawn on its own.
   `/feeds/adtech` and `GET /api/v1/adtech` list every entry with its evidence and where to report a mistake; the
   custom builder takes `ads=true` and `trackers=true`. Off until `CATEGORY_ADTECH_LISTS=true`.
+- **A tracker is listed by the hosts sites load, an ad network whole.** Read before publishing, the first 258 automatic
+  entries were all whole names, among them `visualstudio.com` for its telemetry host and `bik.gov.tr` for its
+  analytics: the breakage test opens the sites that load a name, not the name's own site. A tracker is now blocked only
+  on the hosts seen under it, unless sites load the bare name itself. Migration 0025 converts the entries made before.
+- The `.txt` and `.hosts` files of the ad and tracker lists spell out the hosts sites load. These formats do not cover
+  subdomains, so `doubleclick.net` alone would have blocked none of the ads served from `ad.doubleclick.net`.
 - Every list file names its homepage and update interval (`Homepage:`, `Expires: 1 day`), which AdGuard, uBlock
   Origin and Pi-hole front ends read. The headers reach a file with its next content change.
 

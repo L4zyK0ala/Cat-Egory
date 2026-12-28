@@ -338,7 +338,7 @@ def judge_result(session: Session, settings: Settings, result: dict, *, now: dat
         # for a breakage test that could not tell (the name's requests did not come that visit), never for a broken one
         tested = verdict == "ok" or (kind == "ads" and verdict == "inconclusive" and listing >= 1)
         if kind in LISTED_KINDS and sure and tested:
-            decide(session, j.name, kind, now=now, note=note, origin="auto", confidence=confidence)
+            decide(session, j.name, kind, now=now, note=note, origin="auto", confidence=confidence, narrow=True)
             j.outcome = "listed"
         elif kind == "infrastructure" and sure:
             decide(session, j.name, "infrastructure", now=now, note=note, origin="auto", confidence=confidence)
@@ -405,7 +405,7 @@ def record_audit(session: Session, name: str, verdict: str, *, now: datetime, ki
                  principal=principal, request_id=request_id)
     if verdict == "wrong":
         if kind:
-            decide(session, name, kind, now=now, principal=principal, request_id=request_id,
+            decide(session, name, kind, now=now, principal=principal, request_id=request_id, narrow=True,
                    note=f"audit: the automatic {row.kind} was wrong")
         elif row.status == "listed":
             withdraw(session, name, now=now, principal=principal, request_id=request_id,

@@ -19,16 +19,14 @@ from database.publication import OWN_DATA_LICENSE, publishable
 from database.session import get_session
 from feeds.builder import (
     BUSINESS_CATEGORIES,
+    EXACT_FORMATS,
     FAMILY_CATEGORIES,
     FEED_NAME_RE,
+    FORMATS,
     MEDIA_TYPES,
     THREAT_LICENSE,
     THREAT_SOURCES,
     Meta,
-    adblock,
-    hosts,
-    rpz,
-    txt,
 )
 from threats.records import domain_scoped, listed
 
@@ -83,7 +81,6 @@ def index(response: Response, session: Session = Depends(get_session)) -> list[F
                     generated_at=r.generated_at.isoformat()) for r in _latest(session)]
 
 
-_CUSTOM_FORMATS = {"txt": txt, "hosts": hosts, "rpz": rpz, "adblock": adblock}
 _MAX_CUSTOM_CATS = 25
 
 
@@ -107,9 +104,10 @@ def _active_own_threat_domains(session: Session) -> set[str]:
 
 
 def _collect_custom_domains(session: Session, cats: str, security: bool, ads: bool = False,
-                            trackers: bool = False) -> tuple[list[str], list[str], bool]:
+                            trackers: bool = False, exact: bool = False) -> tuple[list[str], list[str], bool]:
     """Validate category ids and return ``(sorted_domains, canonical_requested_cats, has_content_cats)``.
-    ``ads`` / ``trackers`` add the Türkiye ad and tracker lists (backend/app/adtech.py) once they are published."""
+    ``ads`` / ``trackers`` add the Türkiye ad and tracker lists (backend/app/adtech.py) once they are published,
+    with every host spelled out for the formats that do not cover subdomains (``exact``)."""
     tax = default_taxonomy()
     valid_content = set(tax.assignable_ids("content"))
     valid_risk = set(tax.assignable_ids("risk"))
@@ -163,23 +161,24 @@ def _collect_custom_domains(session: Session, cats: str, security: bool, ads: bo
     if ads or trackers:
         from ..adtech import listed_names
 
-        names = listed_names(session)
+        names = listed_names(session, exact=exact)
         domains |= set(names["tr-ads"] if ads else []) | set(names["tr-trackers"] if trackers else [])
     return sorted(domains), requested, bool(content_cats)
 
 
 def _render_custom(session: Session, fmt: str, cats: str, security: bool, ads: bool = False,
                    trackers: bool = False) -> tuple[bytes, str]:
-    if fmt not in _CUSTOM_FORMATS:
+    if fmt not in FORMATS:
         raise ApiError(404, "not_found", "unsupported format (use txt, hosts, rpz or adblock)")
-    ordered, requested, has_content = _collect_custom_domains(session, cats, security, ads, trackers)
+    ordered, requested, has_content = _collect_custom_domains(session, cats, security, ads, trackers,
+                                                              exact=fmt in EXACT_FORMATS)
     tax = default_taxonomy()
     now = datetime.now(UTC).replace(minute=0, second=0, microsecond=0)
     parts = (["security"] if security else []) + (["ads"] if ads else []) + (["trackers"] if trackers else []) + requested
     title = f"custom profile ({', '.join(parts)})"
     lic = OWN_DATA_LICENSE if has_content else THREAT_LICENSE
     meta = Meta(version=f"{now.strftime('%Y.%m.%d')}.1", generated_at=now, taxonomy_version=tax.version)
-    body = _CUSTOM_FORMATS[fmt](meta, title, ordered, license=lic)
+    body = FORMATS[fmt](meta, title, ordered, license=lic)
     etag = f'"{hashlib.sha256(body).hexdigest()}"'
     return body, etag
 

@@ -9,7 +9,7 @@ import { intl } from "@/lib/i18n";
 // Türkiye ad and tracker lists (backend/app/adtech.py). The automatic pipeline (backend/app/adtech_auto.py) decides
 // most names; a person decides over it at any time and audits a weekly random sample of its decisions.
 type Kind = "ads" | "popunder" | "tracking" | "infrastructure" | "ignore";
-type Decision = { name: string; scope: "registrable" | "host"; kind: Kind; status: "listed" | "rejected" | "withdrawn";
+type Decision = { name: string; scope: "registrable" | "host" | "hosts"; kind: Kind; status: "listed" | "rejected" | "withdrawn";
   decided_at: string; note: string | null; origin: "person" | "auto"; confidence: number | null;
   audit_verdict: "right" | "wrong" | null };
 type SiteCheck = { site: string; result: string; why?: string; text_kept?: number; links_kept?: number;
@@ -24,7 +24,7 @@ type Row = { name: string; sites: number; turkish_sites: number; hosts: number; 
 type Data = { days: number; since: string; turkish_only: boolean; min_sites: number; sites: number;
   turkish_sites: number; names: number; candidates: number; lists_published: boolean; auto: boolean;
   audit_left: number; rows: Row[] };
-type AuditRow = Decision & { evidence: Record<string, unknown>; judgement: Judgement | null };
+type AuditRow = Decision & { evidence: Record<string, unknown>; blocks: string[]; judgement: Judgement | null };
 type Audit = { weekly: number; done_this_week: number; automatic: number; audited: number; right: number;
   wrong: number; rows: AuditRow[] };
 type View = "candidates" | "all" | "decided" | "audit";
@@ -88,6 +88,8 @@ function Decided({ api, d, onDone }: { api: string; d: Decision; onDone: (msg: s
   return (
     <div className="row small">
       <span className="mono">{d.name}</span>
+      {d.scope === "hosts" && <span className="badge" title={t("The name itself is a site people visit", "Adın kendisi ziyaret edilen bir site")}>
+        {t("only the hosts sites load", "yalnız yüklenen alt adlar")}</span>}
       <span className={`badge ${badge}`}>{label ? t(label.en, label.tr) : d.kind} · {
         d.status === "listed" ? t("listed", "listede") : d.status === "withdrawn" ? t("withdrawn", "geri çekildi")
           : t("never listed", "listelenmez")}</span>
@@ -232,6 +234,9 @@ function AuditView({ api }: { api: string }) {
               <tr key={d.name}>
                 <td><span className="mono">{d.name}</span><br /><span className="mono muted small">{hosts.join(" ")}</span></td>
                 <td>{label ? t(label.en, label.tr) : d.kind} {pct(d.confidence)}
+                  {d.status === "listed" && <div className="small">{t("Blocks", "Engellenen")}: <span className="mono">
+                    {d.blocks.slice(0, 6).join(" ")}{d.blocks.length > 6 ? ` +${d.blocks.length - 6}` : ""}</span>
+                    {d.scope !== "host" && t(" and their subdomains", " ve alt adları")}</div>}
                   <div className="muted small">{d.judgement?.ai_reason}</div></td>
                 <td className="small">
                   {t(`${d.evidence.turkish_sites ?? "?"} Turkish sites`, `${d.evidence.turkish_sites ?? "?"} Türk sitesi`)}

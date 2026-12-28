@@ -14,13 +14,17 @@ week) or by a person (admin "Dış alan adları" tab), whose decision always win
   ``infrastructure`` / ``ignore`` -> never listed and no longer a candidate. Each keeps the measurement it was made
   on. A listed name can be withdrawn (a reported false positive), and one no site has loaded for
   ``adtech_stale_days`` is withdrawn on its own (``expire_stale``), so dead entries do not pile up.
+* **What a listed name blocks** (``scope``, ``blocks``): ``registrable`` the name and everything under it, ``host``
+  one host, ``hosts`` only the hosts under the name that sites load, never its own front page. The pipeline lists a
+  tracker as ``hosts`` unless sites load the bare name itself: ``dc.services.visualstudio.com`` is telemetry, the rest
+  of ``visualstudio.com`` is where people work. Ad networks are listed whole, they open new hosts all the time.
 * **Feeds** (feeds/builder.py, once ``adtech_lists`` is on): ``tr-ads``, ``tr-trackers`` and ``profile-dns`` (both
   plus the security threats), CC0 like the threat lists.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import distinct, func, select
 from sqlalchemy.orm import Session
@@ -36,6 +40,8 @@ KINDS = (*LISTED_KINDS, "infrastructure", "ignore")
 FEEDS = {"tr-ads": ("Turkish ads", ("ads", "popunder")), "tr-trackers": ("Turkish trackers", ("tracking",))}
 DNS_PROFILE = ("profile-dns", "DNS filter (Turkish ads, trackers and security threats)")
 DAYS = 30
+BLOCK_DAYS = 90       # hosts under a listed name count for the lists this long after a site last loaded them
+MIN_HOST_SITES = 2    # ... and on this many sites: ad frames have a new random host on every page
 
 # Request types that cannot carry an ad or a tracker on their own: a name seen only with these is not a candidate.
 QUIET_KINDS = frozenset({"font", "stylesheet", "manifest", "media", "texttrack"})
@@ -135,7 +141,7 @@ def review_rows(session: Session, *, now: datetime, min_sites: int, days: int = 
 
 def measure(session: Session, name: str, scope: str, *, now: datetime, days: int = DAYS) -> dict:
     """What the measurement says about one name now: the evidence a decision keeps."""
-    where = ThirdPartyHost.registrable == name if scope == "registrable" else ThirdPartyHost.host == name
+    where = ThirdPartyHost.host == name if scope == "host" else ThirdPartyHost.registrable == name
     tr = turkish_site()
     row = session.execute(
         select(func.count(distinct(ThirdPartyHost.domain_id)),
@@ -157,10 +163,23 @@ def _snapshot(h: AdtechHost | None) -> dict | None:
                                    "origin": h.origin, "confidence": None if h.confidence is None else float(h.confidence)}
 
 
+def _loaded_itself(session: Session, name: str, *, now: datetime, days: int = DAYS) -> bool:
+    """Whether at least half of the sites that load something under ``name`` load it from the bare name (or its
+    www): then the name itself is the service (``plausible.io/js/script.js``), not a site with a tracker host."""
+    bare = ThirdPartyHost.host.in_([name, f"www.{name}"])
+    every, itself = session.execute(
+        select(func.count(distinct(ThirdPartyHost.domain_id)),
+               func.count(distinct(ThirdPartyHost.domain_id)).filter(bare))
+        .where(ThirdPartyHost.registrable == name, ThirdPartyHost.last_seen >= now - timedelta(days=days))).one()
+    return itself * 2 >= every
+
+
 def decide(session: Session, raw_name: str, kind: str, *, now: datetime, principal=None, note: str | None = None,
-           request_id: str | None = None, origin: str = "person", confidence: float | None = None) -> AdtechHost:
+           request_id: str | None = None, origin: str = "person", confidence: float | None = None,
+           narrow: bool = False) -> AdtechHost:
     """A decision on a name (the registrable name, or one host under it): a person's, or the automatic pipeline's
-    (``origin="auto"``, backend/app/adtech_auto.py). Deciding again replaces it; an audit verdict stays."""
+    (``origin="auto"``, backend/app/adtech_auto.py). ``narrow``: a tracker's whole name becomes only the hosts under
+    it that sites load, unless they load the bare name. Deciding again replaces it; an audit verdict stays."""
     if kind not in KINDS:
         raise AdtechError("invalid_kind", f"kind must be one of {', '.join(KINDS)}")
     name, registrable = _name(raw_name)
@@ -170,11 +189,14 @@ def decide(session: Session, raw_name: str, kind: str, *, now: datetime, princip
     evidence = measure(session, name, scope, now=now)
     if not evidence["sites"]:
         raise AdtechError("not_measured", f"no scanned site loaded {name} in the last {DAYS} days")
+    if narrow and kind == "tracking" and scope == "registrable" and not _loaded_itself(session, name, now=now):
+        scope = "hosts"
     row = session.scalar(select(AdtechHost).where(AdtechHost.name == name).with_for_update())
     before = _snapshot(row)
     if row is None:
         row = AdtechHost(name=name, registrable=registrable, scope=scope, decided_at=now)
         session.add(row)
+    row.scope = scope
     row.kind, row.status = kind, "listed" if kind in LISTED_KINDS else "rejected"
     row.evidence, row.note, row.decided_at, row.updated_at = evidence, (note or None), now, now
     row.origin, row.confidence = origin, confidence
@@ -220,7 +242,7 @@ def expire_stale(session: Session, *, now: datetime, days: int) -> int:
                                                 ThirdPartyHost.last_seen >= since).exists()
     stale = session.scalars(select(AdtechHost).where(
         AdtechHost.status == "listed", AdtechHost.decided_at < since,
-        ~((AdtechHost.scope == "registrable") & seen_whole), ~((AdtechHost.scope == "host") & seen_host))
+        ~((AdtechHost.scope != "host") & seen_whole), ~((AdtechHost.scope == "host") & seen_host))
         .with_for_update()).all()
     for row in stale:
         before = _snapshot(row)
@@ -231,11 +253,71 @@ def expire_stale(session: Session, *, now: datetime, days: int) -> int:
     return len(stale)
 
 
-def listed_names(session: Session) -> dict[str, list[str]]:
-    """Feed name -> the names on it, sorted."""
-    rows = session.execute(select(AdtechHost.kind, AdtechHost.name).where(AdtechHost.status == "listed")
-                           .order_by(AdtechHost.name)).all()
-    return {feed: [n for k, n in rows if k in kinds] for feed, (_, kinds) in FEEDS.items()}
+def _covers(name: str, hosts: dict[str, int]) -> dict[str, int]:
+    """The fewest names that cover ``hosts`` (host -> sites) without covering ``name`` itself: hosts that share the
+    label right under ``name`` become their longest common parent (171 random collectors under
+    ``p.analitik.bik.gov.tr`` are that one name)."""
+    groups: dict[str, list[str]] = {}
+    for host in hosts:
+        groups.setdefault(host[: -len(name) - 1].rsplit(".", 1)[-1], []).append(host)
+    out = {}
+    for members in groups.values():
+        shared = []
+        for labels in zip(*(reversed(h.split(".")) for h in members), strict=False):
+            if len(set(labels)) > 1:
+                break
+            shared.append(labels[0])
+        out[".".join(reversed(shared))] = sum(hosts[h] for h in members)
+    return out
+
+
+def _enough(names: dict[str, int]) -> set[str]:
+    """Those seen on ``MIN_HOST_SITES`` sites; the most loaded one at least."""
+    if not names:
+        return set()
+    return {n for n, sites in names.items() if sites >= MIN_HOST_SITES} or {min(names, key=lambda n: (-names[n], n))}
+
+
+def _hosts_under(session: Session, names: list[str], *, now: datetime) -> dict[str, dict[str, int]]:
+    """registrable name -> the hosts seen under it (the name itself included) -> on how many sites."""
+    out: dict[str, dict[str, int]] = {}
+    if names:
+        for reg, host, sites in session.execute(
+                select(ThirdPartyHost.registrable, ThirdPartyHost.host, func.count(distinct(ThirdPartyHost.domain_id)))
+                .where(ThirdPartyHost.registrable.in_(names), ThirdPartyHost.last_seen >= now - timedelta(days=BLOCK_DAYS))
+                .group_by(ThirdPartyHost.registrable, ThirdPartyHost.host)):
+            out.setdefault(reg, {})[host] = sites
+    return out
+
+
+def blocks(session: Session, rows: list[AdtechHost], *, exact: bool = False,
+           now: datetime | None = None) -> dict[str, list[str]]:
+    """Decision name -> the names a list writes for it. By default for formats where a name covers its subdomains
+    (AdGuard / uBlock, RPZ). ``exact``: for hosts files and plain lists, which block only the very name they spell, so
+    every host sites load is written too (``doubleclick.net`` alone would block nothing: ads come from
+    ``ad.doubleclick.net``)."""
+    seen = _hosts_under(session, [r.name for r in rows if r.scope != "host"], now=now or datetime.now(UTC))
+    out = {}
+    for r in rows:
+        if r.scope == "host":
+            out[r.name] = [r.name]
+            continue
+        under = seen.get(r.name, {})
+        if r.scope == "hosts":  # the name's own front page is a site people visit
+            under = {h: n for h, n in under.items() if h not in (r.name, f"www.{r.name}")}
+            names = _enough(_covers(r.name, under))
+        else:
+            names = {r.name}
+        out[r.name] = sorted(names | _enough(under) if exact else names)
+    return out
+
+
+def listed_names(session: Session, *, exact: bool = False) -> dict[str, list[str]]:
+    """Feed name -> the names it writes, sorted; ``exact`` as in ``blocks``."""
+    rows = public_rows(session)
+    names = blocks(session, rows, exact=exact)
+    return {feed: sorted({n for r in rows if r.kind in kinds for n in names[r.name]})
+            for feed, (_, kinds) in FEEDS.items()}
 
 
 def public_rows(session: Session) -> list[AdtechHost]:

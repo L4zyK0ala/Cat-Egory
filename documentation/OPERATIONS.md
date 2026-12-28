@@ -458,6 +458,13 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   30 days). Nothing is
   decided when the name's own page aims text at a model, nor over a person's decision. Each judgement is kept in
   `adtech_judgements` (the probe, the answer, the tokens).
+- **What a listed name blocks** (`adtech_hosts.scope`, worked out by `adtech.blocks` at each build): `registrable`
+  the name and its subdomains, `host` one host, `hosts` only the hosts under the name that sites load. The pipeline
+  lists a tracker as `hosts` unless at least half of its sites load the bare name (or its `www`): the telemetry of
+  `visualstudio.com` comes from `dc.services.visualstudio.com`, the rest is where people work. Ad networks are listed
+  whole. A person who picks the whole name in the tab lists it whole. Hosts under a listed name count when at least
+  two sites loaded them in the last 90 days (the most loaded one always). `.adblock` and `.rpz` cover subdomains, so
+  they carry the shortest names; `.txt` and `.hosts` block only what they spell, so they carry every such host too.
 - **Weekly audit** ("Haftalık denetim" in the tab's view picker, `GET/POST /api/v1/admin/adtech/audit`): 20 random
   automatic decisions a week, the same sample all week, with the evidence and the breakage test per site. *Doğru*
   records the verdict; *Yanlış* with a kind makes that the decision (a person's), without one it withdraws a listed

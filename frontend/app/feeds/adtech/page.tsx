@@ -7,7 +7,7 @@ import { getT } from "@/lib/locale";
 export const dynamic = "force-dynamic";
 
 // Every name on the Türkiye ad and tracker lists and why (backend/app/adtech.py, adtech_auto.py, GET /api/v1/adtech).
-type Entry = { name: string; scope: "registrable" | "host"; list: "tr-ads" | "tr-trackers";
+type Entry = { name: string; scope: "registrable" | "host" | "hosts"; blocks: string[]; list: "tr-ads" | "tr-trackers";
   kind: "ads" | "popunder" | "tracking"; listed_at: string; turkish_sites: number; request_types: string[];
   decided_by: "person" | "auto"; confidence: number | null; audited: "right" | "wrong" | null };
 type Out = { decided_by: string; license: string; entries: Entry[];
@@ -36,8 +36,8 @@ export default async function AdtechEntries() {
     <>
       <h1>{t("Ad and tracker lists: every entry", "Reklam ve izleyici listeleri: tüm kayıtlar")}</h1>
       <p className="lead">
-        {t("Our crawler notes which outside names the home pages of Türkiye's sites load. A name loaded by at least five Turkish sites is checked: an AI model judges from the evidence (what the name is loaded as, the sites' ads.txt files, its own home page) whether it serves ads or tracks visitors, and the crawler opens Turkish sites that load it once more with the name blocked. A name is listed only when the model is sure and no page broke without it. A person audits a random sample of these automatic decisions every week and can decide over any of them. Names that would break sites (CDNs, captchas, payments, video players) are never listed whole.",
-           "Tarayıcımız Türkiye'deki sitelerin ana sayfalarının hangi dış alan adlarını yüklediğini not eder. En az beş Türk sitesinin yüklediği her ad incelenir: bir yapay zekâ modeli kanıtlara (adın nasıl yüklendiği, sitelerin ads.txt dosyaları, adın kendi ana sayfası) bakarak reklam sunup sunmadığına ya da ziyaretçiyi izleyip izlemediğine karar verir; tarayıcı da o adı yükleyen Türk sitelerini bir kez de ad engellenmiş olarak açar. Bir ad yalnızca model emin olduğunda ve hiçbir sayfa onsuz bozulmadığında listeye girer. Bu otomatik kararlardan rastgele bir örneği her hafta bir insan denetler ve herhangi birini değiştirebilir. Siteleri bozacak adlar (CDN'ler, captcha'lar, ödeme ve video oynatıcılar) hiçbir zaman bütünüyle listelenmez.")}
+        {t("Our crawler notes which outside names the home pages of Türkiye's sites load. A name loaded by at least five Turkish sites is checked: an AI model judges from the evidence (what the name is loaded as, the sites' ads.txt files, its own home page) whether it serves ads or tracks visitors, and the crawler opens Turkish sites that load it once more with the name blocked. A name is listed only when the model is sure and no page broke without it. A person audits a random sample of these automatic decisions every week and can decide over any of them. Names that would break sites (CDNs, captchas, payments, video players) are never listed whole, and a tracker whose name is also a site people visit is blocked only on the hosts that sites load from it.",
+           "Tarayıcımız Türkiye'deki sitelerin ana sayfalarının hangi dış alan adlarını yüklediğini not eder. En az beş Türk sitesinin yüklediği her ad incelenir: bir yapay zekâ modeli kanıtlara (adın nasıl yüklendiği, sitelerin ads.txt dosyaları, adın kendi ana sayfası) bakarak reklam sunup sunmadığına ya da ziyaretçiyi izleyip izlemediğine karar verir; tarayıcı da o adı yükleyen Türk sitelerini bir kez de ad engellenmiş olarak açar. Bir ad yalnızca model emin olduğunda ve hiçbir sayfa onsuz bozulmadığında listeye girer. Bu otomatik kararlardan rastgele bir örneği her hafta bir insan denetler ve herhangi birini değiştirebilir. Siteleri bozacak adlar (CDN'ler, captcha'lar, ödeme ve video oynatıcılar) hiçbir zaman bütünüyle listelenmez. Adı aynı zamanda ziyaret edilen bir site olan izleyicinin yalnızca sitelerin yüklediği alt adları engellenir.")}
       </p>
       {unpublished ? <div className="notice">{t("These lists are not published yet.", "Bu listeler henüz yayımlanmadı.")}</div>
         : data === null ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
@@ -59,7 +59,9 @@ export default async function AdtechEntries() {
               <th>{t("Decided by", "Karar")}</th><th>{t("Listed", "Listeye girdi")}</th></tr></thead>
             <tbody>{data.entries.map((e) => (
               <tr key={e.name}>
-                <td className="mono">{e.name}{e.scope === "registrable" ? <span className="muted">{t(" + subdomains", " + alt alan adları")}</span> : null}</td>
+                <td className="mono">{e.name}{e.scope === "registrable" ? <span className="muted">{t(" + subdomains", " + alt alan adları")}</span>
+                  : e.scope === "hosts" ? <><span className="muted">{t(", only:", ", yalnız:")}</span>
+                    <div className="muted small">{e.blocks.slice(0, 6).join(" ")}{e.blocks.length > 6 ? ` +${n(e.blocks.length - 6)}` : ""}</div></> : null}</td>
                 <td><span className="mono">{e.list}</span> <span className="muted">({kind(e.kind)})</span></td>
                 <td className="num">{n(e.turkish_sites)}</td>
                 <td className="muted">{e.request_types.join(", ")}</td>

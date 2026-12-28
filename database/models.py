@@ -646,12 +646,12 @@ class ThirdPartyHost(Base):
 
 
 class AdtechHost(Base):
-    """A person's decision on an outside name (backend/app/adtech.py): an ad or tracker host that goes into the
-    Türkiye ad and tracker lists (``tr-ads``, ``tr-trackers``, ``profile-dns``), or one that never does (a CDN, a
-    payment widget). Candidates come from ``third_party_hosts``; only a decision here publishes anything, and no
-    model decides. ``scope`` says whether the whole registrable name is listed or one host under it (a name that
-    also serves the site itself, such as ``mc.yandex.ru``). ``evidence`` keeps the measurement the decision was
-    made on."""
+    """A decision on an outside name (backend/app/adtech.py), a person's or the automatic pipeline's: an ad or tracker
+    host that goes into the Türkiye ad and tracker lists (``tr-ads``, ``tr-trackers``, ``profile-dns``), or one that
+    never does (a CDN, a payment widget). Candidates come from ``third_party_hosts``; only a decision here publishes
+    anything. ``scope`` says what is blocked: the whole ``registrable`` name, one ``host`` under it (a name that also
+    serves the site itself, such as ``mc.yandex.ru``), or ``hosts``: only those under it that sites load.
+    ``evidence`` keeps the measurement the decision was made on."""
 
     __tablename__ = "adtech_hosts"
 
@@ -675,7 +675,7 @@ class AdtechHost(Base):
     __table_args__ = (
         CheckConstraint("origin IN ('person', 'auto')", name="origin_value"),
         CheckConstraint("audit_verdict IS NULL OR audit_verdict IN ('right', 'wrong')", name="audit_value"),
-        CheckConstraint("scope IN ('registrable', 'host')", name="scope_value"),
+        CheckConstraint("scope IN ('registrable', 'host', 'hosts')", name="scope_value"),
         CheckConstraint("kind IN ('ads', 'tracking', 'popunder', 'infrastructure', 'ignore')", name="kind_value"),
         CheckConstraint("status IN ('listed', 'rejected', 'withdrawn')", name="status_value"),
         Index("ix_adtech_hosts_status_kind", "status", "kind"),
@@ -683,10 +683,10 @@ class AdtechHost(Base):
 
 
 class AdtechJudgement(Base):
-    """One automatic look at a candidate outside name (backend/app/adtech_auto.py): the crawler's probe (three
+    """One automatic look at a candidate outside name (backend/app/adtech_auto.py): the crawler's probe (a few
     Turkish sites that load it, opened with and without it, their ads.txt, the name's own home page), the model's
-    answer and what came of it. Kept for the audit and for the token count; a name is looked at again only after
-    ``adtech_retry_days``."""
+    answer and what came of it. Kept for the audit and for the token count; a held name is looked at again after
+    ``adtech_retry_days``, or the next day when only the breakage test held it back."""
 
     __tablename__ = "adtech_judgements"
 
