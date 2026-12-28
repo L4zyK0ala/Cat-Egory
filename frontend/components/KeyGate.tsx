@@ -1,13 +1,22 @@
 "use client";
-import { useEffect, useState } from "react";
-import { call, getKey, setKey } from "@/lib/client";
+import { createContext, useContext, useEffect, useState } from "react";
+import { call, getKey, KEY_EXPIRED, setKey } from "@/lib/client";
 import { useT } from "./LocaleProvider";
 
-type Me = { user_id: number; role: string; scopes: string[] };
+export type Me = { user_id: number; role: string; scopes: string[] };
 
-/** Admin pages: sign in once with email and password (a short-lived key, kept in this tab or for 30 days on this
- *  device) or with an API key. Every admin page shares the same stored key. */
+const MeContext = createContext<Me | null>(null);
+
+/** An admin page's contents with the signed-in user. The panel's frame (AdminShell) has already asked for the sign-in;
+ *  a page used outside it asks itself. */
 export default function KeyGate({ api, children }: { api: string; children: (me: Me) => React.ReactNode }) {
+  const me = useContext(MeContext);
+  return me ? <>{children(me)}</> : <AdminGate api={api}>{(m) => children(m)}</AdminGate>;
+}
+
+/** Sign in once with email and password (a short-lived key, kept in this tab or for 30 days on this device) or with an
+ *  API key. Every admin page shares the same stored key. */
+export function AdminGate({ api, children }: { api: string; children: (me: Me, signOut: () => void) => React.ReactNode }) {
   const t = useT();
   const [me, setMe] = useState<Me | null>(null);
   const [mode, setMode] = useState<"password" | "key">("password");
@@ -39,6 +48,11 @@ export default function KeyGate({ api, children }: { api: string; children: (me:
     setReady(true);
   }
   useEffect(() => { void check(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {  // the key ran out while a page was open: any call says so
+    const expired = () => { setKey(""); setMe(null); setError(t("Your sign-in has expired. Please sign in again.", "Oturumunuzun süresi doldu. Lütfen yeniden giriş yapın.")); };
+    window.addEventListener(KEY_EXPIRED, expired);
+    return () => window.removeEventListener(KEY_EXPIRED, expired);
+  }, [t]);
 
   async function signIn(e: React.FormEvent) {
     e.preventDefault();
@@ -103,16 +117,5 @@ export default function KeyGate({ api, children }: { api: string; children: (me:
       </form>
     );
   }
-  return (
-    <>
-      <div className="admin-session-bar">
-        <span className="muted">
-          <span className="badge verified">{me.role}</span>{" "}
-          {t(`User #${me.user_id}`, `Kullanıcı #${me.user_id}`)}
-        </span>
-        <button className="secondary btn-sm" onClick={signOut}>{t("Sign Out", "Çıkış")}</button>
-      </div>
-      {children(me)}
-    </>
-  );
+  return <MeContext.Provider value={me}>{children(me, () => void signOut())}</MeContext.Provider>;
 }

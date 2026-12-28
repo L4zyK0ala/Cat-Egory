@@ -130,6 +130,7 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
   const [queue, setQueue] = useState<QueueKind>(initialQueue);
   const picker = useRef<HTMLInputElement>(null);
+  const card = useRef<HTMLDivElement>(null);
   const extraPicker = useRef<HTMLInputElement>(null);
 
   const content = useMemo(() => cats.filter((c) => c.kind === "content" && !c.is_group), [cats]);
@@ -193,6 +194,12 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
     setCopied(false);
     setZoomSrc(null);
   }, [current?.id]);  // eslint-disable-line react-hooks/exhaustive-deps -- reset per card, not per refetch
+
+  // decided from further down the card (the bar is always in reach on a phone): start the next one at its top
+  useEffect(() => {
+    const el = card.current;
+    if (el && el.getBoundingClientRect().top < 0) el.scrollIntoView({ block: "start" });
+  }, [current?.id]);
 
   const advance = useCallback(() => setItems((xs) => xs.slice(1)), []);
 
@@ -372,31 +379,10 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
               {t("Threat candidates", "Tehdit adayları")}{counts ? ` (${counts.threats})` : ""}
             </button>
           </div>
-          <span className="muted" style={{ fontSize: 13 }}>
-            <b>{done}</b> {t("decided", "karar")} · <b>{items.length}</b> {t("loaded", "yüklü")}
-          </span>
         </div>
-        <div className="row">
-          <button className="secondary btn-sm" onClick={() => void sample()}>{t("+20 AI Sample", "+20 YZ Örneği")}</button>
-          <button className="secondary btn-sm" title={t("From the categories with the fewest checks so far: measures each category, not the overall figure",
-                                                        "Şimdiye kadar en az kontrol edilen kategorilerden: her kategoriyi ölçer, genel oranı değil")}
-                  onClick={() => void sample(true)}>{t("+20 Balanced", "+20 Dengeli")}</button>
-        </div>
-      </div>
-
-      <div className="quick-keys muted">
-        <span><kbd>A</kbd> {t("approve", "onayla")}</span>
-        <span><kbd>S</kbd> {t("category", "kategori")}</span>
-        <span><kbd>E</kbd> {t("secondary", "ikincil")}</span>
-        <span><kbd>R</kbd> {t("reject", "reddet")}</span>
-        <span><kbd>N</kbd> {t("skip", "atla")}</span>
-        <span><kbd>U</kbd> {t("undo", "geri al")}</span>
-        <span><kbd>Z</kbd> {t("zoom", "büyüt")}</span>
-      </div>
-
-      {(msg || decided.length > 0) && (
-        <div className={`notice ${msg && !msg.ok ? "error" : "ok"} quick-status`} role="status">
-          <span>{msg?.text}</span>
+        <div className="quick-status" role="status">
+          {msg ? <span className={msg.ok ? "ok" : "error"}>{msg.text}</span>
+            : <span className="muted"><b>{done}</b> {t("decided in this sitting", "karar, bu oturumda")}</span>}
           {decided.length > 0 && (
             <button type="button" className="secondary btn-sm" disabled={busy} onClick={() => void undoLast()}
                     title={t(`Take back the decision on ${decided[0].card.domain}`, `${decided[0].card.domain} kararını geri al`)}>
@@ -404,13 +390,13 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
             </button>
           )}
         </div>
-      )}
+      </div>
       {!current ? (
         <div className="panel"><p style={{ margin: 0 }}>{queue === "threats" ? t("No threat candidates waiting. Parked look-alikes are watched automatically and come back here when their page changes.",
                                                   "Bekleyen tehdit adayı yok. Park edilmiş taklitler otomatik izlenir, sayfaları değişince buraya geri gelir.")
           : t("Nothing left to review. Add a sample of published AI answers to verify them.", "İncelenecek bir şey kalmadı. Doğrulamak için yayımlanmış YZ cevaplarından örnek ekleyin.")}</p></div>
       ) : (
-        <div className="panel quick-card">
+        <div className="panel quick-card" ref={card}>
           <div className="quick-card-head">
             <div className="row">
               <h2 className="quick-domain">{current.domain}</h2>
@@ -457,8 +443,8 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
           )}
           {current.page_title && <p className="muted quick-title">“{current.page_title}”</p>}
 
-          <div className="grid2">
-            <div>
+          <div className="quick-grid">
+            <div className="quick-shot">
               {current.has_screenshot
                 ? <Screenshot key={current.domain} api={api} domain={current.domain} onZoom={(src) => setZoomSrc(src)} />
                 : <p className="muted">{t("No screenshot.", "Ekran görüntüsü yok.")}</p>}
@@ -485,6 +471,11 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
                     </>);
                   })()}
                 </div>
+                {p.primary_category && SWAP[p.primary_category] && (
+                  <button type="button" className="secondary btn-sm" disabled={busy} onClick={() => decide("set", SWAP[p.primary_category!])}>
+                    {t(`Set as ${name(SWAP[p.primary_category])}`, `${name(SWAP[p.primary_category])} olarak ata`)}
+                  </button>
+                )}
                 <div className="muted" style={{ fontSize: 13 }}>
                   {p.confidence != null && <>{t("confidence", "güven")} <b>{(p.confidence * 100).toFixed(0)}%</b> · </>}
                   <span className="mono">{p.provider}/{p.model}</span>
@@ -580,11 +571,6 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
                 <button className="secondary" disabled={busy} onClick={() => decide("set")}>
                   {t("Set Category", "Kategori Ata")} <kbd>S</kbd>
                 </button>
-                {p?.primary_category && SWAP[p.primary_category] && (
-                  <button className="secondary" disabled={busy} onClick={() => decide("set", SWAP[p.primary_category!])}>
-                    {t(`Set as ${name(SWAP[p.primary_category])}`, `${name(SWAP[p.primary_category])} Olarak Ata`)}
-                  </button>
-                )}
                 {changed && (
                   <button className="danger" disabled={busy} onClick={() => decide("withdraw")}>
                     {t("Withdraw Flag", "İşareti Kaldır")} <kbd>W</kbd>
@@ -602,6 +588,24 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
           {next?.has_screenshot && <div hidden aria-hidden="true"><Screenshot key={`pre-${next.domain}`} api={api} domain={next.domain} /></div>}
         </div>
       )}
+
+      <div className="quick-foot">
+        <div className="quick-keys muted">
+          <span><kbd>A</kbd> {t("approve", "onayla")}</span>
+          <span><kbd>S</kbd> {t("category", "kategori")}</span>
+          <span><kbd>E</kbd> {t("secondary", "ikincil")}</span>
+          <span><kbd>R</kbd> {t("reject", "reddet")}</span>
+          <span><kbd>N</kbd> {t("skip", "atla")}</span>
+          <span><kbd>U</kbd> {t("undo", "geri al")}</span>
+          <span><kbd>Z</kbd> {t("zoom", "büyüt")}</span>
+        </div>
+        <div className="row">
+          <button className="secondary btn-sm" onClick={() => void sample()}>{t("+20 AI Sample", "+20 YZ Örneği")}</button>
+          <button className="secondary btn-sm" title={t("From the categories with the fewest checks so far: measures each category, not the overall figure",
+                                                        "Şimdiye kadar en az kontrol edilen kategorilerden: her kategoriyi ölçer, genel oranı değil")}
+                  onClick={() => void sample(true)}>{t("+20 Balanced", "+20 Dengeli")}</button>
+        </div>
+      </div>
 
       {zoomSrc && (
         <div className="lightbox" role="dialog" aria-modal="true" aria-label={t("Screenshot preview", "Ekran görüntüsü önizleme")} onClick={() => setZoomSrc(null)}>

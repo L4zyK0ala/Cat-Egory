@@ -93,12 +93,38 @@ function Queue({ api }: { api: string }) {
       : `${r.message} (${r.code})`);
     void load();
   }
+  /** One button in the main colour, the one the card points at: a threat named in the comment goes to threat review,
+   *  the model's categories are applied when it has some, else the submission is accepted as it is. */
+  function actions(s: Sub) {
+    const m = modelChoice(s);
+    const canThreat = !isThreat(s) && s.type !== "new_domain";
+    const main = canThreat && s.comment && THREAT_WORDS.test(s.comment) ? "threat" : m ? "model" : "accept";
+    const look = (k: string) => (k === main ? "" : "secondary");
+    return (
+      <div className="mod-actions">
+        {canThreat && <button className={look("threat")} style={{ order: main === "threat" ? -1 : 0 }}
+                  title={t("Opens a threat review of the domain and scans it again; changes no category",
+                           "Alan adı için tehdit incelemesi açar ve yeniden tarar; kategoriyi değiştirmez")}
+                  onClick={() => act(s.id, "threat_review")}>{t("Send to threat review", "Tehdit olarak incele")}</button>}
+        {m && <button className={look("model")} style={{ order: main === "model" ? -1 : 0 }} onClick={() => act(s.id, "accept", m)}>
+          {t("Apply the model's categories", "Modelin önerisini uygula")}</button>}
+        <button className={look("accept")} style={{ order: main === "accept" ? -1 : 0 }} onClick={() => act(s.id, "accept")}>
+          {m ? t("Apply the submitter's proposal", "Gönderenin önerisini uygula") : t("Accept", "Kabul Et")}</button>
+        {!isThreat(s) && editing !== s.id && content.length > 0 && (
+          <button className="secondary" onClick={() => startEditing(s)}>{t("Change category", "Kategoriyi değiştir")}</button>)}
+        <div className="mod-no">
+          <button className="secondary" onClick={() => act(s.id, "reject")}>{t("Reject", "Reddet")}</button>
+          <button className="secondary" onClick={() => act(s.id, "spam")}>{t("Spam", "Spam")}</button>
+        </div>
+      </div>);
+  }
   return (
     <div className="stack">
       {error && <div className="notice error">{error}</div>}
       {items.length === 0 ? <div className="notice">{t("Nothing to moderate.", "Moderasyon bekleyen bir şey yok.")}</div> : items.map((s) => (
-        <div key={s.id} className="panel stack">
-          <div className="row"><b>{s.domain}</b><span className="badge pending">{types[s.type] ?? s.type.replaceAll("_", " ")}</span>
+        <div key={s.id} className="panel mod-card">
+          <div className="stack">
+          <div className="row"><b className="mod-domain">{s.domain}</b><span className="badge pending">{types[s.type] ?? s.type.replaceAll("_", " ")}</span>
             <span className="muted">{t(`score ${s.score} · reporters for domain ${s.reporters_for_domain}`, `puan ${s.score} · bu alan adını bildiren ${s.reporters_for_domain}`)}</span>
             {s.submitter && (s.submitter.account
               ? <span className={`badge ${s.submitter.trusted ? "verified" : s.submitter.spam ? "danger" : ""}`}
@@ -142,19 +168,8 @@ function Queue({ api }: { api: string }) {
                   {t("Accept with this category", "Bu kategoriyle kabul et")}</button>
                 <button className="secondary" onClick={() => setEditing(null)}>{t("Cancel", "Vazgeç")}</button></div>
             </div>)}
-          <div className="row">{(() => { const m = modelChoice(s); return m && (
-              <button onClick={() => act(s.id, "accept", m)}>{t("Apply the model's categories", "Modelin önerisini uygula")}</button>); })()}
-            <button onClick={() => act(s.id, "accept")}>{modelChoice(s) ? t("Apply the submitter's proposal", "Gönderenin önerisini uygula")
-                                                                         : t("Accept", "Kabul Et")}</button>
-            <button className="secondary" onClick={() => act(s.id, "reject")}>{t("Reject", "Reddet")}</button>
-            <button className="danger" onClick={() => act(s.id, "spam")}>{t("Spam", "Spam")}</button>
-            {!isThreat(s) && s.type !== "new_domain" && (
-              <button className={s.comment && THREAT_WORDS.test(s.comment) ? "" : "secondary"}
-                      title={t("Opens a threat review of the domain and scans it again; changes no category",
-                               "Alan adı için tehdit incelemesi açar ve yeniden tarar; kategoriyi değiştirmez")}
-                      onClick={() => act(s.id, "threat_review")}>{t("Send to threat review", "Tehdit olarak incele")}</button>)}
-            {!isThreat(s) && editing !== s.id && content.length > 0 && (
-              <button className="secondary" onClick={() => startEditing(s)}>{t("Change category", "Kategoriyi değiştir")}</button>)}</div>
+          </div>
+          {actions(s)}
         </div>
       ))}
     </div>

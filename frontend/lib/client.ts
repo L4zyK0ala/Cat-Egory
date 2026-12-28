@@ -5,6 +5,11 @@
 
 export type ApiResult<T> = { ok: true; data: T } | { ok: false; status: number; code: string; message: string };
 
+/** Window events of the admin panel (components/AdminShell.tsx, KeyGate.tsx): a write went through, so the counts are
+ *  old; the stored key no longer works. */
+export const ADMIN_CHANGED = "category:admin-changed";
+export const KEY_EXPIRED = "category:key-expired";
+
 const KEY = "category.apiKey";
 const KEY_RE = /cat_[a-z0-9]{10}_[A-Za-z0-9_-]{43}/;
 
@@ -38,12 +43,14 @@ export async function call<T>(base: string, path: string, init: RequestInit & { 
     const text = await res.text();
     const body = text ? JSON.parse(text) : null;
     if (!res.ok) {
+      if (body?.error?.code === "invalid_api_key") window.dispatchEvent(new Event(KEY_EXPIRED));
       // A validation error names the fields that failed (never the submitted values): show them with the message.
       const details: { loc?: (string | number)[]; msg?: string }[] = Array.isArray(body?.error?.details) ? body.error.details : [];
       const why = details.slice(0, 3).map((d) => `${(d.loc ?? []).slice(1).join(".")}: ${d.msg ?? ""}`).join("; ");
       return { ok: false, status: res.status, code: body?.error?.code ?? "error",
                message: `${body?.error?.message ?? res.statusText}${why ? ` (${why})` : ""}` };
     }
+    if (init.method && init.method !== "GET" && path.startsWith("/api/v1/admin/")) window.dispatchEvent(new Event(ADMIN_CHANGED));
     return { ok: true, data: body as T };
   } catch (e) {
     return { ok: false, status: 0, code: "network", message: e instanceof Error ? e.message : "request failed" };

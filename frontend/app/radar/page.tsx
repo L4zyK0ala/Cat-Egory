@@ -178,7 +178,7 @@ export default async function RadarPage({
           </p>
         </div>
         <CatHunt />
-        <nav className="admin-nav" aria-label={t("Time window", "Zaman aralığı")}>
+        <nav className="pill-nav" aria-label={t("Time window", "Zaman aralığı")}>
           {WINDOWS.map((w) => (
             <Link
               key={w}

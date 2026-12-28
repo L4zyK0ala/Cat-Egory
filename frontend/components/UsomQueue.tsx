@@ -76,6 +76,7 @@ function Queue({ api, site }: { api: string; site: string }) {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const text = useRef<HTMLTextAreaElement>(null);
+  const letter = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async (v: View) => {
     const r = await call<Queue>(api, `/api/v1/admin/threats/usom?view=${v}`);
@@ -156,17 +157,18 @@ function Queue({ api, site }: { api: string; site: string }) {
       </div>
       {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
       {view === "campaigns" ? <CampaignsPanel api={api} /> : view === "all" ? <AllThreats api={api} /> : !data ? <p className="muted">{t("Loading…", "Yükleniyor…")}</p> : <>
-        {view === "pending" && <p className="muted" style={{ margin: 0 }}>
-          {t("Threats we confirmed (a reviewer, the page detector or Octryx's page evidence) that the national list does not have. Phishing, scams, fraud and malware only; a look-alike name alone is not reported.",
-             "Bizim onayladığımız (inceleyici, sayfa dedektörü ya da Octryx'in sayfa kanıtı) ama ulusal listede olmayan tehditler. Yalnızca oltalama, dolandırıcılık, sahtecilik ve zararlı yazılım; yalnızca taklit ad bildirilmez.")}
+        {view === "pending" && <p className="muted" style={{ marginBottom: 0 }}>
+          {t("Confirmed threats the national list lacks. A look-alike name alone is not reported.",
+             "Ulusal listede olmayan onaylı tehditler. Yalnızca adı taklit olan bildirilmez.")}
           {c && c.unchecked > 0 && t(` ${c.unchecked} more wait for the daily list check.`, ` ${c.unchecked} alan adı daha günlük liste kontrolünü bekliyor.`)}</p>}
         {(view === "reported" || view === "listed") && <ListingRate l={data.listing} />}
         {view === "pending" && !data.mail.ready && <div className="notice">
           {t("Sending is not set up (CATEGORY_USOM_MAIL_FROM and CATEGORY_RESEND_API_KEY in .env). You can still open the text in your mail program.",
              "Doğrudan gönderim ayarlı değil (.env içinde CATEGORY_USOM_MAIL_FROM ve CATEGORY_RESEND_API_KEY). Metni yine de posta programınızda açabilirsiniz.")}</div>}
 
+        <div className={view === "pending" && picked.length > 0 ? "usom-split" : undefined}>
         {items.length === 0 ? <div className="notice">{t("Nothing here.", "Burada bir şey yok.")}</div> : (
-          <div className="panel">
+          <div className="panel cards-sm">
             <table>
               <thead><tr>
                 {view === "pending" && <th><input type="checkbox" aria-label={t(`Select the first ${PER_MAIL}`, `İlk ${PER_MAIL} alan adını seç`)}
@@ -179,16 +181,16 @@ function Queue({ api, site }: { api: string; site: string }) {
               </tr></thead>
               <tbody>{items.map((i) => (
                 <tr key={i.domain}>
-                  {view === "pending" && <td><input type="checkbox" disabled={i.sending || (!chosen.has(i.domain) && chosen.size >= PER_MAIL)} checked={chosen.has(i.domain)}
+                  {view === "pending" && <td className="card-check"><input type="checkbox" disabled={i.sending || (!chosen.has(i.domain) && chosen.size >= PER_MAIL)} checked={chosen.has(i.domain)}
                     aria-label={i.domain} onChange={(e) => toggle(i.domain, e.target.checked)} /></td>}
-                  <td className="mono">{i.domain}{i.sending && <div className="muted" style={{ fontSize: 12 }}>{t("being sent…", "gönderiliyor…")}</div>}</td>
-                  <td>{i.types.map((x) => categoryName(locale, x, x)).join(", ") || <span className="muted">{t("flag withdrawn", "işaret kalktı")}</span>}
+                  <td className="mono card-title">{i.domain}{i.sending && <div className="muted" style={{ fontSize: 12 }}>{t("being sent…", "gönderiliyor…")}</div>}</td>
+                  <td data-label={t("Our finding", "Bulgumuz")}>{i.types.map((x) => categoryName(locale, x, x)).join(", ") || <span className="muted">{t("flag withdrawn", "işaret kalktı")}</span>}
                     {i.brand && <div className="muted" style={{ fontSize: 12 }}>{t(`imitates ${i.brand}`, `${i.brand} taklidi`)}</div>}
                     <div className="muted" style={{ fontSize: 12 }}>{i.confirmed_by.map((b) => t(b, BY_TR[b] ?? b)).join(", ")}</div></td>
-                  <td>{day(view === "pending" ? i.first_seen : i.status_at)}{i.mail_id != null && <div className="muted" style={{ fontSize: 12 }}>{t("mail", "posta")} #{i.mail_id}</div>}</td>
-                  <td>{view === "listed" ? <>{day(i.listed_at)}<div className="muted" style={{ fontSize: 12 }}>{t(`${i.days_to_list} days after`, `${i.days_to_list} gün sonra`)}</div></> : day(i.checked_at)}</td>
-                  <td>{view === "pending" ? <button className="secondary" onClick={() => void setStatus([i.domain], "dismissed")}>{t("Not to Report", "Bildirme")}</button>
-                    : view !== "listed" && <button className="secondary" onClick={() => void setStatus([i.domain], "pending")}>{t("Back to Queue", "Kuyruğa Al")}</button>}</td>
+                  <td data-label={view === "pending" ? t("Confirmed", "Onay") : view === "dismissed" ? t("Set aside", "Ayrıldı") : t("Reported", "Bildirim")}>{day(view === "pending" ? i.first_seen : i.status_at)}{i.mail_id != null && <div className="muted" style={{ fontSize: 12 }}>{t("mail", "posta")} #{i.mail_id}</div>}</td>
+                  <td data-label={view === "listed" ? t("Listed", "Listelendi") : t("List checked", "Liste kontrolü")}>{view === "listed" ? <>{day(i.listed_at)}<div className="muted" style={{ fontSize: 12 }}>{t(`${i.days_to_list} days after`, `${i.days_to_list} gün sonra`)}</div></> : day(i.checked_at)}</td>
+                  <td className="card-actions">{view === "pending" ? <button className="secondary btn-sm" onClick={() => void setStatus([i.domain], "dismissed")}>{t("Not to Report", "Bildirme")}</button>
+                    : view !== "listed" && <button className="secondary btn-sm" onClick={() => void setStatus([i.domain], "pending")}>{t("Back to Queue", "Kuyruğa Al")}</button>}</td>
                 </tr>
               ))}</tbody>
             </table>
@@ -196,7 +198,7 @@ function Queue({ api, site }: { api: string; site: string }) {
         )}
 
         {view === "pending" && picked.length > 0 && (
-          <div className="panel stack usom-compose">
+          <div className="panel stack usom-compose" ref={letter}>
             <h2 style={{ margin: 0 }}>{t(`Report ${picked.length} domain(s) to USOM`, `${picked.length} alan adını USOM'a bildir`)}</h2>
             {picked.length >= PER_MAIL && <div className="muted" style={{ fontSize: 13 }}>{t(`One e-mail holds at most ${PER_MAIL} domains; send the rest in the next one.`,
                                                                                        `Bir e-postada en fazla ${PER_MAIL} alan adı olur; kalanları sonraki e-postayla gönderin.`)}</div>}
@@ -214,6 +216,11 @@ function Queue({ api, site }: { api: string; site: string }) {
                                                                                  "Kendiniz gönderdikten sonra alan adları burada kalır; listeye eklenince kendiliğinden düşerler.")}</div>}
           </div>
         )}
+        </div>
+        {view === "pending" && picked.length > 0 && (
+          <div className="pick-bar"><b>{t(`${picked.length} selected`, `${picked.length} seçili`)}</b>
+            <button type="button" className="secondary btn-sm" onClick={() => { setChosen(new Set()); setBody(null); }}>{t("Clear", "Temizle")}</button>
+            <button type="button" className="btn-sm" onClick={() => letter.current?.scrollIntoView({ block: "start" })}>{t("Read and send", "Oku ve gönder")}</button></div>)}
       </>}
     </div>
   );

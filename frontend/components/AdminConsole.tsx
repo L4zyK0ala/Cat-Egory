@@ -2,7 +2,8 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "@/lib/client";
-import { intl, scanStatus } from "@/lib/i18n";
+import { formatWhen, intl, scanStatus } from "@/lib/i18n";
+import { CatNap } from "./CatScene";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
 
@@ -39,7 +40,62 @@ type Overview = {
   scans: Record<string, number>;
 };
 
+const PAGE = 15;  // scan rows shown at first; a phone shows each as a card
 const SCAN_STATUSES = ["queued", "running", "succeeded", "blocked", "failed", "cancelled"] as const;
+
+/** What waits for a person, most urgent first. Finished queues stay in the list, ticked, so it never jumps around. */
+function Work({ o }: { o: Overview }) {
+  const t = useT();
+  const locale = useLocale();
+  const n = (v: number) => v.toLocaleString(intl(locale));
+  const jobs: { href: string; count: number; name: string; what: string; urgent?: boolean }[] = [
+    { href: "/admin/reviews?queue=threats", count: o.reviews_threats, urgent: true, name: t("Threat candidates", "Tehdit adayları"),
+      what: t("Look-alikes and pages the model calls dangerous", "Taklitler ve modelin tehlikeli dediği sayfalar") },
+    { href: "/admin/threats", count: o.usom_pending, urgent: true, name: t("Report to USOM", "USOM'a bildirilecek"),
+      what: o.usom_unchecked > 0 ? t(`${n(o.usom_unchecked)} more wait for the list check`, `${n(o.usom_unchecked)} alan adı daha liste kontrolünü bekliyor`)
+        : t("Confirmed threats the national list lacks", "Ulusal listede olmayan onaylı tehditler") },
+    { href: "/admin/moderation", count: o.moderation_pending, name: t("Moderation", "Moderasyon"),
+      what: t("Reports and suggestions from visitors", "Ziyaretçi bildirimleri ve önerileri") },
+    { href: "/admin/abuse", count: o.abuse_drafts, name: t("Abuse reports", "Kötüye kullanım bildirimleri"),
+      what: t("Drafts ready for you to send", "Göndermenizi bekleyen taslaklar") },
+    { href: "/admin/reviews", count: o.reviews_categories, name: t("Category reviews", "Kategori incelemeleri"),
+      what: t("Answers the model was not sure about", "Modelin emin olamadığı cevaplar") },
+  ];
+  const waiting = jobs.reduce((a, j) => a + j.count, 0);
+  return (
+    <section className="panel desk-work" aria-label={t("Work", "İşler")}>
+      <p className="desk-sum">{waiting ? <><b>{n(waiting)}</b> {t("things wait", "iş bekliyor")}</> : t("Nothing waits.", "Bekleyen iş yok.")}
+        <span className="muted">{t(`${n(o.decided_today)} decided today`, `bugün ${n(o.decided_today)} karar verildi`)}</span></p>
+      {waiting === 0 && <CatNap />}
+      <ul>{jobs.map((j) => (
+        <li key={j.href} className={j.count === 0 ? "done" : j.urgent ? "urgent" : ""}>
+          <Link href={j.href}>
+            <span className="desk-count">{j.count === 0 ? "✓" : n(j.count)}</span>
+            <span className="desk-name"><b>{j.name}</b><span className="muted">{j.what}</span></span>
+            <span className="desk-go" aria-hidden="true">→</span>
+          </Link>
+        </li>))}</ul>
+    </section>
+  );
+}
+
+/** The crawler at a glance: what is in line now, and how every scan so far ended. */
+function Scans({ scans }: { scans: Record<string, number> }) {
+  const t = useT();
+  const locale = useLocale();
+  const n = (v: number) => v.toLocaleString(intl(locale));
+  const ends = (["succeeded", "blocked", "failed"] as const).map((k) => ({ k, v: scans[k] ?? 0 }));
+  const all = ends.reduce((a, e) => a + e.v, 0);
+  return (
+    <div className="desk-scans">
+      <div>{t("Scans in line", "Sırada bekleyen tarama")}: <b>{n(scans.queued ?? 0)}</b> · {t("running", "çalışan")}: <b>{n(scans.running ?? 0)}</b></div>
+      {all > 0 && <>
+        <div className="split" aria-hidden="true">{ends.map((e) => <span key={e.k} className={e.k} style={{ flexGrow: e.v }} />)}</div>
+        <ul>{ends.map((e) => <li key={e.k}><i className={e.k} aria-hidden="true" />{scanStatus(t, e.k)} <b>{n(e.v)}</b></li>)}</ul>
+      </>}
+    </div>
+  );
+}
 
 function Console({ api, scopes }: { api: string; scopes: string[] }) {
   const t = useT();
@@ -49,6 +105,7 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
   const [scans, setScans] = useState<Scan[]>([]);
   const [filter, setFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [shown, setShown] = useState(PAGE);
   const [autoRefresh, setAutoRefresh] = useState(false);
   const [text, setText] = useState("");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -69,6 +126,7 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+  useEffect(() => setShown(PAGE), [filter, search]);
 
   useEffect(() => {
     if (!autoRefresh) return;
@@ -131,97 +189,55 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
 
   return (
     <div className="stack">
-      {/* Command-center action cards */}
-      {overview && (
-        <div className="action-grid">
-          <Link href="/admin/reviews?queue=threats" className={`panel action-card${overview.reviews_threats > 0 ? " urgent" : ""}`}>
-            <div className="label">{t("Threat Candidates", "Tehdit Adayları")}</div>
-            <div className="value">{n(overview.reviews_threats)}</div>
-            <div className="sub">{t("Look-alikes & risk claims →", "Taklit ve risk iddiaları →")}</div>
-          </Link>
-          <Link href="/admin/reviews" className={`panel action-card${overview.reviews_categories > 0 ? " attention" : ""}`}>
-            <div className="label">{t("Category Reviews", "Kategori İncelemesi")}</div>
-            <div className="value">{n(overview.reviews_categories)}</div>
-            <div className="sub">{t("Open quick review →", "Hızlı incelemeyi aç →")}</div>
-          </Link>
-          <Link href="/admin/moderation" className={`panel action-card${overview.moderation_pending > 0 ? " attention" : ""}`}>
-            <div className="label">{t("Moderation Queue", "Moderasyon Kuyruğu")}</div>
-            <div className="value">{n(overview.moderation_pending)}</div>
-            <div className="sub">{t("Community submissions →", "Topluluk bildirimleri →")}</div>
-          </Link>
-          <Link href="/admin/threats" className={`panel action-card${overview.usom_pending > 0 ? " urgent" : ""}`}>
-            <div className="label">{t("USOM To Report", "USOM Bildirilecek")}</div>
-            <div className="value">{n(overview.usom_pending)}</div>
-            <div className="sub">
-              {overview.usom_unchecked > 0
-                ? t(`+${n(overview.usom_unchecked)} awaiting check`, `+${n(overview.usom_unchecked)} kontrol bekliyor`)
-                : t("Open USOM queue →", "USOM kuyruğunu aç →")}
-            </div>
-          </Link>
-          <Link href="/admin/abuse" className={`panel action-card${overview.abuse_drafts > 0 ? " attention" : ""}`}>
-            <div className="label">{t("Abuse Drafts", "Abuse Taslakları")}</div>
-            <div className="value">{n(overview.abuse_drafts)}</div>
-            <div className="sub">{t("RDAP registrar drafts →", "RDAP bildirim taslakları →")}</div>
-          </Link>
-          <div className="panel action-card ok-card">
-            <div className="label">{t("Decided Today", "Bugün Verilen Karar")}</div>
-            <div className="value">{n(overview.decided_today)}</div>
-            <div className="sub">{t("Human review decisions", "İnsan inceleme kararları")}</div>
-          </div>
-        </div>
-      )}
-
-      {/* System status & quick actions */}
-      <div className="panel admin-status-bar">
-        <div className="admin-status-info">
-          {active ? (
-            <>
-              <span className={`status-dot ${active.status === "ok" ? "ok" : "warn"}`} aria-hidden="true" />
-              <span>
-                {t("AI Provider", "YZ Sağlayıcısı")}: <b>{active.provider}</b> / <span className="mono">{active.model}</span>
-              </span>
-              <span className={`badge ${active.status === "ok" ? "verified" : "pending"}`}>{active.status}</span>
-              {active.detail && <span className="muted" style={{ fontSize: 13 }}>{active.detail}</span>}
-            </>
-          ) : (
-            <span className="muted">{t("System Operations", "Sistem İşlemleri")}</span>
-          )}
-        </div>
-        <div className="row">
+      <div className="desk">
+        {overview && <Work o={overview} />}
+        <section className="panel stack desk-system" aria-label={t("System", "Sistem")}>
+          <h2>{t("System", "Sistem")}</h2>
           {active && (
-            <button
-              className="secondary btn-sm"
-              disabled={testing}
-              onClick={async () => {
-                setTesting(true);
-                const r = await call<Record<string, unknown>>(api, "/api/v1/admin/providers?probe=true");
-                setTesting(false);
-                if (r.ok) setProvider(r.data);
-                else setMsg({ ok: false, text: `${r.message} (${r.code})` });
-              }}
-            >
-              {testing ? t("Testing…", "Deneniyor…") : t("Test AI Live", "YZ Canlı Dene")}
-            </button>
+            <div className="admin-status-info">
+              <span className={`status-dot ${active.status === "ok" ? "ok" : "warn"}`} aria-hidden="true" />
+              <span><b>{active.provider}</b> <span className="mono">{active.model}</span></span>
+              <span className={`badge ${active.status === "ok" ? "verified" : "pending"}`}>{active.status === "ok" ? t("working", "çalışıyor") : active.status}</span>
+              {active.detail && <span className="muted small">{active.detail}</span>}
+            </div>
           )}
-          {scopes.includes("reviews:write") && (
-            <button
-              className="secondary btn-sm"
-              disabled={rebuilding}
-              onClick={async () => {
-                setRebuilding(true);
-                const r = await call(api, "/api/v1/admin/feeds/build", { method: "POST" });
-                setRebuilding(false);
-                setMsg(
-                  r.ok
-                    ? { ok: true, text: t("Feed rebuild queued; files update under Feeds in a minute.", "Listeler yeniden oluşturulacak; bir dakika içinde Listeler sayfasında güncellenir.") }
-                    : { ok: false, text: `${r.message} (${r.code})` },
-                );
-              }}
-            >
-              {rebuilding ? t("Queueing…", "Kuyruğa alınıyor…") : t("Rebuild Feeds Now", "Listeleri Şimdi Oluştur")}
-            </button>
-          )}
-        </div>
+          {overview && <Scans scans={overview.scans} />}
+          <div className="row">
+            {active && (
+              <button
+                className="secondary btn-sm"
+                disabled={testing}
+                onClick={async () => {
+                  setTesting(true);
+                  const r = await call<Record<string, unknown>>(api, "/api/v1/admin/providers?probe=true");
+                  setTesting(false);
+                  if (r.ok) setProvider(r.data);
+                  else setMsg({ ok: false, text: `${r.message} (${r.code})` });
+                }}
+              >
+                {testing ? t("Testing…", "Deneniyor…") : t("Test the AI", "Yapay zekâyı dene")}
+              </button>
+            )}
+            {scopes.includes("reviews:write") && (
+              <button
+                className="secondary btn-sm"
+                disabled={rebuilding}
+                onClick={async () => {
+                  setRebuilding(true);
+                  const r = await call(api, "/api/v1/admin/feeds/build", { method: "POST" });
+                  setRebuilding(false);
+                  setMsg(
+                    r.ok
+                      ? { ok: true, text: t("Feed rebuild queued; files update under Feeds in a minute.", "Listeler yeniden oluşturulacak; bir dakika içinde Listeler sayfasında güncellenir.") }
+                      : { ok: false, text: `${r.message} (${r.code})` },
+                  );
+                }}
+              >
+                {rebuilding ? t("Queueing…", "Kuyruğa alınıyor…") : t("Rebuild the lists", "Listeleri oluştur")}
+              </button>
+            )}
+          </div>
+        </section>
       </div>
 
       {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
@@ -277,7 +293,7 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
         />
       </div>
 
-      <div className="panel">
+      <div className="panel cards-sm">
         {filteredScans.length === 0 ? (
           <p className="muted" style={{ margin: 0 }}>{t("No matching scan jobs.", "Eşleşen tarama işi yok.")}</p>
         ) : (
@@ -294,15 +310,15 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
               </tr>
             </thead>
             <tbody>
-              {filteredScans.map((s) => (
+              {filteredScans.slice(0, shown).map((s) => (
                 <tr key={s.id}>
-                  <td className="mono"><Link href={`/domain/${s.domain}`}>{s.domain}</Link></td>
-                  <td><span className={`badge ${s.status}`}>{scanStatus(t, s.status)}</span></td>
-                  <td>{s.reason}</td>
-                  <td className="num">{s.attempts}</td>
-                  <td className="mono">{s.error_code ?? ""}</td>
-                  <td>{new Date(s.queued_at).toLocaleString(intl(locale))}</td>
-                  <td>
+                  <td className="mono card-title"><Link href={`/domain/${s.domain}`}>{s.domain}</Link></td>
+                  <td data-label={t("Status", "Durum")}><span className={`badge ${s.status}`}>{scanStatus(t, s.status)}</span></td>
+                  <td data-label={t("Reason", "Neden")}>{s.reason}</td>
+                  <td className="num" data-label={t("Tries", "Deneme")}>{s.attempts}</td>
+                  <td className="mono" data-label={t("Error", "Hata")}>{s.error_code ?? ""}</td>
+                  <td data-label={t("Queued", "Kuyruğa alınma")}>{formatWhen(locale, s.queued_at)}</td>
+                  <td className="card-actions">
                     {s.status === "queued" ? (
                       <button className="secondary btn-sm" onClick={() => cancel(s.id)}>{t("Cancel", "İptal")}</button>
                     ) : ["failed", "blocked", "succeeded", "cancelled"].includes(s.status) ? (
@@ -315,6 +331,9 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
           </table>
         )}
       </div>
+      {filteredScans.length > shown && (
+        <button type="button" className="secondary btn-sm" onClick={() => setShown(filteredScans.length)}>
+          {t(`Show all ${filteredScans.length}`, `Tümünü göster (${filteredScans.length})`)}</button>)}
     </div>
   );
 }

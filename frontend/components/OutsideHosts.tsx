@@ -69,7 +69,7 @@ function Decide({ api, row, onDone }: { api: string; row: Row; onDone: (msg: str
           {choices.map((h) => <option key={h} value={h}>{h === row.name ? t(`${h} (whole name)`, `${h} (tüm ad)`) : h}</option>)}
         </select>)}
       {KINDS.map((k) => (
-        <button key={k.kind} className={k.listed ? "" : "secondary"} disabled={busy}
+        <button key={k.kind} className={`btn-sm secondary${k.listed ? " lists" : ""}`} disabled={busy}
           title={k.listed ? t("Goes on the lists", "Listeye girer") : t("Never listed", "Hiç listelenmez")}
           onClick={() => void decide(k.kind)}>{t(k.en, k.tr)}</button>))}
     </div>
@@ -99,9 +99,9 @@ function Decided({ api, d, onDone }: { api: string; d: Decision; onDone: (msg: s
         {d.audit_verdict === "right" ? t("audited: right", "denetim: doğru") : t("audited: wrong", "denetim: yanlış")}</span>}
       {d.note && <span className="muted">{noteText(t, d.note)}</span>}
       {d.status === "listed" && (
-        <button className="secondary" onClick={() => void post("/api/v1/admin/adtech/withdraw",
+        <button className="secondary btn-sm" onClick={() => void post("/api/v1/admin/adtech/withdraw",
           t(`Take ${d.name} off the lists?`, `${d.name} listeden çıkarılsın mı?`))}>{t("Withdraw", "Geri çek")}</button>)}
-      <button className="secondary" onClick={() => void post("/api/v1/admin/adtech/undecide",
+      <button className="secondary btn-sm" onClick={() => void post("/api/v1/admin/adtech/undecide",
         t(`Forget the decision on ${d.name}? It becomes a candidate again.`,
           `${d.name} kararı silinsin mi? Yeniden aday olur.`))}>{t("Undo", "Kararı sil")}</button>
     </div>
@@ -224,7 +224,7 @@ function AuditView({ api }: { api: string }) {
       {data.rows.length === 0 ? (
         <div className="notice">{t("Nothing left to audit this week.", "Bu hafta denetlenecek karar kalmadı.")}</div>
       ) : (
-        <div className="panel"><table>
+        <div className="panel cards-sm"><table>
           <thead><tr><th>{t("Name", "Ad")}</th><th>{t("Automatic decision", "Otomatik karar")}</th>
             <th>{t("Evidence", "Kanıt")}</th><th>{t("Verdict", "Değerlendirme")}</th></tr></thead>
           <tbody>{data.rows.map((d) => {
@@ -232,13 +232,13 @@ function AuditView({ api }: { api: string }) {
             const hosts = (d.evidence.hosts as string[] | undefined) ?? [];
             return (
               <tr key={d.name}>
-                <td><span className="mono">{d.name}</span><br /><span className="mono muted small">{hosts.join(" ")}</span></td>
-                <td>{label ? t(label.en, label.tr) : d.kind} {pct(d.confidence)}
+                <td className="card-title"><span className="mono">{d.name}</span><br /><span className="mono muted small">{hosts.join(" ")}</span></td>
+                <td className="card-wide"><b>{label ? t(label.en, label.tr) : d.kind}</b> {pct(d.confidence)}
                   {d.status === "listed" && <div className="small">{t("Blocks", "Engellenen")}: <span className="mono">
                     {d.blocks.slice(0, 6).join(" ")}{d.blocks.length > 6 ? ` +${d.blocks.length - 6}` : ""}</span>
                     {d.scope !== "host" && t(" and their subdomains", " ve alt adları")}</div>}
                   <div className="muted small">{d.judgement?.ai_reason}</div></td>
-                <td className="small">
+                <td className="small card-wide">
                   {t(`${d.evidence.turkish_sites ?? "?"} Turkish sites`, `${d.evidence.turkish_sites ?? "?"} Türk sitesi`)}
                   {" · "}{((d.evidence.kinds as string[] | undefined) ?? []).join(", ")}
                   {d.judgement && <>
@@ -249,15 +249,15 @@ function AuditView({ api }: { api: string }) {
                         {x.why ? ` (${whyText(t, x.why)})` : ""}</div>))}
                   </>}
                 </td>
-                <td>
+                <td className="card-wide">
                   <div className="row small">
-                    <button onClick={() => void verdict(d.name, "right")}>{t("Right", "Doğru")}</button>
+                    <button className="btn-sm" onClick={() => void verdict(d.name, "right")}>{t("Right", "Doğru")}</button>
                     <select value={fix[d.name] ?? ""} aria-label={t("The right decision", "Doğru karar")}
                       onChange={(e) => setFix({ ...fix, [d.name]: e.target.value })}>
                       <option value="">{d.status === "listed" ? t("take it off the list", "listeden çıkar") : t("leave it", "olduğu gibi kalsın")}</option>
                       {KINDS.filter((k) => k.kind !== d.kind).map((k) => <option key={k.kind} value={k.kind}>{t(k.en, k.tr)}</option>)}
                     </select>
-                    <button className="secondary" onClick={() => void verdict(d.name, "wrong")}>{t("Wrong", "Yanlış")}</button>
+                    <button className="secondary btn-sm" onClick={() => void verdict(d.name, "wrong")}>{t("Wrong", "Yanlış")}</button>
                   </div>
                 </td>
               </tr>
@@ -299,18 +299,17 @@ function ViewTable({ api }: { api: string }) {
   const done = (m: string) => { setMsg(m); void load(); };
 
   if (!data) return <p className="muted">{msg || t("Loading…", "Yükleniyor…")}</p>;
+  const VIEWS: [View, string][] = [["candidates", `${t("Candidates", "Adaylar")} (${n(data.candidates)})`], ["decided", t("Decided", "Karar verilenler")],
+    ["all", t("All names", "Tüm adlar")], ["audit", `${t("Weekly audit", "Haftalık denetim")} (${n(data.audit_left)})`]];
   const picker = (
-    <select value={view} aria-label={t("Show", "Göster")} onChange={(e) => setView(e.target.value as View)}>
-      <option value="candidates">{t("Candidates", "Adaylar")}</option>
-      <option value="decided">{t("Decided", "Karar verilenler")}</option>
-      <option value="all">{t("All names", "Tüm adlar")}</option>
-      <option value="audit">{t(`Weekly audit (${data.audit_left})`, `Haftalık denetim (${data.audit_left})`)}</option>
-    </select>);
-  if (view === "audit") return <div className="stack"><div className="row">{picker}</div><AuditView api={api} /></div>;
+    <div className="sub-tabs" role="group" aria-label={t("Show", "Göster")}>
+      {VIEWS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
+    </div>);
+  if (view === "audit") return <div className="stack">{picker}<AuditView api={api} /></div>;
   return (
     <div className="stack">
+      {picker}
       <div className="row">
-        {picker}
         <select value={days} aria-label={t("Period", "Dönem")} onChange={(e) => setDays(Number(e.target.value))}>
           {[7, 14, 30, 90].map((d) => <option key={d} value={d}>{t(`Last ${d} days`, `Son ${d} gün`)}</option>)}
         </select>
@@ -322,21 +321,16 @@ function ViewTable({ api }: { api: string }) {
         <label><input type="checkbox" checked={turkish} onChange={(e) => setTurkish(e.target.checked)} />{" "}
           {t("Turkish sites only", "Yalnız Türk siteleri")}</label>
         {data.rows.length > 0 && (
-          <button className="secondary" onClick={() => download(data)}>{t("Download TSV", "TSV indir")}</button>)}
+          <button className="secondary btn-sm" onClick={() => download(data)}>{t("Download TSV", "TSV indir")}</button>)}
       </div>
       {msg && <div className="notice error">{msg}</div>}
 
-      <div className="panel"><table>
-        <tbody>
-          <tr><td>{t("Sites measured", "Ölçülen site")}</td><td className="num">{n(data.sites)}</td></tr>
-          <tr><td>{t("Of those Turkish (.tr or CrUX Türkiye)", "Bunlardan Türk (.tr ya da CrUX Türkiye)")}</td>
-            <td className="num">{n(data.turkish_sites)}</td></tr>
-          <tr><td>{t("Distinct outside names", "Farklı dış alan adı")}</td><td className="num">{n(data.names)}</td></tr>
-          <tr><td>{t("Waiting for a decision", "Karar bekleyen aday")}</td><td className="num">{n(data.candidates)}</td></tr>
-          <tr><td>{t("Automatic decisions to audit this week", "Bu hafta denetlenecek otomatik karar")}</td>
-            <td className="num">{n(data.audit_left)}</td></tr>
-        </tbody>
-      </table></div>
+      <dl className="facts">
+        <div><dt>{t("Sites measured", "Ölçülen site")}</dt><dd>{n(data.sites)}</dd></div>
+        <div><dt>{t("Of those Turkish", "Bunlardan Türk")}</dt><dd>{n(data.turkish_sites)}</dd></div>
+        <div><dt>{t("Outside names", "Dış alan adı")}</dt><dd>{n(data.names)}</dd></div>
+      </dl>
+      <details className="admin-how"><summary>{t("How a name gets on the lists", "Bir ad listeye nasıl girer?")}</summary>
       <p className="muted">
         {t(`Since ${data.since}. A candidate is loaded by at least ${data.min_sites} sites with a script, frame, request or pixel. `,
           `${data.since} tarihinden beri. Aday: en az ${data.min_sites} sitede betik, çerçeve, istek ya da piksel olarak yüklenen ad. `)}
@@ -349,24 +343,24 @@ function ViewTable({ api }: { api: string }) {
             "Kararlar bir saat içinde tr-ads, tr-trackers ve profile-dns listelerine yansır.")
           : t("The lists are not published yet (CATEGORY_ADTECH_LISTS); decisions are kept.",
             "Listeler henüz yayımlanmıyor (CATEGORY_ADTECH_LISTS); kararlar saklanır.")}
-      </p>
+      </p></details>
 
       {data.rows.length === 0 ? (
         <div className="notice">{view === "candidates"
           ? t("No candidate waits for a decision.", "Karar bekleyen aday yok.")
           : t("No outside name reaches this many sites yet.", "Bu kadar sitede görülen bir dış alan adı henüz yok.")}</div>
       ) : (
-        <div className="panel"><table>
+        <div className="panel cards-sm"><table>
           <thead><tr><th>{t("Name", "Ad")}</th><th className="num">{t("Sites", "Site")}</th>
             <th className="num">{t("Turkish", "Türk")}</th>
             <th>{t("Request types", "İstek türleri")}</th><th>{t("Decision", "Karar")}</th></tr></thead>
           <tbody>{data.rows.map((r) => (
             <tr key={r.name}>
-              <td><span className="mono">{r.name}</span><br />
+              <td className="card-title"><span className="mono">{r.name}</span><br />
                 <span className="mono muted small">{r.examples.join(" ")}{r.hosts > r.examples.length ? " …" : ""}</span></td>
-              <td className="num">{n(r.sites)}</td><td className="num">{n(r.turkish_sites)}</td>
-              <td className="muted">{r.kinds.join(", ")}</td>
-              <td>
+              <td className="num" data-label={t("Sites", "Site")}>{n(r.sites)}</td><td className="num" data-label={t("Turkish", "Türk")}>{n(r.turkish_sites)}</td>
+              <td className="muted" data-label={t("Request types", "İstek türleri")}>{r.kinds.join(", ")}</td>
+              <td className="card-wide">
                 {r.decisions.map((d) => <Decided key={d.name} api={api} d={d} onDone={done} />)}
                 {r.reason && r.reason !== "decided" && <div className="muted small">{reasonText(t, r)}</div>}
                 {r.candidate && r.judgement && <JudgementLine j={r.judgement} />}

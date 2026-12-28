@@ -96,6 +96,10 @@ $DC exec postgres psql -U category -c "SELECT occurred_at, action, target_id, af
 
 ## Review queue (AI classifications)
 
+Every page shares one frame: a sidebar on wide screens, a bar at the bottom on phones, both with the counts of waiting
+work. **Ctrl K** (⌘ K) opens a box that goes to a page by name, or, for a typed or pasted domain, opens its page or adds
+and scans it.
+
 Admin UI (`:3012` on `CATEGORY_ADMIN_BIND`): `/admin/reviews` (enter an admin or moderator key). The page opens in **quick mode**: one item at a
 time, keys `A` approve, `S` type a category then Enter, `R` reject, `N` skip (shortcuts are off while a text field
 has focus; there is deliberately no Enter-to-approve). A click on one of the model's other categories makes it the

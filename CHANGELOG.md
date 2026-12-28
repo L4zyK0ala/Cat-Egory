@@ -60,6 +60,15 @@ release may contain breaking changes.
   "The site is dangerous (phishing, scam, malware…)".
 
 ### Admin
+- **A new frame for the admin panel.** Wide screens get a sidebar and use their whole width; phones get a bar at the
+  bottom (the wrapped row of ten links took a third of the screen) with the other pages behind "Menu". Both show live
+  counts of the work that waits, updated after each decision. **Ctrl/⌘ K** goes to any page, opens a domain's page or
+  adds and scans a domain. The overview lists what waits, most urgent first, beside the state of the AI and the crawler.
+- On a phone the review buttons stay in reach at the bottom and the next card starts at its top; the tables of scans,
+  threats, abuse reports and outside hosts become cards. On a wide screen the letter to USOM stands beside the list.
+- A moderation card points at one action instead of three. The long explanations on each page are folded away. The sign-in
+  happens once, and an expired one is noticed at the next click.
+- Dark theme: the tabs and the model's category chips had dark text on a dark ground.
 - The category boxes in quick review suggest categories as you type, Turkish or English names, with or without
   Turkish letters ("cevrim" finds "Çevrimiçi Topluluklar"): ↑/↓ to choose, Enter sets it. They no longer rely on
   the browser's `<datalist>`, which some browsers do not show (none with autofill turned off).

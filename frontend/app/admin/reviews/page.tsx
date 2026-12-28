@@ -2,6 +2,7 @@ import Link from "next/link";
 import { publicApiUrl } from "@/lib/api";
 import ReviewQueue from "@/components/ReviewQueue";
 import QuickReview from "@/components/QuickReview";
+import AdminPage from "@/components/AdminPage";
 import { getT } from "@/lib/locale";
 
 export const dynamic = "force-dynamic";
@@ -11,15 +12,13 @@ export default async function Reviews({ searchParams }: { searchParams: Promise<
   const list = sp.view === "list";
   const initialQueue = sp.queue === "threats" ? "threats" : "categories";
   const { t } = await getT();
-  return (<>
-    <div className="section-head">
-      <h1>{t("Review Queue", "İnceleme Kuyruğu")}</h1>
-      <Link className="button secondary btn-sm" href={list ? "/admin/reviews" : "/admin/reviews?view=list"}>
-        {list ? t("Quick Mode (Keyboard)", "Hızlı Mod (Klavye)") : t("List View", "Liste Görünümü")}
-      </Link>
-    </div>
-    <p className="muted">{t("Model output is a claim. Approve it, set the right category, or reject. Confirmed threats become public risk flags. Approved and corrected answers become human-verified data.",
-                            "Model çıktısı bir iddiadır. Onaylayın, doğru kategoriyi seçin ya da reddedin. Onaylanan tehditler herkese açık risk işaretine dönüşür. Onaylanan ve düzeltilen cevaplar insan tarafından doğrulanmış veri olur.")}</p>
-    {list ? <ReviewQueue api={publicApiUrl()} /> : <QuickReview api={publicApiUrl()} initialQueue={initialQueue} />}
-  </>);
+  return (
+    <AdminPage title={t("Review", "İnceleme")} howLabel={t("How it works", "Nasıl çalışır?")}
+      lead={t("The model's answer is a claim. You decide.", "Modelin cevabı bir iddiadır. Kararı siz verirsiniz.")}
+      how={t("Approve the answer, set the right category, or reject it. Confirmed threats become public risk flags. Approved and corrected answers become human-verified data.",
+             "Cevabı onaylayın, doğru kategoriyi seçin ya da reddedin. Onaylanan tehditler herkese açık risk işaretine dönüşür. Onaylanan ve düzeltilen cevaplar insan tarafından doğrulanmış veri olur.")}
+      actions={<Link className="button secondary btn-sm" href={list ? "/admin/reviews" : "/admin/reviews?view=list"}>
+        {list ? t("One by one", "Tek tek") : t("As a list", "Liste olarak")}</Link>}>
+      {list ? <ReviewQueue api={publicApiUrl()} /> : <QuickReview api={publicApiUrl()} initialQueue={initialQueue} />}
+    </AdminPage>);
 }

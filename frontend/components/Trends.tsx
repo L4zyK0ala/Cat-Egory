@@ -63,7 +63,7 @@ function View({ api, canAdd }: { api: string; canAdd: boolean }) {
             <tr key={d.domain}><td className="mono">{d.domain}</td><td className="num">{n(d.callers)}</td>
               <td className="num">{n(d.lookups)}</td><td className="num">{d.days}</td>
               <td>{added.has(d.domain) ? <span className="muted">{t("Added", "Eklendi")}</span>
-                : canAdd && <button className="secondary" onClick={() => add(d.domain)}>{t("Add and Scan", "Ekle ve Tara")}</button>}</td></tr>
+                : canAdd && <button className="secondary btn-sm" onClick={() => add(d.domain)}>{t("Add and Scan", "Ekle ve Tara")}</button>}</td></tr>
           ))}</tbody>
         </table></div>
       )}
