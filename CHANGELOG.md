@@ -92,6 +92,12 @@ release may contain breaking changes.
   page claims another brand (Meta Solutions naming Google).
   Hosts a threat list names are judged as before (186 of 186 right). On v5's stored signals v6 keeps 192 right and
   none wrong. The new rule name starts the gate's count afresh.
+- **Lazer Pointer `page_proven_v7`.** Of v6's positive verdicts people decided 220: 216 right, 4 wrong (98.2 %, the
+  gate needs 99 %). The 4 again had no threat list behind them, only a name like a brand's, and asked for a password
+  alone: two addresses of one Outlook server (`toki.pet` resembles TOKİ), a shop's test site offering PayPal, and
+  Appie.run, read as Apple. On that path the brand a page names now has to be the one its address imitates (or one of
+  the same list, as kits are reused), and a near miss that is the site's own name is no claim. Everything else is
+  judged as before, among it the hosts a threat list names (199 of 199 right). The gate's count starts afresh.
 - `threats.detector replay` keeps the list reason a page had when it was judged. Lists drop old hosts (OpenPhish
   within days), and the first v6 replay counted 88 such pages as never suspect.
 - The Lazer Pointer tab lists its wrong positives (pages it called a threat that a person decided were not, every

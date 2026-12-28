@@ -47,6 +47,13 @@ an app's integration); and, when the page names another brand than its address h
 page's own name (meta-solutions.eu calls itself Meta Solutions and names Google only as what it tracks; a reused kit
 on akbank-giris.net showing Garanti BBVA stays phishing). The 186 positives a threat list also named were all right
 and are untouched.
+``page_proven_v7`` (2026-12-28) answers v6's 4 wrong calls out of 220 that people decided (216 right). Again no threat
+list named them, their name alone was suspect, and they asked for a password alone. A brand the page names then has to
+be the one its address imitates (``other_brand``): mail.toki.pet resembles TOKİ and is someone's Outlook server, a shop's
+test address offers PayPal. Two Turkish or two worldwide brands still pass, as kits are reused (akbank-giris.net showing
+Garanti BBVA). And a near miss that is the page's own name is no claim (``own_spelling``): appie.run calls itself
+"Appie", never Apple. Pages that also ask for a card, an SMS code or an ID number, hosts a threat list names (199 of
+199 right under v6) and new certificates without a look-alike name are judged as before.
 
 **Phase 2 (shadow):** every verdict on a threat candidate, and every positive one, is stored in
 ``detector_verdicts`` and later compared with what a person decided (``measure``). Nothing is flagged.
@@ -85,7 +92,7 @@ from database.models import (
 )
 
 log = logging.getLogger("category.threats.detector")
-RULE = "page_proven_v6"
+RULE = "page_proven_v7"
 SOURCE = "cat-egory-detector"  # = classification.engine.DETECTOR_SOURCE
 FRESH_CERT_DAYS = 30
 POPULAR_SOURCES = ("majestic-million-top", "crux-top-tr")  # registrable domains these rank are established sites
@@ -463,9 +470,11 @@ def _glued_in_host(page: Page, matched: str, *, host: str | None = None) -> bool
     return False
 
 
-def name_alone_doubt(page: Page, claim: Claim) -> str | None:
+def name_alone_doubt(page: Page, claim: Claim, *, found: list[str] | None = None,
+                     suspicious_name: str | None = None) -> str | None:
     """When nothing but the host's name (a brand look-alike, a new certificate) makes a page suspect: why its brand
-    claim is still too weak to call it phishing, or None when it holds (page_proven_v6, see the module docstring)."""
+    claim is still too weak to call it phishing, or None when it holds (page_proven_v6 and v7, see the module
+    docstring). ``found``: the secrets it asks for; ``suspicious_name``: why the host is suspect."""
     if claim.via == "host" and not _brand_word_in_host(page, claim.matched):
         return "brand_inside_word"
     if claim.via == "host" and claim.subdomain and claim.sector == "social":
@@ -474,6 +483,11 @@ def name_alone_doubt(page: Page, claim: Claim) -> str | None:
         return "turkish_brand_foreign_page"
     if claim.via == "page" and _host_is_own_name(page, claim):
         return "host_is_own_name"
+    if claim.via != "host" and found == ["password"] and suspicious_name == "brand_lookalike":
+        if _imitates_another_brand(page, claim):
+            return "other_brand"
+        if _own_spelling(page, claim):
+            return "own_spelling"
     return None
 
 
@@ -511,6 +525,34 @@ def _host_is_own_name(page: Page, claim: Claim) -> bool:
         return False
     title = _words(page.title or "")
     return any(f" {skeleton(hit.matched).replace('-', ' ')} " in title for hit in hits)
+
+
+def _imitates_another_brand(page: Page, claim: Claim) -> bool:
+    """Whether the host's name does not imitate the brand the page names, nor one of the same list: kits are reused
+    between Turkish brands and between worldwide ones, but a TOKİ look-alike that shows Microsoft's Outlook sign-in is
+    somebody's mail server."""
+    for watchlist in _watchlists():
+        if watchlist.match(page.host) is not None and any(b.name == claim.brand for b in watchlist.brands):
+            return False
+    return True
+
+
+def _own_spelling(page: Page, claim: Claim) -> bool:
+    """Whether the page's title goes by the host's near-miss spelling and never spells the brand itself: appie.run,
+    "Appie.run". Look-alike letters compare equal (l and i), so its title was read as Apple."""
+    from integrations.brand_watch import skeleton
+
+    og = page.open_graph or {}
+    head = _fold(" ".join(x for x in (page.title, og.get("og:site_name"), og.get("og:title"), page.description) if x))
+    for watchlist in _watchlists():
+        hit = watchlist.match(page.host)
+        if hit is None or hit.brand.name != claim.brand:
+            continue
+        if any(_fold(s).strip() in head for s in (hit.brand.name, *hit.brand.tokens, *hit.brand.substrings)):
+            return False
+        needle = skeleton(hit.matched)
+        return any(f" {w} " in head for w in re.split(r"[^a-z0-9]+", page.host) if needle in skeleton(w))
+    return False
 
 
 def _only_in_subdomain(hit) -> bool:
@@ -644,7 +686,8 @@ def judge(page: Page, *, suspicious_name: str | None, protected: str | None,
     fresh = fresh_cert(page)
     listed = bool(suspicious_name and suspicious_name.startswith("feed_listed:"))
     suspect_host = suspicious_name is not None or fresh or bool(exfil)
-    doubt = name_alone_doubt(page, claim) if claim is not None and not listed and not exfil else None
+    doubt = name_alone_doubt(page, claim, found=found, suspicious_name=suspicious_name) \
+        if claim is not None and not listed and not exfil else None
     rest = claim is not None and not official and protected is None and popular is None \
         and suspect_host \
         and not (claim.subdomain and not (listed or fresh or exfil)) \

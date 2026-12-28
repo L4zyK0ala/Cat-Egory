@@ -52,7 +52,7 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    every record is ours (CC BY) and a list's mistake is never republished. Approve each list with
    `--redistribution no` (OPERATIONS.md). The review card shows which lists name the host and the listed link.
 2. **Shadow detector (hybrid).** After every classification — and after every scan of a threat candidate that
-   needs no AI answer (below) — `threats/detector.py` judges the page with deterministic rules, `page_proven_v6`:
+   needs no AI answer (below) — `threats/detector.py` judges the page with deterministic rules, `page_proven_v7`:
    * **phishing:** the page asks for a secret (password, card number / CVV, SMS or one-time code, Turkish ID
      number);
    * **investment scam:** it asks for a phone number and talks investment (at least two of "yatırım", "alım
@@ -78,7 +78,9 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    that speaks Turkish (Türk Hava Yolları and Pegasus excepted: they have customers abroad); a social platform is not
    only in a subdomain; and when the page names another brand than its address holds, the address is not the page's
    own name (Meta Solutions naming Google as what it tracks; a reused kit on an Akbank look-alike showing a Garanti
-   BBVA page is still phishing).
+   BBVA page is still phishing). When such a page asks for a password alone, v7 also wants the brand it names to be
+   the one its address imitates, or one of the same list, Turkish or worldwide (an Outlook server on a name that
+   resembles TOKİ is not), and a near miss of the brand not to be the site's own name (appie.run is "Appie").
 
    History: `page_proven_v1` (2026-11-17) measured 40 % precision (Vodafone UK's own sign-in pages, a gambling
    site's list of banks); v2 added popularity, the brand in the address and listed brands (no wrong flag left when
@@ -88,7 +90,9 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    the redirect blind spot and added more lures; v6 (2026-12-11) answers v5's 19 wrong calls out of 219 decided, all
    on hosts suspect by their name alone (on v5's stored signals: 192 right and none wrong, against 200 and 19; it
    lets go of eight pages people flagged, mostly marked only "suspicious"). The 186 positives a threat list also
-   named were all right under v5 and are judged as before. A new rule name
+   named were all right under v5 and are judged as before; v7 (2026-12-28) answers v6's 4 wrong calls out of 220
+   decided, again all on hosts suspect by their name alone (the 199 decided positives a threat list named were all
+   right). A new rule name
    starts its measurement afresh. Before trusting a rule change, `python -m threats.detector replay` (worker,
    read-only) judges the earlier rule's pages again and compares both with the same decisions of people. It keeps the
    list reason each page had when it was judged: OpenPhish drops a host within days, and a page a list named then
