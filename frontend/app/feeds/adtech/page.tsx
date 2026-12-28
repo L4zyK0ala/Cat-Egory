@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { api, ApiError } from "@/lib/api";
-import { formatWhen, intl } from "@/lib/i18n";
+import { formatDay, formatWhen, intl } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
 
 export const dynamic = "force-dynamic";
@@ -9,9 +9,9 @@ export const dynamic = "force-dynamic";
 // Every name on the Türkiye ad and tracker lists and why (backend/app/adtech.py, adtech_auto.py, GET /api/v1/adtech).
 type Entry = { name: string; scope: "registrable" | "host" | "hosts"; blocks: string[]; list: "tr-ads" | "tr-trackers";
   kind: "ads" | "popunder" | "tracking"; listed_at: string; turkish_sites: number; request_types: string[];
-  decided_by: "person" | "auto"; confidence: number | null; audited: "right" | "wrong" | null };
+  decided_by: "person" | "auto"; confidence: number | null; tested_at: string | null };
 type Out = { decided_by: string; license: string; entries: Entry[];
-  audit: { automatic: number; audited: number; right: number; wrong: number } };
+  checks: { days: number; tested: number; confirmed: number; dropped: number } };
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -36,8 +36,8 @@ export default async function AdtechEntries() {
     <>
       <h1>{t("Ad and tracker lists: every entry", "Reklam ve izleyici listeleri: tüm kayıtlar")}</h1>
       <p className="lead">
-        {t("Our crawler notes which outside names the home pages of Türkiye's sites load. A name loaded by at least five Turkish sites is checked: an AI model judges from the evidence (what the name is loaded as, the sites' ads.txt files, its own home page) whether it serves ads or tracks visitors, and the crawler opens Turkish sites that load it once more with the name blocked. A name is listed only when the model is sure and no page broke without it. A person audits a random sample of these automatic decisions every week and can decide over any of them. Names that would break sites (CDNs, captchas, payments, video players) are never listed whole, and a tracker whose name is also a site people visit is blocked only on the hosts that sites load from it.",
-           "Tarayıcımız Türkiye'deki sitelerin ana sayfalarının hangi dış alan adlarını yüklediğini not eder. En az beş Türk sitesinin yüklediği her ad incelenir: bir yapay zekâ modeli kanıtlara (adın nasıl yüklendiği, sitelerin ads.txt dosyaları, adın kendi ana sayfası) bakarak reklam sunup sunmadığına ya da ziyaretçiyi izleyip izlemediğine karar verir; tarayıcı da o adı yükleyen Türk sitelerini bir kez de ad engellenmiş olarak açar. Bir ad yalnızca model emin olduğunda ve hiçbir sayfa onsuz bozulmadığında listeye girer. Bu otomatik kararlardan rastgele bir örneği her hafta bir insan denetler ve herhangi birini değiştirebilir. Siteleri bozacak adlar (CDN'ler, captcha'lar, ödeme ve video oynatıcılar) hiçbir zaman bütünüyle listelenmez. Adı aynı zamanda ziyaret edilen bir site olan izleyicinin yalnızca sitelerin yüklediği alt adları engellenir.")}
+        {t("Our crawler notes which outside names the home pages of Türkiye's sites load. A name loaded by at least five Turkish sites is checked: an AI model judges from the evidence (what the name is loaded as, the sites' ads.txt files, its own home page) whether it serves ads or tracks visitors, and the crawler opens Turkish sites that load it once more with the name blocked. A second model then looks for reasons not to block it. A name is listed only when the first model is sure, no page broke without it and the second agrees that visitors lose nothing. Every entry is tested again each month and comes off by itself when it fails twice. No person checks the entries one by one. Names that would break sites (CDNs, captchas, payments, video players, tag managers) are never listed whole, and a tracker whose name is also a site people visit is blocked only on the hosts that sites load from it.",
+           "Tarayıcımız Türkiye'deki sitelerin ana sayfalarının hangi dış alan adlarını yüklediğini not eder. En az beş Türk sitesinin yüklediği her ad incelenir: bir yapay zekâ modeli kanıtlara (adın nasıl yüklendiği, sitelerin ads.txt dosyaları, adın kendi ana sayfası) bakarak reklam sunup sunmadığına ya da ziyaretçiyi izleyip izlemediğine karar verir; tarayıcı da o adı yükleyen Türk sitelerini bir kez de ad engellenmiş olarak açar. Ardından ikinci bir model, engellememek için neden arar. Bir ad yalnızca ilk model eminse, hiçbir sayfa onsuz bozulmadıysa ve ikinci model de ziyaretçinin bir şey kaybetmeyeceğini söylüyorsa listeye girer. Her kayıt her ay yeniden denenir; iki kez üst üste kalırsa kendiliğinden çıkar. Kayıtları tek tek bir insan kontrol etmez. Siteleri bozacak adlar (CDN'ler, captcha'lar, ödeme, video oynatıcılar ve etiket yöneticileri) hiçbir zaman bütünüyle listelenmez. Adı aynı zamanda ziyaret edilen bir site olan izleyicinin yalnızca sitelerin yüklediği alt adları engellenir.")}
       </p>
       {unpublished ? <div className="notice">{t("These lists are not published yet.", "Bu listeler henüz yayımlanmadı.")}</div>
         : data === null ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
@@ -45,9 +45,9 @@ export default async function AdtechEntries() {
           <p className="muted">
             {t(`${n(data.entries.length)} entries · licence ${data.license} (public domain) · `,
                `${n(data.entries.length)} kayıt · lisans ${data.license} (kamu malı) · `)}
-            {data.audit.audited > 0
-              ? t(`audit: ${n(data.audit.audited)} automatic decisions checked by a person, ${Math.round(100 * data.audit.right / data.audit.audited)}% right · `,
-                  `denetim: ${n(data.audit.audited)} otomatik karar bir insan tarafından kontrol edildi, %${Math.round(100 * data.audit.right / data.audit.audited)} doğru · `)
+            {data.checks.tested > 0
+              ? t(`tested again in the last ${data.checks.days} days: ${n(data.checks.tested)}, taken off: ${n(data.checks.dropped)} · `,
+                  `son ${data.checks.days} günde yeniden denenen: ${n(data.checks.tested)}, listeden çıkan: ${n(data.checks.dropped)} · `)
               : null}
             {t("Something blocked that should not be? ", "Engellenmemesi gereken bir şey mi var? ")}
             <a href="https://github.com/L4zyK0ala/Cat-Egory/issues">{t("Report it on GitHub", "GitHub'da bildirin")}</a>
@@ -69,7 +69,7 @@ export default async function AdtechEntries() {
                   ? t(`automatic${e.confidence !== null ? ` (${Math.round(e.confidence * 100)}%)` : ""}`,
                       `otomatik${e.confidence !== null ? ` (%${Math.round(e.confidence * 100)})` : ""}`)
                   : t("a person", "insan")}
-                  {e.audited === "right" ? t(" · audited", " · denetlendi") : null}</td>
+                  {e.tested_at ? t(` · tested ${formatDay(locale, e.tested_at)}`, ` · ${formatDay(locale, e.tested_at)} denendi`) : null}</td>
                 <td className="muted">{formatWhen(locale, e.listed_at)}</td>
               </tr>))}</tbody>
           </table></div>

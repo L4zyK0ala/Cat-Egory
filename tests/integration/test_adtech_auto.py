@@ -109,6 +109,7 @@ def test_lists_when_the_model_is_sure_and_nothing_breaks(engine):
     row = host(engine, "adnet.com.tr")
     assert (row.status, row.kind, row.origin, float(row.confidence)) == ("listed", "ads", "auto", 0.95)
     assert "breakage ok" in row.note and "ads.txt 5/5" in row.note
+    assert row.checks == 0 and not adtech.published(row)                 # nobody took the second look yet
     assert '"sites_listing_it": 5' in ask.prompts[0] and "Programmatic advertising" in ask.prompts[0]
     with Session(engine) as s:
         j = s.scalar(select(AdtechJudgement).where(AdtechJudgement.name == "adnet.com.tr"))
@@ -202,46 +203,165 @@ def test_failures_are_retried_the_next_day(engine):
         assert adtech_auto.close_lost(s, now=NOW + timedelta(hours=7)) == 1   # popnet: the crawler never answered
 
 
+def second(loss, confidence=0.95, kind="ads", reason="Only advertising stops."):
+    def ask(system, user):
+        ask.prompts.append(user)
+        assert system == adtech_auto.SECOND_SYSTEM
+        return Completion(text=f'{{"kind": "{kind}", "visitors_lose": "{loss}", "confidence": {confidence}, '
+                               f'"reason": "{reason}"}}', model="second-model", input_tokens=800, output_tokens=50)
+
+    ask.prompts, ask.provider = [], "evren"
+    return ask
+
+
+def judge2(engine, result, ask, look, now=NOW):
+    with Session(engine) as session, session.begin():
+        return adtech_auto.judge_result(session, get_settings(), result, now=now, ask=ask, second=look)
+
+
+def files(engine):
+    with Session(engine) as s:
+        return adtech.listed_names(s)["tr-ads"]
+
+
+def listing(engine, look, **kw):
+    """adnet.com.tr after the first judgement with the second model's answer ``look``."""
+    return judge2(engine, probe(payload_for(start(engine), "adnet.com.tr"), **kw), answer("ads", 0.95), look)
+
+
+def retest(engine, now, look, **kw):
+    s = get_settings().model_copy(update={"adtech_probes_per_hour": 60})
+    with Session(engine) as session, session.begin():
+        payloads = adtech_auto.start(session, s, now=now)
+    mine = [p for p in payloads if p["name"] == "adnet.com.tr"]
+    return judge2(engine, probe(mine[0], **kw), None, look, now) if mine else None
+
+
+@pytest.fixture
+def only_adnet(engine, measured):  # noqa: F811
+    """Leave the other two candidates out of the way."""
+    with Session(engine) as s, s.begin():
+        for name in ("popnet.com.tr", "trackco.com.tr"):
+            adtech.decide(s, name, "ignore", now=NOW)
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_published_only_once_the_second_model_agrees(engine):
+    look = second("nothing")
+    assert listing(engine, look) == "listed"
+    h = host(engine, "adnet.com.tr")
+    assert (h.checks, h.next_check_at) == (1, NOW + timedelta(days=30)) and files(engine) == ["adnet.com.tr"]
+    assert '"blocked_names": [\n  "adnet.com.tr"\n ]' in look.prompts[0]
+    assert "confidence" not in look.prompts[0]                          # it is not told the first answer
+    with Session(engine) as s:
+        j = s.scalar(select(AdtechJudgement).where(AdtechJudgement.name == "adnet.com.tr"))
+        assert (j.second_model, j.second_loss, j.input_tokens, j.output_tokens) == ("second-model", "nothing", 1700, 110)
+
+
+@pytest.mark.usefixtures("only_adnet")
+@pytest.mark.parametrize(("loss", "confidence", "kind", "outcome", "listed"), [
+    ("something", 0.9, "ads", "held", False),          # it objects: not listed at all
+    ("nothing", 0.9, "infrastructure", "held", False),
+    ("unknown", 0.9, "unknown", "listed", True),       # it does not know: listed, but not published
+    ("nothing", 0.6, "ads", "listed", True),           # not sure enough
+])
+def test_without_agreement_nothing_is_published(engine, loss, confidence, kind, outcome, listed):
+    assert listing(engine, second(loss, confidence, kind)) == outcome
+    assert (host(engine, "adnet.com.tr") is not None) is listed and files(engine) == []
+    assert retest(engine, NOW + timedelta(days=2), second("nothing")) is None  # not asked again and again
+    assert start(engine) == []
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_an_entry_waits_when_the_second_model_cannot_be_asked(engine):
+    def down(system, user):
+        raise ProviderError("timeout", "no answer")
+
+    assert listing(engine, down) == "listed" and files(engine) == []
+    assert retest(engine, NOW + timedelta(hours=2), second("nothing")) is None
+    assert retest(engine, NOW + timedelta(days=1, hours=1), down) == "failed"
+    assert retest(engine, NOW + timedelta(days=2, hours=2), second("nothing")) == "confirmed"
+    assert files(engine) == ["adnet.com.tr"]
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_a_widely_loaded_name_has_to_pass_on_two_days(engine, monkeypatch):
+    monkeypatch.setattr(adtech, "WIDE_SITES", 5)
+    assert listing(engine, second("nothing")) == "listed" and files(engine) == []
+    assert retest(engine, NOW + timedelta(hours=5), second("nothing")) is None
+    assert retest(engine, NOW + timedelta(days=1), second("nothing")) == "confirmed"
+    assert files(engine) == ["adnet.com.tr"]
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_two_tests_against_it_in_a_row_take_it_off(engine):
+    listing(engine, second("nothing"))
+    month = NOW + timedelta(days=5)   # the measurement of the fixture is fresh for a week
+    with Session(engine) as s, s.begin():
+        s.execute(AdtechHost.__table__.update().values(next_check_at=month))
+    assert retest(engine, month - timedelta(hours=1), None) is None                      # not due yet
+    assert retest(engine, month, second("nothing"), broken=True) == "doubted"             # one visit can time out
+    assert files(engine) == ["adnet.com.tr"]
+    assert retest(engine, month + timedelta(days=1), second("nothing")) == "confirmed"   # it was only that
+    assert host(engine, "adnet.com.tr").strikes == 0
+    with Session(engine) as s, s.begin():
+        s.execute(AdtechHost.__table__.update().values(next_check_at=month, checks=1))
+    assert retest(engine, month, second("nothing"), broken=True) == "doubted"
+    assert retest(engine, month + timedelta(days=1), second("something")) == "dropped"
+    assert host(engine, "adnet.com.tr") is None and files(engine) == []
+    with Session(engine) as s:
+        assert s.scalar(select(AuditLog.after).where(AuditLog.action == "adtech.drop"))["reason"].startswith("second look")
+        assert "adnet.com.tr" in adtech_auto._busy_names(s, now=month + timedelta(days=3), retry_days=30)
+        assert adtech_auto.check_stats(s, now=month + timedelta(days=2)) == {"days": 30, "tested": 4, "confirmed": 1,
+                                                                              "dropped": 1}
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_a_persons_decision_is_published_and_never_tested(engine):
+    listing(engine, second("unknown", kind="unknown"))
+    with Session(engine) as s, s.begin():
+        adtech.decide(s, "adnet.com.tr", "ads", now=NOW)
+        assert adtech_auto.due(s, now=NOW + timedelta(days=60)) == []
+    assert files(engine) == ["adnet.com.tr"]
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_entries_that_wait_are_tested_before_new_candidates_and_on_other_sites(engine):
+    with Session(engine) as s, s.begin():   # an entry of the time before the second look
+        adtech.decide(s, "adnet.com.tr", "ads", now=NOW, origin="auto", confidence=0.95)
+        adtech.undecide(s, "popnet.com.tr")
+        s.add(AdtechJudgement(name="adnet.com.tr", status="judged", outcome="listed", probe={"sites": [{"site": TR_SITES[0]}]},
+                              created_at=NOW - timedelta(days=2)))
+    assert files(engine) == []
+    first = start(engine, adtech_probes_per_hour=1, adtech_probe_sites=len(TR_SITES) - 1)
+    assert [p["name"] for p in first] == ["adnet.com.tr"] and TR_SITES[0] not in first[0]["sites"]
+
+
 @pytest.mark.usefixtures("measured")
-def test_weekly_audit(engine, client, admin, monkeypatch):
-    payloads = start(engine)
-    judge(engine, probe(payload_for(payloads, "adnet.com.tr")), answer("ads", 0.95))
-    judge(engine, probe(payload_for(payloads, "popnet.com.tr")), answer("popunder", 0.97))
-    judge(engine, probe(payload_for(payloads, "trackco.com.tr")), answer("tracking", 0.93))
-    body = client.get("/api/v1/admin/adtech/audit", headers=admin).json()
-    assert body["weekly"] == 20 and body["automatic"] == 3 and len(body["rows"]) == 3
-    assert body["rows"][0]["judgement"]["breakage"] == "ok" and body["rows"][0]["judgement"]["sites"]
-    r = client.post("/api/v1/admin/adtech/audit", headers=admin, json={"name": "adnet.com.tr", "verdict": "right"})
-    assert r.status_code == 200 and r.json()["audit_verdict"] == "right"
-    r = client.post("/api/v1/admin/adtech/audit", headers=admin, json={"name": "popnet.com.tr", "verdict": "wrong"})
-    assert r.json()["status"] == "withdrawn"                                  # wrong, no kind: off the list
-    r = client.post("/api/v1/admin/adtech/audit", headers=admin,
-                    json={"name": "trackco.com.tr", "verdict": "wrong", "kind": "infrastructure"})
-    assert (r.json()["status"], r.json()["origin"], r.json()["audit_verdict"]) == ("rejected", "person", "wrong")
-    body = client.get("/api/v1/admin/adtech/audit", headers=admin).json()
-    assert (body["done_this_week"], body["audited"], body["right"], body["wrong"], body["rows"]) == (3, 3, 1, 2, [])
+def test_names_that_carry_site_code_are_dropped_and_never_listed(engine, monkeypatch):
+    with Session(engine) as s, s.begin():
+        adtech.decide(s, "adnet.com.tr", "ads", now=NOW, origin="auto", confidence=0.95)
+    monkeypatch.setattr(adtech, "NEVER_LIST", adtech.NEVER_LIST | {"adnet.com.tr"})
+    start(engine)
+    assert host(engine, "adnet.com.tr") is None
+    with Session(engine) as s, s.begin(), pytest.raises(adtech.AdtechError):
+        adtech.decide(s, "adnet.com.tr", "ads", now=NOW)
+    assert {"googletagmanager.com", "adobedtm.com", "omappapi.com", "soundestlink.com",
+            "imasdk.googleapis.com"} <= adtech.NEVER_LIST
+
+
+@pytest.mark.usefixtures("only_adnet")
+def test_what_the_pages_show(engine, client, admin, monkeypatch):
+    listing(engine, second("unknown", kind="unknown"))
     review = client.get("/api/v1/admin/adtech/review", headers=admin).json()
-    assert review["auto"] is True and review["audit_left"] == 0
-    assert client.post("/api/v1/admin/adtech/audit", headers=admin,
-                       json={"name": "jsdelivr.net", "verdict": "right"}).status_code == 404
+    assert review["decided"] == {"ads": 0, "tracking": 0, "waiting": 1, "never": 2, "withdrawn": 0}
+    assert review["recent"][0]["name"] == "adnet.com.tr" and review["recent"][0]["second_loss"] == "unknown"
+    row = next(r for r in review["rows"] if r["name"] == "adnet.com.tr")
+    assert row["decisions"][0]["published"] is False
     monkeypatch.setattr(get_settings(), "adtech_lists", True)
+    assert client.get("/api/v1/adtech").json()["entries"] == []
+    with Session(engine) as s, s.begin():
+        s.execute(AdtechHost.__table__.update().where(AdtechHost.name == "adnet.com.tr").values(checks=1, checked_at=NOW))
     pub = client.get("/api/v1/adtech").json()
-    assert pub["audit"] == {"automatic": 2, "audited": 3, "right": 1, "wrong": 2}
-    assert [(e["name"], e["decided_by"], e["audited"]) for e in pub["entries"]] == [("adnet.com.tr", "auto", "right")]
-    assert "breakage" in pub["decided_by"] or "broke" in pub["decided_by"]
-
-
-def test_audit_sample_is_twenty_a_week(engine, clean):
-    with Session(engine) as s, s.begin():
-        for i in range(25):
-            s.add(AdtechHost(name=f"n{i}.com.tr", registrable=f"n{i}.com.tr", scope="registrable", kind="ads",
-                             status="listed", evidence={}, origin="auto", decided_at=NOW))
-    with Session(engine) as s, s.begin():
-        done, rows = adtech_auto.audit_sample(s, now=NOW)
-        assert (done, len(rows)) == (0, 20)
-        again = [r.name for r in adtech_auto.audit_sample(s, now=NOW)[1]]
-        assert again == [r.name for r in rows]                            # the same sample all week
-        for r in rows[:5]:
-            adtech_auto.record_audit(s, r.name, "right", now=NOW)
-        assert [len(x) if isinstance(x, list) else x for x in adtech_auto.audit_sample(s, now=NOW)] == [5, 15]
-        assert len(adtech_auto.audit_sample(s, now=NOW + timedelta(days=7))[1]) == 20
+    assert [(e["name"], e["decided_by"], e["tested_at"] is not None) for e in pub["entries"]] == [("adnet.com.tr", "auto", True)]
+    assert "second model" in pub["decided_by"] and pub["checks"]["dropped"] == 0

@@ -666,15 +666,18 @@ class AdtechHost(Base):
     decided_at: Mapped[datetime] = _now()
     updated_at: Mapped[datetime] = _now()
     # who decided: a person, or the automatic pipeline (backend/app/adtech_auto.py: a model's judgement that a
-    # breakage test on real sites confirmed); automatic decisions are audited in weekly random samples
+    # breakage test on real sites confirmed)
     origin: Mapped[str] = mapped_column(String(8), nullable=False, server_default="person")
     confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
-    audit_verdict: Mapped[str | None] = mapped_column(String(8))
-    audited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # an automatic entry is published once a second model agreed (``checks``, adtech.py ``published``), and is tested
+    # again when ``next_check_at`` comes (null: now); two tests against it in a row (``strikes``) take it off
+    checks: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    strikes: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default="0")
+    checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         CheckConstraint("origin IN ('person', 'auto')", name="origin_value"),
-        CheckConstraint("audit_verdict IS NULL OR audit_verdict IN ('right', 'wrong')", name="audit_value"),
         CheckConstraint("scope IN ('registrable', 'host', 'hosts')", name="scope_value"),
         CheckConstraint("kind IN ('ads', 'tracking', 'popunder', 'infrastructure', 'ignore')", name="kind_value"),
         CheckConstraint("status IN ('listed', 'rejected', 'withdrawn')", name="status_value"),
@@ -685,8 +688,9 @@ class AdtechHost(Base):
 class AdtechJudgement(Base):
     """One automatic look at a candidate outside name (backend/app/adtech_auto.py): the crawler's probe (a few
     Turkish sites that load it, opened with and without it, their ads.txt, the name's own home page), the model's
-    answer and what came of it. Kept for the audit and for the token count; a held name is looked at again after
-    ``adtech_retry_days``, or the next day when only the breakage test held it back."""
+    answer and what came of it. Kept as the record of each decision and for the token count; a held name is looked at
+    again after ``adtech_retry_days``, or the next day when only the breakage test held it back. ``recheck``: a test of
+    a name already listed. ``second_*``: the second model's look (does a visitor lose anything without the name?)."""
 
     __tablename__ = "adtech_judgements"
 
@@ -706,7 +710,14 @@ class AdtechJudgement(Base):
     ai_kind: Mapped[str | None] = mapped_column(String(16))
     ai_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
     ai_reason: Mapped[str | None] = mapped_column(String(500))
-    outcome: Mapped[str | None] = mapped_column(String(16))  # listed | rejected | held | skipped
+    # listed | rejected | held | skipped; of a recheck: confirmed | unsure | doubted | dropped
+    outcome: Mapped[str | None] = mapped_column(String(16))
+    recheck: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    second_model: Mapped[str | None] = mapped_column(String(128))
+    second_kind: Mapped[str | None] = mapped_column(String(16))
+    second_loss: Mapped[str | None] = mapped_column(String(16))  # nothing | something | unknown
+    second_confidence: Mapped[Decimal | None] = mapped_column(Numeric(4, 3))
+    second_reason: Mapped[str | None] = mapped_column(String(500))
     error: Mapped[str | None] = mapped_column(String(300))
 
     __table_args__ = (

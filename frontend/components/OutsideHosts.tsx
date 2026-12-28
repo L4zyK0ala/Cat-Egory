@@ -1,36 +1,34 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "@/lib/client";
-import { intl } from "@/lib/i18n";
-import { CatCheck } from "./CatScene";
-import { Ring } from "./Charts";
+import { formatWhen, intl } from "@/lib/i18n";
+import { Stat } from "./Charts";
 import KeyGate from "./KeyGate";
 import { useLocale, useT } from "./LocaleProvider";
 
 // The outside names Türkiye's sites load (backend/app/third_party.py) and the decisions that turn them into the
-// Türkiye ad and tracker lists (backend/app/adtech.py). The automatic pipeline (backend/app/adtech_auto.py) decides
-// most names. The page says first what is left for a person: the weekly audit, one question at a time, and a look at
-// the names on the lists that touch the most sites.
+// Türkiye ad and tracker lists (backend/app/adtech.py). The automatic pipeline (backend/app/adtech_auto.py) decides,
+// has a second model agree and tests its entries again, so the page shows what it did rather than asking for work; a
+// person may still change any name.
 type Kind = "ads" | "popunder" | "tracking" | "infrastructure" | "ignore";
 type Decision = { name: string; scope: "registrable" | "host" | "hosts"; kind: Kind; status: "listed" | "rejected" | "withdrawn";
   decided_at: string; note: string | null; origin: "person" | "auto"; confidence: number | null;
-  audit_verdict: "right" | "wrong" | null; blocks: string[] };
+  published: boolean; blocks: string[] };
 type SiteCheck = { site: string; result: string; why?: string; text_kept?: number; links_kept?: number;
   requests_blocked?: number };
 type Judgement = { status: "probing" | "judged" | "failed"; created_at: string;
-  outcome: "listed" | "rejected" | "held" | "skipped" | null; breakage: "ok" | "broken" | "inconclusive" | null;
+  outcome: "listed" | "rejected" | "held" | "skipped" | "confirmed" | "unsure" | "doubted" | "dropped" | null; breakage: "ok" | "broken" | "inconclusive" | null;
   ads_txt_sites: number | null; ai_kind: string | null; ai_confidence: number | null; ai_reason: string | null;
-  error: string | null; sites: SiteCheck[] };
+  recheck: boolean; second_kind: string | null; second_loss: "nothing" | "something" | "unknown" | null; second_confidence: number | null;
+  second_reason: string | null; error: string | null; sites: SiteCheck[] };
 type Row = { name: string; sites: number; turkish_sites: number; hosts: number; kinds: string[]; examples: string[];
   candidate: boolean; reason: "decided" | "never_list" | "infrastructure" | "quiet" | null; decisions: Decision[];
   judgement: Judgement | null };
 type Data = { days: number; since: string; turkish_only: boolean; min_sites: number; sites: number;
-  turkish_sites: number; names: number; candidates: number; decided: { ads: number; tracking: number; never: number; withdrawn: number };
-  lists_published: boolean; auto: boolean; audit_left: number; rows: Row[] };
-type AuditRow = Decision & { evidence: Record<string, unknown>; judgement: Judgement | null };
-type Audit = { weekly: number; done_this_week: number; automatic: number; audited: number; right: number;
-  wrong: number; rows: AuditRow[] };
-type View = "audit" | "listed" | "candidates" | "never" | "all";
+  turkish_sites: number; names: number; candidates: number; decided: { ads: number; tracking: number; waiting: number; never: number; withdrawn: number };
+  checks: { days: number; tested: number; confirmed: number; dropped: number }; recent: (Judgement & { name: string })[];
+  lists_published: boolean; auto: boolean; rows: Row[] };
+type View = "listed" | "waiting" | "candidates" | "never" | "all";
 
 const MIN_SITES = [1, 3, 5, 10, 25, 100];
 const PAGE = 25;
@@ -84,6 +82,10 @@ function errorText(t: T, e: string | null | undefined): string {
   if (e.startsWith("own page aims text at a model:"))
     return t(e, `adın kendi sayfası modele yönelik metin içeriyor: ${rest("own page aims text at a model:")}`);
   if (e.startsWith("model:")) return t(e, `model hatası: ${rest("model:")}`);
+  if (e.startsWith("second look failed:") || (e.startsWith("second look:") && e.includes("not a JSON"))) return t(e, "ikinci modele sorulamadı; yarın yeniden denenir");
+  if (e.startsWith("second look:")) return t(e, `ikinci model itiraz etti: ${rest("second look:")}`);
+  const broke = /^test (\d): (broke|second look:) (.*)$/.exec(e);
+  if (broke) return t(e, broke[2] === "broke" ? `engellenince bozulan: ${broke[3]}` : `ikinci model itiraz etti: ${broke[3]}`);
   if (e.startsWith("answer:")) return t(e, `modelin cevabı okunamadı: ${rest("answer:")}`);
   return t(e, `karar kaydedilemedi: ${e}`);
 }
@@ -108,7 +110,7 @@ function whyText(t: T, w: string | undefined): string {
 const siteText = (t: T, x: SiteCheck) =>
   `${x.site}: ${SITE_RESULTS[x.result] ? t(x.result, SITE_RESULTS[x.result]) : x.result}${x.why ? ` (${whyText(t, x.why)})` : ""}`;
 
-// "automatic: ads 0.95, breakage ok, ads.txt 2/3. <reason>" (adtech_auto.judge_result) and the audit's own notes
+// "automatic: ads 0.95, breakage ok, ads.txt 2/3. <reason>" (adtech_auto.judge_result)
 function noteText(t: T, n: string): string {
   const m = /^automatic: (\w+) ([\d.]+), breakage (\w+), ads\.txt (\d+)\/(\d+)\.\s*(.*)$/s.exec(n);
   if (m) {
@@ -116,8 +118,6 @@ function noteText(t: T, n: string): string {
     return t(n, `otomatik: ${kindText(t, m[1])} %${Math.round(Number(m[2]) * 100)}, bozulma testi ${breakage[m[3]] ?? m[3]}, `
       + `ads.txt ${m[4]}/${m[5]}. ${m[6]}`.trimEnd());
   }
-  const a = /^audit: the automatic (\w+) was wrong$/.exec(n);
-  if (a) return t(n, `denetim: otomatik ${kindText(t, a[1])} kararı yanlıştı`);
   return n;
 }
 
@@ -148,123 +148,43 @@ function SiteDots({ t, sites }: { t: T; sites: SiteCheck[] }) {
     </ul>);
 }
 
-const searchFor = (name: string) => `https://duckduckgo.com/?q=${encodeURIComponent(`${name} tracker OR ads`)}`;
+// ----------------------------------------------------------------------------- what the pipeline did
 
-// ----------------------------------------------------------------------------- the weekly audit, one question at a time
+/** What the second model said about blocking a name, or null when it was not asked. */
+function secondText(t: T, j: Judgement): string | null {
+  if (!j.second_loss) return null;
+  const sure = pct(j.second_confidence);
+  return j.second_loss === "nothing" ? t(`second model: visitors lose nothing (${sure})`, `ikinci model: ziyaretçi bir şey kaybetmez (${sure})`)
+    : j.second_loss === "something" ? t(`second model: visitors lose something (${sure})`, `ikinci model: ziyaretçi bir şey kaybeder (${sure})`)
+    : t("second model: does not know it", "ikinci model: bu adı tanımıyor");
+}
 
-function AuditView({ api, onChange }: { api: string; onChange: () => void }) {
+/** One step of the pipeline as a sentence, and whether it added, removed or left a name. */
+function doneText(t: T, j: Judgement): [string, "add" | "off" | "keep" | "wait"] {
+  switch (j.outcome) {
+    case "listed": return j.second_loss === "nothing" && (j.second_confidence ?? 0) >= 0.8
+      ? [t("Put on the lists: both models agree and no site broke.", "Listeye alındı: iki model de aynı fikirde, hiçbir site bozulmadı."), "add"]
+      : [t("Looks like an ad or tracker; waiting for the second model.", "Reklam ya da izleyici gibi duruyor; ikinci modelin onayını bekliyor."), "wait"];
+    case "rejected": return [t("Sites need it: it will never be blocked.", "Sitelere gerekiyor: hiç engellenmeyecek."), "keep"];
+    case "confirmed": return [t("Tested again on other sites and confirmed.", "Başka sitelerde yeniden denendi, doğrulandı."), "add"];
+    case "unsure": return [t("Tested again; the second model could not tell.", "Yeniden denendi; ikinci model emin olamadı."), "wait"];
+    case "doubted": return [t(`A new test went against it (${errorText(t, j.error)}). Tried again tomorrow.`, `Yeni deneme aleyhine çıktı (${errorText(t, j.error)}). Yarın yeniden denenecek.`), "wait"];
+    case "dropped": return [t(`Taken off the lists by itself: ${errorText(t, j.error)}`, `Kendiliğinden listeden çıkarıldı: ${errorText(t, j.error)}`), "off"];
+    default: return [heldText(t, j), "wait"];
+  }
+}
+
+function Recent({ items }: { items: Data["recent"] }) {
   const t = useT();
   const locale = useLocale();
-  const [data, setData] = useState<Audit | null>(null);
-  const [queue, setQueue] = useState<AuditRow[]>([]);
-  const [asking, setAsking] = useState(false);  // "No" was pressed: what is it then?
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const n = (v: number) => v.toLocaleString(intl(locale));
-  useEffect(() => {
-    void call<Audit>(api, "/api/v1/admin/adtech/audit").then((r) => {
-      if (r.ok) { setData(r.data); setQueue(r.data.rows); } else setMsg({ ok: false, text: `${r.message} (${r.code})` });
-    });
-  }, [api]);
-  const d = queue[0];
-  const next = useCallback(() => { setAsking(false); setQueue((q) => q.slice(1)); }, []);
-  const answer = useCallback(async (verdict: "right" | "wrong", kind: Kind | null = null) => {
-    if (!d || busy) return;
-    setBusy(true);
-    const r = await call(api, "/api/v1/admin/adtech/audit", { method: "POST", body: JSON.stringify({ name: d.name, verdict, kind }) });
-    setBusy(false);
-    if (!r.ok) { setMsg({ ok: false, text: `${d.name}: ${r.message}` }); return; }
-    const k = kind && kindOf(kind);
-    setMsg({ ok: true, text: `${d.name}: ${verdict === "right" ? t("decision confirmed", "karar onaylandı")
-      : k ? t(`changed to ${k.en}`, `${k.tr} olarak değiştirildi`) : d.status === "listed" ? t("taken off the list", "listeden çıkarıldı") : t("marked as wrong", "yanlış olarak işaretlendi")}` });
-    setData((x) => x && { ...x, done_this_week: x.done_this_week + 1, audited: x.audited + 1, right: x.right + (verdict === "right" ? 1 : 0),
-                          wrong: x.wrong + (verdict === "wrong" ? 1 : 0) });
-    next(); onChange();
-  }, [api, busy, d, next, onChange, t]);
-  const skip = useCallback(() => { setAsking(false); setMsg(null); setQueue((q) => (q.length > 1 ? [...q.slice(1), q[0]] : q)); }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const el = e.target as HTMLElement;
-      if (e.ctrlKey || e.metaKey || e.altKey || ["INPUT", "SELECT", "TEXTAREA"].includes(el.tagName) || !d) return;
-      const k = e.key.toLowerCase();
-      if (k === "e") { e.preventDefault(); void answer("right"); }
-      else if (k === "h") { e.preventDefault(); setAsking(true); }
-      else if (k === "g") { e.preventDefault(); skip(); }
-      else if (e.key === "Escape") setAsking(false);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [answer, d, skip]);
-
-  if (!data) return <p className="muted">{msg?.text || t("Loading…", "Yükleniyor…")}</p>;
-  const all = data.done_this_week + queue.length;
-  const status = <div className="audit-status" role="status">{msg && <span className={msg.ok ? "ok" : "error"}>{msg.text}</span>}</div>;
-  if (!d) return (
-    <div className="panel audit-done">
-      <CatCheck />
-      <div><h2>{t("This week's audit is done", "Bu haftanın denetimi tamam")}</h2>
-        <p className="muted">{data.audited ? t(`Of ${n(data.audited)} automatic decisions people checked so far, ${n(data.right)} were right. The next sample comes on Monday.`,
-                                               `Bugüne kadar denetlenen ${n(data.audited)} otomatik kararın ${n(data.right)} tanesi doğru çıktı. Yeni örnek pazartesi gelir.`)
-          : t("There is no automatic decision to check yet.", "Denetlenecek otomatik karar henüz yok.")}</p>{status}</div>
-    </div>);
-  const k = kindOf(d.kind);
-  const listed = d.status === "listed";
-  const hosts = (d.evidence.hosts as string[] | undefined) ?? [];
-  const sites = Number(d.evidence.turkish_sites ?? 0);
+  if (!items.length) return null;
   return (
-    <div className="stack">
-      <div className="audit-top">
-        <div className="audit-progress" role="img" aria-label={t(`${data.done_this_week} of ${all} done`, `${all} karardan ${data.done_this_week} tanesi tamam`)}>
-          {Array.from({ length: all }, (_, i) => <i key={i} className={i < data.done_this_week ? "done" : i === data.done_this_week ? "now" : ""} />)}</div>
-        <span className="muted">{t(`Question ${data.done_this_week + 1} of ${all}`, `Soru ${data.done_this_week + 1} / ${all}`)}</span>
-        {status}
-      </div>
-      <div className="panel audit-card" key={d.name}>
-        <div className="audit-q">
-          <p className="audit-kind"><span className={`badge ${listed ? "danger" : "ok"}`}>{listed ? t("Being blocked", "Engelleniyor") : t("Not blocked", "Engellenmiyor")}</span></p>
-          <h2><span className="mono">{d.name}</span></h2>
-          <p className="audit-ask">{listed
-            ? t(`The AI says this is ${d.kind === "tracking" ? "a tracker" : d.kind === "ads" ? "an ad network" : "a pop-under network"}, so the lists block it. Is that right?`,
-                `Yapay zekâ bunun ${d.kind === "tracking" ? "bir izleyici" : d.kind === "ads" ? "bir reklam ağı" : "bir pop-under ağı"} olduğunu söylüyor; bu yüzden listeler engelliyor. Doğru mu?`)
-            : t("The AI says sites need this to work, so it is never blocked. Is that right?",
-                "Yapay zekâ sitelerin çalışmak için buna ihtiyacı olduğunu söylüyor; bu yüzden hiç engellenmiyor. Doğru mu?")}</p>
-          {!asking ? (
-            <div className="audit-answers">
-              <button disabled={busy} onClick={() => void answer("right")}>{t("Yes, right", "Evet, doğru")} <kbd>E</kbd></button>
-              <button className="secondary" disabled={busy} onClick={() => setAsking(true)}>{t("No, wrong", "Hayır, yanlış")} <kbd>H</kbd></button>
-              <button className="secondary" disabled={busy || queue.length < 2} onClick={skip}>{t("Not sure, later", "Emin değilim, sonra")} <kbd>G</kbd></button>
-            </div>
-          ) : (
-            <div className="audit-fix">
-              <b>{t("What is it then?", "Peki doğrusu ne?")}</b>
-              {listed && <button className="secondary" disabled={busy} onClick={() => void answer("wrong")}>
-                <b>{t("Just take it off the list", "Yalnız listeden çıkar")}</b><span>{t("If you do not know what it is", "Ne olduğunu bilmiyorsanız")}</span></button>}
-              {KINDS.filter((x) => x.kind !== d.kind).map((x) => (
-                <button key={x.kind} className="secondary" disabled={busy} onClick={() => void answer("wrong", x.kind)}>
-                  <b>{t(x.en, x.tr)}</b><span>{t(x.whatEn, x.whatTr)}</span></button>))}
-              <button className="link" onClick={() => setAsking(false)}>{t("Back", "Vazgeç")}</button>
-            </div>
-          )}
-        </div>
-        <div className="audit-why">
-          <h3>{t("What we know", "Elimizdeki bilgiler")}</h3>
-          <dl>
-            <div><dt>{t("Used by", "Kullanan")}</dt><dd>{t(`${n(sites)} Turkish sites`, `${n(sites)} Türk sitesi`)}</dd></div>
-            {listed && <div><dt>{t("Blocked", "Engellenen")}</dt><dd className="mono">{d.blocks.slice(0, 5).join(", ")}{d.blocks.length > 5 ? ` +${d.blocks.length - 5}` : ""}</dd></div>}
-            {!listed && hosts.length > 0 && <div><dt>{t("Seen as", "Görülen adlar")}</dt><dd className="mono">{hosts.slice(0, 5).join(", ")}{hosts.length > 5 ? " …" : ""}</dd></div>}
-            <div><dt>{t("If blocked", "Engellenince")}</dt><dd>{testText(t, d.judgement)}</dd></div>
-            <div><dt>{t("AI's certainty", "Yapay zekânın güveni")}</dt><dd>{pct(d.confidence)}{k ? ` · ${t(k.en, k.tr)}` : ""}</dd></div>
-            {d.judgement?.ai_reason && <div><dt>{t("Its reason", "Gerekçesi")}</dt><dd lang="en">{d.judgement.ai_reason}</dd></div>}
-          </dl>
-          <p className="audit-links"><a href={searchFor(d.name)} target="_blank" rel="noopener noreferrer">{t("Look it up on the web ↗", "Web'de araştır ↗")}</a></p>
-          {d.judgement && d.judgement.sites.length > 0 && (
-            <details className="admin-how"><summary>{t("Sites it was tested on", "Denenen siteler")}</summary><SiteDots t={t} sites={d.judgement.sites} /></details>)}
-        </div>
-      </div>
-      <p className="muted audit-hint">{t("Rule of thumb: would a visitor miss anything if this name were gone? If only ads or measuring stop, it belongs on the lists. If a video, a chat, a payment or the page itself stops, it does not.",
-        "Kısa yol: bu ad ortadan kalksa ziyaretçi bir şeyin eksikliğini duyar mı? Yalnız reklam ya da ölçüm duruyorsa listede olmalı. Video, sohbet, ödeme ya da sayfanın kendisi duruyorsa olmamalı.")}</p>
-    </div>
-  );
+    <section className="panel"><h2>{t("What it did last", "Son yaptıkları")}</h2>
+      <ul className="done-list">{items.map((j, i) => {
+        const [text, what] = doneText(t, j);
+        return <li key={`${j.name}-${i}`} className={what}><i aria-hidden="true" /><span><b className="mono">{j.name}</b> {text}</span>
+          <time className="muted" dateTime={j.created_at}>{formatWhen(locale, j.created_at)}</time></li>;
+      })}</ul></section>);
 }
 
 // ----------------------------------------------------------------------------- one name of the tables
@@ -303,6 +223,7 @@ function heldText(t: T, j: Judgement | null): string {
   if (!j) return t("Not looked at yet; its turn comes by itself.", "Henüz incelenmedi; sırası kendiliğinden gelir.");
   if (j.status === "probing") return t("Being tested right now.", "Şu an deneniyor.");
   if (j.status === "failed") return t(`The test failed (${j.error}); it is tried again tomorrow.`, `Deneme başarısız oldu (${errorText(t, j.error)}); yarın yeniden denenir.`);
+  if (j.error?.startsWith("second look:")) return t(`The second model objected: ${j.second_reason ?? ""}`, `İkinci model itiraz etti: ${j.second_reason ?? ""}`);
   if (j.error) return errorText(t, j.error);
   if (j.ai_kind === "unknown") return t("The AI does not know what this is.", "Yapay zekâ bunun ne olduğunu bilmiyor.");
   const guess = kindText(t, j.ai_kind ?? "");
@@ -334,15 +255,15 @@ function NameRow({ api, row, max, onDone }: { api: string; row: Row; max: number
           const k = kindOf(d.kind);
           return (
             <div key={d.name} className="name-decision">
-              <span className={`badge ${d.status === "listed" ? "danger" : d.status === "withdrawn" ? "pending" : "ok"}`}>
-                {k ? t(k.en, k.tr) : d.kind} · {d.status === "listed" ? t("blocked", "engelleniyor") : d.status === "withdrawn" ? t("taken off", "listeden çıkarıldı") : t("never blocked", "engellenmiyor")}</span>
-              <span className="muted">{d.origin === "auto" ? t(`decided automatically, ${pct(d.confidence)} sure`, `otomatik karar, ${pct(d.confidence)} emin`) : t("decided by a person", "insan kararı")}
-                {d.audit_verdict === "right" && t(" · audited", " · denetlendi")}</span>
+              <span className={`badge ${d.status === "listed" ? d.published ? "danger" : "pending" : d.status === "withdrawn" ? "pending" : "ok"}`}>
+                {k ? t(k.en, k.tr) : d.kind} · {d.status === "listed" ? d.published ? t("blocked", "engelleniyor") : t("waiting for the second model", "ikinci modeli bekliyor") : d.status === "withdrawn" ? t("taken off", "listeden çıkarıldı") : t("never blocked", "engellenmiyor")}</span>
+              <span className="muted">{d.origin === "auto" ? t(`decided automatically, ${pct(d.confidence)} sure`, `otomatik karar, ${pct(d.confidence)} emin`) : t("decided by a person", "insan kararı")}</span>
               {d.status === "listed" && <span className="name-blocks">{t("Blocks", "Engellenen")}: <span className="mono">{d.blocks.slice(0, 4).join(", ")}{d.blocks.length > 4 ? ` +${d.blocks.length - 4}` : ""}</span></span>}
               {d.note && <details className="admin-how"><summary>{t("Reason", "Gerekçe")}</summary><p className="muted">{noteText(t, d.note)}</p></details>}
             </div>);
         })}
         {why && <span className="muted">{why}</span>}
+        {!row.candidate && j && secondText(t, j) && <span className="muted">{secondText(t, j)}{j.second_reason && <>: <span lang="en">{j.second_reason}</span></>}</span>}
         {row.candidate && j?.ai_reason && <details className="admin-how"><summary>{t("What the AI saw", "Yapay zekâ ne gördü?")}</summary>
           <p className="muted" lang="en">{j.ai_reason}</p><SiteDots t={t} sites={j.sites} /></details>}
       </div>
@@ -374,7 +295,7 @@ function Page({ api }: { api: string }) {
   const [days, setDays] = useState(30);
   const [minSites, setMinSites] = useState<number | null>(null);  // null: the server's candidate floor
   const [turkish, setTurkish] = useState(true);
-  const [view, setView] = useState<View>("audit");
+  const [view, setView] = useState<View>("listed");
   const [find, setFind] = useState("");
   const [shown, setShown] = useState(PAGE);
   const [data, setData] = useState<Data | null>(null);
@@ -389,66 +310,57 @@ function Page({ api }: { api: string }) {
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { setShown(PAGE); }, [view, find]);
   useEffect(() => { setMsg(null); }, [view]);
-  // an audit answer changes one number here; the long table is fetched again only when it is looked at
-  const [stale, setStale] = useState(false);
-  const audited = useCallback(() => { setStale(true); setData((d) => d && { ...d, audit_left: Math.max(0, d.audit_left - 1) }); }, []);
-  useEffect(() => { if (stale && view !== "audit") { setStale(false); void load(); } }, [load, stale, view]);
   const done = (text: string, ok: boolean) => { setMsg({ ok, text }); void load(); };
 
   const rows = useMemo(() => {
     const q = find.trim().toLowerCase();
     return (data?.rows ?? []).filter((r) => (view === "all" || (view === "candidates" && r.candidate)
-      || (view === "listed" && r.decisions.some((d) => d.status === "listed"))
+      || (view === "listed" && r.decisions.some((d) => d.published)) || (view === "waiting" && r.decisions.some((d) => d.status === "listed" && !d.published))
       || (view === "never" && r.decisions.some((d) => d.status !== "listed")))
       && (!q || r.name.includes(q) || r.examples.some((e) => e.includes(q))));
   }, [data, view, find]);
 
   if (!data) return <p className="muted">{msg?.text || t("Loading…", "Yükleniyor…")}</p>;
   const onLists = data.decided.ads + data.decided.tracking;
-  const VIEWS: [View, string][] = [["audit", `${t("Weekly audit", "Haftalık denetim")} (${n(data.audit_left)})`], ["listed", `${t("Blocked", "Engellenenler")} (${n(onLists)})`],
+  const VIEWS: [View, string][] = [["listed", `${t("Blocked", "Engellenenler")} (${n(onLists)})`], ["waiting", `${t("Waiting for the second model", "İkinci modeli bekleyen")} (${n(data.decided.waiting)})`],
     ["candidates", `${t("Undecided", "Kararsız kalanlar")} (${n(data.candidates)})`], ["never", t("Not blocked", "Engellenmeyenler")], ["all", t("All names", "Tüm adlar")]];
   const HELP: Record<View, string> = {
-    audit: "",
-    listed: t("On the lists, the most used first. A mistake here touches the most sites, so the top of this list is worth a look. Take a name off if blocking it would break something people need.",
-              "Listelerde olan adlar, en çok kullanılan üstte. Buradaki bir hata en çok siteyi etkiler; bu yüzden listenin başına bakmaya değer. Engellenmesi insanların ihtiyaç duyduğu bir şeyi bozacaksa listeden çıkarın."),
-    candidates: t("You do not have to do anything here. The pipeline was not sure about these and tries again by itself. Decide only on names you know.",
-                  "Burada bir şey yapmanız gerekmiyor. Sistem bu adlardan emin olamadı ve kendiliğinden yeniden dener. Yalnızca bildiğiniz adlara karar verin."),
+    listed: t("On the lists, the most used first. Both models agreed and no site broke without them.", "Listelerde olan adlar, en çok kullanılan üstte. İki model de aynı fikirde ve onlar olmadan hiçbir site bozulmadı."),
+    waiting: t("The first model is sure, the second has not agreed yet. They are not blocked until it does; their turn comes by itself.",
+               "İlk model emin, ikincisi henüz onaylamadı. Onaylayana kadar engellenmezler; sıraları kendiliğinden gelir."),
+    candidates: t("The system was not sure about these and tries again by itself.", "Sistem bu adlardan emin olamadı ve kendiliğinden yeniden dener."),
     never: t("Decided and not blocked: what sites need, what was ignored, and names taken off the lists.", "Karar verilmiş ve engellenmeyen adlar: sitelerin ihtiyaç duydukları, yok sayılanlar ve listeden çıkarılanlar."),
     all: t("Every outside name on enough sites, decided or not.", "Yeterince sitede görülen her dış ad, kararı olsun olmasın."),
   };
-  const auditTotal = 20;
-  const auditDone = Math.max(0, auditTotal - data.audit_left);
   const max = Math.max(1, ...data.rows.map((r) => r.turkish_sites));
   return (
     <div className="stack">
-      <section className="todo" aria-label={t("What is left for you", "Size kalan işler")}>
-        <button type="button" className={`panel todo-card${view === "audit" ? " on" : ""}`} onClick={() => setView("audit")}>
-          <Ring value={auditDone / auditTotal} text={`${auditDone}/${auditTotal}`} label={t("Audited this week", "Bu hafta denetlenen")} tone={data.audit_left ? "a" : "ok"} size={76} />
-          <span><small>{t("Every week", "Her hafta")}</small><b>{t("Check 20 automatic decisions", "20 otomatik kararı denetle")}</b>
-            <span className="muted">{data.audit_left ? t("Yes or no questions.", "Evet ya da hayır soruları; kısa sürer.") : t("Done for this week.", "Bu hafta tamam.")}</span></span></button>
-        <button type="button" className={`panel todo-card${view === "listed" ? " on" : ""}`} onClick={() => setView("listed")}>
-          <span className="todo-n">{n(onLists)}</span>
-          <span><small>{data.lists_published ? t("Now and then", "Ara sıra") : t("Before publishing", "Yayından önce")}</small><b>{t("Look at the most used blocked names", "En çok kullanılan engellenenlere bak")}</b>
-            <span className="muted">{t("Take off what would break sites.", "Siteleri bozacak olanı listeden çıkar.")}</span></span></button>
-        <button type="button" className={`panel todo-card quiet${view === "candidates" ? " on" : ""}`} onClick={() => setView("candidates")}>
-          <span className="todo-n">{n(data.candidates)}</span>
-          <span><small>{t("Optional", "İsteğe bağlı")}</small><b>{t("Names the system is unsure of", "Sistemin emin olamadığı adlar")}</b>
-            <span className="muted">{data.auto ? t("Tried again by themselves.", "Kendiliğinden yeniden denenir.") : t("The automatic check is off.", "Otomatik inceleme kapalı.")}</span></span></button>
+      <section className="panel auto-note">
+        <div><span className={`badge ${data.auto ? "ok" : "pending"}`}>{data.auto ? t("Works by itself", "Kendi başına çalışıyor") : t("Switched off (CATEGORY_ADTECH_AUTO)", "Kapalı (CATEGORY_ADTECH_AUTO)")}</span>
+          <h2>{t("Nothing here waits for you", "Burada sizi bekleyen bir iş yok")}</h2>
+          <p className="muted">{t("What such a name does cannot be seen by opening it, so two models and tests on real sites decide instead of a person. You can still change any name below.",
+            "Bu adların ne yaptığı açıp bakınca anlaşılmaz; bu yüzden kararı bir insan yerine iki model ve gerçek sitelerdeki denemeler verir. İsterseniz aşağıdaki her adı değiştirebilirsiniz.")}</p></div>
+        <ol className="gates">
+          <li><b>{t("Is it an ad or a tracker?", "Reklam ya da izleyici mi?")}</b><span>{t("The first model must be at least 90% sure.", "İlk model en az %90 emin olmalı.")}</span></li>
+          <li><b>{t("Do sites work without it?", "Onsuz siteler çalışıyor mu?")}</b><span>{t("The crawler opens up to five sites with it blocked.", "Tarayıcı beş siteye kadar o ad engelliyken açar.")}</span></li>
+          <li><b>{t("Would a visitor miss it?", "Ziyaretçi eksikliğini duyar mı?")}</b><span>{t("A second model looks for reasons not to block it.", "İkinci model engellememek için neden arar.")}</span></li>
+          <li><b>{t("Is it still true?", "Hâlâ doğru mu?")}</b><span>{t("Tested again every month; two failures take it off.", "Her ay yeniden denenir; iki kez üst üste kalırsa çıkarılır.")}</span></li>
+        </ol>
       </section>
 
-      <ol className="flow" aria-label={t("From sites to lists", "Sitelerden listelere")}>
-        <li><b>{n(data.turkish_sites)}</b>{t("Turkish sites scanned", "Türk sitesi tarandı")}</li>
-        <li><b>{n(data.names)}</b>{t("outside names seen", "dış ad görüldü")}</li>
-        <li><b>{n(data.decided.ads)}</b>{t("ad names blocked", "reklam adı engelleniyor")}</li>
-        <li><b>{n(data.decided.tracking)}</b>{t("trackers blocked", "izleyici engelleniyor")}</li>
-        <li className={data.lists_published ? "ok" : "wait"}><b>{data.lists_published ? t("Published", "Yayında") : t("Not published", "Yayında değil")}</b>
-          {data.lists_published ? t("changes show within the hour", "değişiklikler bir saat içinde yansır") : t("decisions are kept until then", "kararlar o güne kadar saklanır")}</li>
-      </ol>
+      <div className="stats">
+        <Stat label={data.lists_published ? t("On the published lists", "Yayındaki listelerde") : t("Ready to publish", "Yayına hazır")} value={n(onLists)}
+              sub={t(`${n(data.decided.ads)} ads, ${n(data.decided.tracking)} trackers`, `${n(data.decided.ads)} reklam, ${n(data.decided.tracking)} izleyici`)} />
+        <Stat label={t("Waiting for the second model", "İkinci modeli bekleyen")} value={n(data.decided.waiting)} sub={t("not blocked until it agrees", "onaylanana kadar engellenmez")} />
+        <Stat label={t("Tested again", "Yeniden denenen")} value={n(data.checks.tested)} sub={t(`in ${data.checks.days} days; ${n(data.checks.dropped)} taken off`, `${data.checks.days} günde; ${n(data.checks.dropped)} tanesi listeden çıkarıldı`)} />
+        <Stat label={t("Names seen", "Görülen ad")} value={n(data.names)} sub={t(`on ${n(data.turkish_sites)} Turkish sites`, `${n(data.turkish_sites)} Türk sitesinde`)} />
+      </div>
+      {!data.lists_published && <div className="notice">{t("The lists are not published yet (CATEGORY_ADTECH_LISTS). Decisions are kept until then.", "Listeler henüz yayında değil (CATEGORY_ADTECH_LISTS). Kararlar o güne kadar saklanır.")}</div>}
+      <Recent items={data.recent} />
 
       <div className="sub-tabs" role="group" aria-label={t("Show", "Göster")}>
         {VIEWS.map(([v, label]) => <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)}>{label}</button>)}
       </div>
-      {view === "audit" ? <AuditView api={api} onChange={audited} /> : (<>
         <p className="muted view-help">{HELP[view]}</p>
         <div className="row">
           <input type="search" className="queue-search" value={find} onChange={(e) => setFind(e.target.value)} placeholder={t("Find a name…", "Ad ara…")} aria-label={t("Find a name", "Ad ara")} />
@@ -464,7 +376,6 @@ function Page({ api }: { api: string }) {
         {rows.length === 0 ? <div className="notice">{t("Nothing here.", "Burada bir şey yok.")}</div> : (
           <ul className="panel name-rows">{rows.slice(0, shown).map((r) => <NameRow key={r.name} api={api} row={r} max={max} onDone={done} />)}</ul>)}
         {rows.length > shown && <button type="button" className="secondary btn-sm" onClick={() => setShown((s) => s + 50)}>{t(`Show 50 more of ${rows.length}`, `50 tane daha göster (toplam ${rows.length})`)}</button>}
-      </>)}
       <Glossary />
     </div>
   );

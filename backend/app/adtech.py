@@ -1,9 +1,10 @@
 """The Türkiye ad and tracker lists: decisions on the outside names Türkiye's sites load.
 
 ``third_party.py`` measures which outside hosts the home pages we scan ask for. Here that measurement becomes
-lists. A name is decided by the automatic pipeline (``adtech_auto.py``: a model's judgement on the evidence, which
-lists a name only when opening real sites without it breaks none of them; a person audits random samples every
-week) or by a person (admin "Dış alan adları" tab), whose decision always wins.
+lists. A name is decided by the automatic pipeline (``adtech_auto.py``: a model's judgement on the evidence, a
+breakage test on real sites, a second model that has to agree, and new tests for as long as it is listed). Nobody has to
+look: what an outside host does cannot be seen by opening it. A person may still decide (admin "Dış alan adları" tab),
+and then that decision stands.
 
 * **Candidates** are worked out on the fly: names loaded by at least ``adtech_min_turkish_sites`` Turkish sites in
   30 days, with a request that can carry an ad or a tracker (a script, a frame, an XHR, a beacon, an image: a
@@ -12,7 +13,8 @@ week) or by a person (admin "Dış alan adları" tab), whose decision always win
   Cat-Egory itself classifies as infrastructure. A person may still list one host under such a name (``adservice.google.com``).
 * **Decisions** (``AdtechHost``): ``ads`` / ``popunder`` -> ``tr-ads``, ``tracking`` -> ``tr-trackers``,
   ``infrastructure`` / ``ignore`` -> never listed and no longer a candidate. Each keeps the measurement it was made
-  on. A listed name can be withdrawn (a reported false positive), and one no site has loaded for
+  on. An automatic entry is published once the second model agreed, on two days when ``WIDE_SITES`` sites or more load
+  it (``published``). A listed name can be withdrawn (a reported false positive), and one no site has loaded for
   ``adtech_stale_days`` is withdrawn on its own (``expire_stale``), so dead entries do not pile up.
 * **What a listed name blocks** (``scope``, ``blocks``): ``registrable`` the name and everything under it, ``host``
   one host, ``hosts`` only the hosts under the name that sites load, never its own front page. The pipeline lists a
@@ -65,7 +67,11 @@ NEVER_LIST = frozenset({
     # payments
     "iyzipay.com", "iyzico.com", "paytr.com", "stripe.com", "stripe.network", "paypal.com", "paypalobjects.com",
     "masterpassturkiye.com", "param.com.tr",
+    # trackers and ads arrive through these, but so does code that sites need: tag managers, form and pop-up builders, the
+    # ad SDK without which video players do not start. Their own trackers and ad hosts are listed under their own names.
+    "googletagmanager.com", "adobedtm.com", "tiqcdn.com", "omappapi.com", "soundestlink.com", "imasdk.googleapis.com",
 })
+WIDE_SITES = 500  # an entry this many Turkish sites load is published only after passing on two different days
 
 
 class AdtechError(ValueError):
@@ -84,7 +90,7 @@ class Decision:
     note: str | None
     origin: str = "person"
     confidence: float | None = None
-    audit_verdict: str | None = None
+    published: bool = False
 
 
 @dataclass
@@ -120,7 +126,7 @@ def review_rows(session: Session, *, now: datetime, min_sites: int, days: int = 
     for d in session.scalars(select(AdtechHost).where(AdtechHost.registrable.in_(regs)).order_by(AdtechHost.name)):
         decided.setdefault(d.registrable, []).append(
             Decision(d.name, d.scope, d.kind, d.status, d.decided_at, d.note, d.origin,
-                     None if d.confidence is None else float(d.confidence), d.audit_verdict))
+                     None if d.confidence is None else float(d.confidence), published(d)))
     infra = _infrastructure(session, regs)
     out = []
     for r in rows:
@@ -179,7 +185,7 @@ def decide(session: Session, raw_name: str, kind: str, *, now: datetime, princip
            narrow: bool = False) -> AdtechHost:
     """A decision on a name (the registrable name, or one host under it): a person's, or the automatic pipeline's
     (``origin="auto"``, backend/app/adtech_auto.py). ``narrow``: a tracker's whole name becomes only the hosts under
-    it that sites load, unless they load the bare name. Deciding again replaces it; an audit verdict stays."""
+    it that sites load, unless they load the bare name. Deciding again replaces it, and its checks start over."""
     if kind not in KINDS:
         raise AdtechError("invalid_kind", f"kind must be one of {', '.join(KINDS)}")
     name, registrable = _name(raw_name)
@@ -200,6 +206,7 @@ def decide(session: Session, raw_name: str, kind: str, *, now: datetime, princip
     row.kind, row.status = kind, "listed" if kind in LISTED_KINDS else "rejected"
     row.evidence, row.note, row.decided_at, row.updated_at = evidence, (note or None), now, now
     row.origin, row.confidence = origin, confidence
+    row.checks, row.strikes, row.checked_at, row.next_check_at = 0, 0, None, None
     session.flush()
     audit.record(session, action="adtech.decide", target_type="adtech_host", target_id=name, before=before,
                  after=_snapshot(row), principal=principal, request_id=request_id)
@@ -290,15 +297,36 @@ def _hosts_under(session: Session, names: list[str], *, now: datetime) -> dict[s
     return out
 
 
+def checks_needed(h: AdtechHost) -> int:
+    return 2 if int((h.evidence or {}).get("turkish_sites") or 0) >= WIDE_SITES else 1
+
+
+def published(h: AdtechHost) -> bool:
+    """Whether a listed name goes into the files: a person listed it, or it passed the second look often enough."""
+    return h.status == "listed" and (h.origin == "person" or h.checks >= checks_needed(h))
+
+
 def decided_counts(session: Session) -> dict[str, int]:
-    """Every decision, by where it put the name: on the ad or the tracker list, never listed, or withdrawn."""
-    out = dict(ads=0, tracking=0, never=0, withdrawn=0)
-    for kind, status, n in session.execute(select(AdtechHost.kind, AdtechHost.status, func.count())
-                                           .group_by(AdtechHost.kind, AdtechHost.status)):
-        where = "withdrawn" if status == "withdrawn" else "never" if status == "rejected" else \
-            "tracking" if kind == "tracking" else "ads"
-        out[where] += n
+    """Every decision, by where it put the name: on the ad or the tracker list, waiting for the second look, never
+    listed, or withdrawn."""
+    out = dict(ads=0, tracking=0, waiting=0, never=0, withdrawn=0)
+    for h in session.scalars(select(AdtechHost)):
+        out["withdrawn" if h.status == "withdrawn" else "never" if h.status == "rejected" else "waiting" if not published(h)
+            else "tracking" if h.kind == "tracking" else "ads"] += 1
     return out
+
+
+def forget_never_listed(session: Session) -> int:
+    """Drop automatic entries on names that have joined ``NEVER_LIST`` since."""
+    rows = session.scalars(select(AdtechHost).where(
+        AdtechHost.origin == "auto", AdtechHost.status == "listed", AdtechHost.scope != "host",
+        AdtechHost.name.in_(NEVER_LIST))).all()
+    for row in rows:
+        audit.record(session, action="adtech.drop", target_type="adtech_host", target_id=row.name, before=_snapshot(row),
+                     after={"reason": "never_list"})
+        session.delete(row)
+    session.flush()
+    return len(rows)
 
 
 def blocks(session: Session, rows: list[AdtechHost] | list[Decision], *, exact: bool = False,
@@ -332,5 +360,6 @@ def listed_names(session: Session, *, exact: bool = False) -> dict[str, list[str
 
 
 def public_rows(session: Session) -> list[AdtechHost]:
-    """Every listed name with the evidence it was listed on (the public "why is this blocked" table)."""
-    return list(session.scalars(select(AdtechHost).where(AdtechHost.status == "listed").order_by(AdtechHost.name)))
+    """Every published name with the evidence it was listed on (the public "why is this blocked" table)."""
+    return [h for h in session.scalars(select(AdtechHost).where(AdtechHost.status == "listed").order_by(AdtechHost.name))
+            if published(h)]

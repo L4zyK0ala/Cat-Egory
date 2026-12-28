@@ -53,7 +53,9 @@ def rows(engine, min_sites=5):
 
 def decide(engine, name, kind, **kw):
     with Session(engine) as s, s.begin():
-        return adtech.decide(s, name, kind, now=datetime.now(UTC), **kw).status
+        h = adtech.decide(s, name, kind, now=datetime.now(UTC), **kw)
+        h.checks = 2  # an automatic entry that passed its second look
+        return h.status
 
 
 def test_candidates_follow_the_rule(measured, engine):
@@ -239,7 +241,7 @@ def test_admin_api(measured, client, admin, make_key):
     assert client.post("/api/v1/admin/adtech/decide", headers=admin,
                        json={"name": "jsdelivr.net", "kind": "ads"}).json()["error"]["code"] == "never_list"
     whole = client.get("/api/v1/admin/adtech/review?view=decided", headers=admin).json()
-    assert whole["decided"] == {"ads": 1, "tracking": 0, "never": 0, "withdrawn": 0}
+    assert whole["decided"] == {"ads": 1, "tracking": 0, "waiting": 0, "never": 0, "withdrawn": 0}
     decided = whole["rows"]
     assert decided[0]["decisions"][0]["blocks"] == ["ads.adnet.com.tr"]  # what the lists would write for it
     assert [(r["name"], r["decisions"][0]["name"]) for r in decided] == [("adnet.com.tr", "ads.adnet.com.tr")]
@@ -267,7 +269,7 @@ def test_public_list_and_custom_feed(measured, client, admin, monkeypatch):
 
     monkeypatch.setattr(get_settings(), "adtech_lists", True)
     body = client.get("/api/v1/adtech").json()
-    assert body["license"] == "CC0-1.0" and "audits" in body["decided_by"]
+    assert body["license"] == "CC0-1.0" and "second model" in body["decided_by"]
     assert [(e["name"], e["list"], e["turkish_sites"]) for e in body["entries"]] == [
         ("adnet.com.tr", "tr-ads", 5), ("mc.yandex.ru", "tr-trackers", 5)]
     plain = client.get("/api/v1/feeds/custom.txt?security=false&ads=true&trackers=true").text

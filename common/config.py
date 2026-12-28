@@ -207,14 +207,15 @@ class Settings(BaseSettings):
     # outside hosts a home page asks for (ad networks, trackers, CDNs), measured for an ad and tracker list
     third_party_hosts: bool = Field(default=True, description="record the outside hosts scanned home pages load")
     third_party_keep_days: int = Field(default=90, ge=7, description="drop a site's outside host not seen this long")
-    # the Türkiye ad and tracker lists made from it (backend/app/adtech.py): a person decides, the lists follow
+    # the Türkiye ad and tracker lists made from it (backend/app/adtech.py)
     adtech_lists: bool = Field(default=False, description="publish tr-ads, tr-trackers, profile-dns and the public "
-                                                          "list of decisions (off until the first review round)")
+                                                          "list of decisions")
     adtech_min_turkish_sites: int = Field(default=5, ge=1, description="an outside name is a candidate once this "
                                                                        "many Turkish sites load it in 30 days")
     adtech_stale_days: int = Field(default=90, ge=30, description="a listed name not seen on any site this long is "
                                                                  "withdrawn")
-    # deciding on its own (backend/app/adtech_auto.py): a model judges, a breakage test confirms, a person audits
+    # deciding on its own (backend/app/adtech_auto.py): a model judges, a breakage test
+    # confirms, a second model has to agree, and every entry is tested again; nobody has to look
     adtech_auto: bool = Field(default=True, description="judge candidates automatically (probe + model)")
     adtech_probes_per_hour: int = Field(default=12, ge=0, le=60, description="candidates probed an hour, three at a "
                                         "time; each opens about 12 pages in the crawler")
@@ -224,6 +225,10 @@ class Settings(BaseSettings):
                                      "EVREN day; their own budget, apart from ai_daily_token_cap. 0 = no probes")
     adtech_auto_confidence: float = Field(default=0.9, ge=0.5, le=1.0, description="the model's confidence an "
                                                                                      "automatic decision needs")
+    adtech_second_model: str | None = Field(default="deepseek-v4.1-flash", description="the EVREN model that has to "
+                                            "agree before an entry is published; empty or another provider: "
+                                            "*_second_model, else the first model with the second question")
+    adtech_recheck_days: int = Field(default=30, ge=7, description="a published entry is tested again after this long")
     adtech_retry_days: int = Field(default=30, ge=1, description="a candidate the pipeline left open is looked at "
                                                                  "again after this many days")
     max_in_flight_scans: int = 4

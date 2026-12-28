@@ -413,11 +413,10 @@ CDNs, fonts and payment widgets show up too: a high count alone does not make a 
 
 ### Türkiye ad and tracker lists (decisions on outside hosts)
 
-The same tab is where the measurement becomes lists (`backend/app/adtech.py`, `/api/v1/admin/adtech/*`). Most names
-are decided by the automatic pipeline below; a person decides over it at any time and audits a weekly sample.
+The same tab is where the measurement becomes lists (`backend/app/adtech.py`, `/api/v1/admin/adtech/*`). The
+automatic pipeline below decides, checks and removes entries by itself; the tab shows what it did. A person may decide
+over it at any time, and then it leaves the name alone.
 
-- **What is left for a person** stands on top of the tab: the weekly audit (yes or no questions, one name at a time;
-  keys `E`, `H`, `G`), a look at the most used names that are blocked, and, optional, the names the pipeline is unsure of.
 - **Candidates** ("Kararsız kalanlar") are names that at least `CATEGORY_ADTECH_MIN_TURKISH_SITES` (5) Turkish
   sites loaded in 30 days with a script, frame, request, beacon or image, and that nobody has decided on (neither
   the name nor a host under it). Never candidates: `NEVER_LIST` in `adtech.py` (CDNs, big platforms, captchas,
@@ -467,10 +466,19 @@ are decided by the automatic pipeline below; a person decides over it at any tim
   whole. A person who picks the whole name in the tab lists it whole. Hosts under a listed name count when at least
   two sites loaded them in the last 90 days (the most loaded one always). `.adblock` and `.rpz` cover subdomains, so
   they carry the shortest names; `.txt` and `.hosts` block only what they spell, so they carry every such host too.
-- **Weekly audit** ("Haftalık denetim", the tab's first view, `GET/POST /api/v1/admin/adtech/audit`): 20 random
-  automatic decisions a week, the same sample all week, with the evidence and the breakage test per site. *Doğru*
-  records the verdict; *Yanlış* with a kind makes that the decision (a person's), without one it withdraws a listed
-  name. The count of audited decisions and the share that was right is public on `/feeds/adtech`.
+- **The second look.** What an outside host does cannot be seen by opening it, as a site's category can, so a person's
+  audit added little and was replaced on 2026-12-29. An automatic entry is published only once another model
+  (`CATEGORY_ADTECH_SECOND_MODEL`, `deepseek-v4.1-flash` on EVREN; `*_SECOND_MODEL` or the first model itself elsewhere)
+  has been asked, on the same evidence and without the first answer, what a visitor would lose if the name were blocked
+  everywhere, and says "nothing" with at least 0.8. "Something", or infrastructure, drops the entry; "unknown" leaves it
+  listed but unpublished ("İkinci modeli bekleyen") until it is asked again after 30 days. Names that 500 Turkish sites or
+  more loaded when they were listed (`WIDE_SITES`) have to pass on two different days.
+- **New tests.** Every published entry is probed again after `CATEGORY_ADTECH_RECHECK_DAYS` (30), on other sites than the
+  last time where there are enough, and gets a second look again. One failure (a site broke, or the second model objects)
+  means another test the next day; two in a row take the name off (`adtech.drop` in the audit log), and it is a candidate
+  again after 30 days. Entries that wait to be published are tested before new candidates; both share the hourly limit.
+- **Names that carry a site's own code** (tag managers, form and pop-up builders, the ad SDK of video players) are on
+  `NEVER_LIST` with the CDNs; automatic entries on names that join it are dropped at the next run.
 - **Publishing** is off until `CATEGORY_ADTECH_LISTS=true` (in `.env`, then `make up`): the hourly build then writes
   `tr-ads` (ads, pop-unders), `tr-trackers` and `profile-dns` (both plus every confirmed threat) in the four list
   formats, CC0; `/api/v1/adtech` and the `/feeds/adtech` page list every entry with its evidence; the custom builder

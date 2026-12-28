@@ -90,6 +90,16 @@ def get_second_opinion(settings: Settings | None = None) -> AIProvider | None:
     return None
 
 
+def get_second_look(settings: Settings | None = None) -> AIProvider:
+    """The model that has to agree before an ad or tracker name is published (backend/app/adtech_auto.py): another one
+    than the first wherever one is configured, else the first model, which is then asked the second question."""
+    settings = settings or get_settings()
+    if settings.ai_provider == "evren" and settings.adtech_second_model \
+            and settings.adtech_second_model != settings.evren_model:
+        return evren_provider(settings, settings.adtech_second_model)
+    return get_second_opinion(settings) or get_provider(settings=settings)
+
+
 def report(settings: Settings | None = None, *, probe: bool = False) -> dict:
     """Status of the active provider as seen by the process that classifies (the worker holds the API key,
     the public API container does not). ``probe`` sends one tiny live request."""

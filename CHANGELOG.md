@@ -14,9 +14,8 @@ release may contain breaking changes.
   page failed, moved, or lost 30% of its text or of its links to the site itself); for an ad name, sites naming it
   in their `ads.txt` also count when no site asked for it during the test. A confident "infrastructure" takes it off
   the candidates. Anything else stays a candidate and is looked at again in 30 days, or the next day when only the
-  breakage test held back a sure answer. A person can decide over any name at any time, and audits a random sample
-  of 20 automatic decisions a week in the admin tab; `/feeds/adtech` and `GET /api/v1/adtech` show who decided each
-  entry and how many audited decisions were right. Judgements have their own daily token budget
+  breakage test held back a sure answer. A person can decide over any name at any time;
+  `/feeds/adtech` and `GET /api/v1/adtech` show who decided each entry. Judgements have their own daily token budget
   (`CATEGORY_ADTECH_DAILY_TOKENS`). `CATEGORY_ADTECH_AUTO=false` turns it off.
 - **Türkiye ad and tracker lists.** The outside-host measurement now feeds three new lists: `tr-ads` (ad networks
   and pop-unders), `tr-trackers` (analytics, pixels, marketing tags) and `profile-dns` ("DNS Filter": both plus every
@@ -27,6 +26,12 @@ release may contain breaking changes.
   made on, a listed name can be withdrawn, and one no site has loaded for 90 days is withdrawn on its own.
   `/feeds/adtech` and `GET /api/v1/adtech` list every entry with its evidence and where to report a mistake; the
   custom builder takes `ads=true` and `trackers=true`. Off until `CATEGORY_ADTECH_LISTS=true`.
+- **The ad and tracker lists check themselves.** Whether an outside host serves ads cannot be seen by opening it, so the
+  weekly audit by a person is gone. An entry is published only once a second model, asked what a visitor would lose
+  without the name, agrees that it is nothing; names that very many sites load have to pass on two days. Every entry is
+  tested again each month on other sites and comes off after two failures in a row. Google Tag Manager, Adobe's tag
+  manager, Tealium, two form and pop-up builders and Google's video-ad SDK are never listed whole: sites also run their
+  own code through them. `GET /api/v1/adtech` says when each entry was last tested and how many were taken off.
 - **A tracker is listed by the hosts sites load, an ad network whole.** Read before publishing, the first 258 automatic
   entries were all whole names, among them `visualstudio.com` for its telemetry host and `bik.gov.tr` for its
   analytics: the breakage test opens the sites that load a name, not the name's own site. A tracker is now blocked only
@@ -64,11 +69,9 @@ release may contain breaking changes.
   bottom (the wrapped row of ten links took a third of the screen) with the other pages behind "Menu". Both show live
   counts of the work that waits, updated after each decision. **Ctrl/⌘ K** goes to any page, opens a domain's page or
   adds and scans a domain. The overview lists what waits, most urgent first, beside the state of the AI and the crawler.
-- **Outside hosts says what to do.** The page opened on a table of candidates that need nothing from a person, with five
-  unexplained buttons per row. It now starts with the three things that are left, and the weekly audit asks one question
-  at a time ("the AI says this is a tracker, so the lists block it. Is that right?") with the evidence in plain words
-  beside it. Names that are blocked, undecided and not blocked have their own views, each saying what it is for, and every
-  choice says what it does. `GET /api/v1/admin/adtech/review` gives the decisions' counts and what each listed name blocks.
+- **Outside hosts reports instead of asking.** The page opened on a table of candidates that need nothing from a person,
+  with five unexplained buttons per row. It now says how a name gets on the lists, what the pipeline did last in plain
+  sentences, and shows the names that are blocked, waiting, undecided and not blocked; every choice says what it does.
 - **Charts and figures.** One set of charts for the panel (lines with a readout under the pointer, columns, rings, ranked
   bars), drawn at their real width: on a wide screen the old ones blew their labels up. The overview shows the last 14
   days of scans and categories; Trends starts with its chart and folds names one visitor asked for once; Lazer Pointer

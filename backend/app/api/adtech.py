@@ -1,8 +1,8 @@
 """The Türkiye ad and tracker lists (backend/app/adtech.py, backend/app/adtech_auto.py).
 
 Admin (``/api/v1/admin/adtech``, the "Dış alan adları" tab): the outside names Türkiye's sites load with the
-decisions under them and the latest automatic judgement, the decisions themselves, and the weekly audit of the
-automatic ones. Public (``/api/v1/adtech``, once ``adtech_lists`` is on): every
+decisions under them and the latest automatic judgement, the decisions themselves, and what the pipeline did last.
+Public (``/api/v1/adtech``, once ``adtech_lists`` is on): every
 listed name with the measurement it was listed on, so anyone can see why a name is blocked and report a mistake.
 """
 from __future__ import annotations
@@ -39,7 +39,7 @@ class DecisionOut(BaseModel):
     note: str | None = None
     origin: Literal["person", "auto"] = "person"
     confidence: float | None = None
-    audit_verdict: Literal["right", "wrong"] | None = None
+    published: bool = Field(default=False, description="in the files: a person listed it, or the second model agreed")
     blocks: list[str] = Field(default_factory=list, description="for a listed name: the names the lists write for it, "
                                                                 "each with its subdomains")
 
@@ -47,12 +47,17 @@ class DecisionOut(BaseModel):
 class JudgementOut(BaseModel):
     status: Literal["probing", "judged", "failed"]
     created_at: datetime
-    outcome: Literal["listed", "rejected", "held", "skipped"] | None = None
+    outcome: Literal["listed", "rejected", "held", "skipped", "confirmed", "unsure", "doubted", "dropped"] | None = None
     breakage: Literal["ok", "broken", "inconclusive"] | None = None
     ads_txt_sites: int | None = None
     ai_kind: str | None = None
     ai_confidence: float | None = None
     ai_reason: str | None = None
+    recheck: bool = False
+    second_kind: str | None = None
+    second_loss: Literal["nothing", "something", "unknown"] | None = None
+    second_confidence: float | None = None
+    second_reason: str | None = None
     error: str | None = None
     sites: list[dict] = Field(default_factory=list, description="per-site breakage: text_kept, links_kept, result")
 
@@ -63,7 +68,9 @@ def _judgement(j) -> JudgementOut | None:
     return JudgementOut(status=j.status, created_at=j.created_at, outcome=j.outcome, breakage=j.breakage,
                         ads_txt_sites=j.ads_txt_sites, ai_kind=j.ai_kind,
                         ai_confidence=None if j.ai_confidence is None else float(j.ai_confidence),
-                        ai_reason=j.ai_reason, error=j.error, sites=list((j.probe or {}).get("breakage") or []))
+                        ai_reason=j.ai_reason, recheck=j.recheck, second_kind=j.second_kind, second_loss=j.second_loss,
+                        second_confidence=None if j.second_confidence is None else float(j.second_confidence),
+                        second_reason=j.second_reason, error=j.error, sites=list((j.probe or {}).get("breakage") or []))
 
 
 class ReviewRow(BaseModel):
@@ -80,6 +87,17 @@ class ReviewRow(BaseModel):
     judgement: JudgementOut | None = Field(default=None, description="the newest automatic judgement")
 
 
+class CheckStats(BaseModel):
+    days: int
+    tested: int = Field(description="new tests of listed names")
+    confirmed: int
+    dropped: int = Field(description="names the pipeline took off again")
+
+
+class RecentOut(JudgementOut):
+    name: str
+
+
 class ReviewOut(BaseModel):
     days: int
     since: str
@@ -90,10 +108,12 @@ class ReviewOut(BaseModel):
     names: int
     candidates: int
     decided: dict[str, int] = Field(description="every decision by where it put the name: ads (pop-unders included), "
-                                                "tracking, never (infrastructure, ignored) and withdrawn")
+                                                "tracking (both published), waiting (listed, the second model has not "
+                                                "agreed yet), never (infrastructure, ignored) and withdrawn")
+    checks: CheckStats
+    recent: list[RecentOut] = Field(description="the last things the pipeline did")
     lists_published: bool
     auto: bool = Field(description="the automatic pipeline is on (CATEGORY_ADTECH_AUTO)")
-    audit_left: int = Field(description="automatic decisions still to audit this week")
     rows: list[ReviewRow]
 
 
@@ -112,26 +132,6 @@ class FullDecisionOut(DecisionOut):
     evidence: dict
 
 
-class AuditRow(FullDecisionOut):
-    judgement: JudgementOut | None = None
-
-
-class AuditOut(BaseModel):
-    weekly: int
-    done_this_week: int
-    automatic: int
-    audited: int
-    right: int
-    wrong: int
-    rows: list[AuditRow]
-
-
-class AuditIn(BaseModel):
-    name: str = Field(min_length=1, max_length=253)
-    verdict: Literal["right", "wrong"]
-    kind: Kind | None = Field(default=None, description="when wrong: the right kind; none withdraws a listed name")
-
-
 def _error(exc: adtech.AdtechError) -> ApiError:
     status = 404 if exc.code in {"not_listed", "not_decided", "not_automatic"} else 422
     return ApiError(status, exc.code, str(exc))
@@ -139,7 +139,7 @@ def _error(exc: adtech.AdtechError) -> ApiError:
 
 def _out(h: AdtechHost) -> FullDecisionOut:
     return FullDecisionOut(name=h.name, scope=h.scope, kind=h.kind, status=h.status, decided_at=h.decided_at,
-                           note=h.note, origin=h.origin, audit_verdict=h.audit_verdict,
+                           note=h.note, origin=h.origin, published=adtech.published(h),
                            confidence=None if h.confidence is None else float(h.confidence), evidence=h.evidence or {})
 
 
@@ -156,14 +156,14 @@ def review(days: int = Query(30, ge=1, le=90), min_sites: int | None = Query(Non
     picked = [r for r in rows if view == "all" or (view == "candidates" and r.candidate)
               or (view == "decided" and r.decisions)]
     judged = adtech_auto.latest(session, [r.row.registrable for r in picked])
-    done, left = adtech_auto.audit_sample(session, now=now)
     blocks = adtech.blocks(session, [d for r in picked for d in r.decisions if d.status == "listed"], now=now)
     return ReviewOut(
         days=days, since=(now - timedelta(days=days)).date().isoformat(), turkish_only=turkish, min_sites=floor,
         sites=totals["sites"], turkish_sites=totals["turkish_sites"], names=totals["names"],
         candidates=sum(r.candidate for r in rows), decided=adtech.decided_counts(session),
         lists_published=settings.adtech_lists, auto=settings.adtech_auto,
-        audit_left=len(left),
+        checks=CheckStats(**adtech_auto.check_stats(session, now=now)),
+        recent=[RecentOut(name=j.name, **_judgement(j).model_dump()) for j in adtech_auto.recent(session)],
         rows=[ReviewRow(name=r.row.registrable, sites=r.row.sites, turkish_sites=r.row.turkish_sites,
                         hosts=r.row.hosts, kinds=r.row.kinds, examples=r.row.examples, candidate=r.candidate,
                         reason=r.reason,
@@ -220,32 +220,6 @@ def undecide(body: WithdrawIn, request: Request, principal: Principal = Depends(
     session.commit()
 
 
-@router.get("/audit", response_model=AuditOut,
-            summary="This week's random sample of automatic decisions to audit, and the audit so far")
-def audit_list(_: Principal = Depends(require("scans:read")), session: Session = Depends(get_session)) -> AuditOut:
-    done, rows = adtech_auto.audit_sample(session, now=datetime.now(UTC))
-    judged = adtech_auto.latest(session, [h.registrable for h in rows])
-    names = adtech.blocks(session, [h for h in rows if h.status == "listed"])
-    return AuditOut(weekly=adtech_auto.AUDIT_WEEKLY, done_this_week=done, **adtech_auto.audit_stats(session),
-                    rows=[AuditRow(**{**_out(h).model_dump(), "blocks": names.get(h.name, [])},
-                                   judgement=_judgement(judged.get(h.registrable)))
-                          for h in rows])
-
-
-@router.post("/audit", response_model=FullDecisionOut,
-             summary="A person's verdict on an automatic decision; wrong takes it over (kind) or withdraws it")
-def audit_verdict(body: AuditIn, request: Request, principal: Principal = Depends(require("reviews:write")),
-                  session: Session = Depends(get_session)) -> FullDecisionOut:
-    try:
-        row = adtech_auto.record_audit(session, body.name, body.verdict, kind=body.kind, now=datetime.now(UTC),
-                                       principal=principal, request_id=getattr(request.state, "request_id", None))
-    except adtech.AdtechError as exc:
-        raise _error(exc) from exc
-    out = _out(row)
-    session.commit()
-    return out
-
-
 class PublicEntry(BaseModel):
     name: str
     scope: Literal["registrable", "host", "hosts"] = Field(
@@ -261,21 +235,15 @@ class PublicEntry(BaseModel):
     decided_by: Literal["person", "auto"] = Field(description="auto: a model's judgement that a breakage test "
                                                               "confirmed; person: a person's decision")
     confidence: float | None = Field(default=None, description="the model's confidence, for automatic entries")
-    audited: Literal["right", "wrong"] | None = Field(default=None, description="a person's audit verdict")
-
-
-class AuditSummary(BaseModel):
-    automatic: int
-    audited: int
-    right: int
-    wrong: int
+    tested_at: datetime | None = Field(default=None, description="its last test on real sites, for automatic entries")
 
 
 class PublicOut(BaseModel):
-    decided_by: str = ("a model's judgement on the measured evidence, listed only when opening real sites without "
-                       "the name broke none of them, or a person; a person audits random samples every week")
+    decided_by: str = ("a model's judgement on the measured evidence, published only when opening real sites without the "
+                       "name broke none of them and a second model agreed that visitors lose nothing; tested again "
+                       "every month. No person checks these entries one by one; a few were decided by a person")
     license: str = "CC0-1.0"
-    audit: AuditSummary
+    checks: CheckStats
     entries: list[PublicEntry]
 
 
@@ -294,5 +262,5 @@ def public_list(session: Session = Depends(get_session)) -> PublicOut:
                                    kind=h.kind, listed_at=h.decided_at, turkish_sites=int(ev.get("turkish_sites") or 0),
                                    request_types=list(ev.get("kinds") or []), decided_by=h.origin,
                                    confidence=None if h.confidence is None else float(h.confidence),
-                                   audited=h.audit_verdict))
-    return PublicOut(audit=AuditSummary(**adtech_auto.audit_stats(session)), entries=entries)
+                                   tested_at=h.checked_at))
+    return PublicOut(checks=CheckStats(**adtech_auto.check_stats(session, now=datetime.now(UTC))), entries=entries)
