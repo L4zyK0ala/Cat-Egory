@@ -317,3 +317,17 @@ button.link { padding: 4px 0; border: 0; background: none; color: var(--red-deep
   .admin-sheet[open] { animation: sheet-up .22s cubic-bezier(.2, .8, .3, 1); }
   @keyframes sheet-up { from { transform: translateY(40%); opacity: .4; } }
 }
+
+/* screenshots on a phone: blurred until tapped, so people nearby do not see them. Blurred is the rule here and sharp the
+   exception (Screenshot in ReviewQueue.tsx, same media query), so a picture is never sharp while the page loads */
+.shot-frame { position: relative; }
+.shot-show, .shot-frame .shot-hide { display: none; }
+@media (max-width: 959px), (hover: none) {
+  .shot-zoom-hint .key { display: none; }
+  .shot-trigger { overflow: hidden; border-radius: 12px; }
+  .shot-frame:not(.shown) .shot { filter: blur(7px) saturate(.6); transform: scale(1.06); }
+  .shot-frame:not(.shown) .shot-zoom-hint { display: none; }
+  .shot-frame:not(.shown) .shot-show { position: absolute; top: 50%; left: 50%; display: block; padding: 9px 16px; transform: translate(-50%, -50%);
+    border-radius: 999px; background: color-mix(in srgb, var(--text) 82%, transparent); color: var(--bg); font-size: 14px; font-weight: 700; white-space: nowrap; }
+  .shot-frame.shown .shot-hide { position: absolute; top: 10px; right: 10px; display: block; background: var(--panel); }
+}

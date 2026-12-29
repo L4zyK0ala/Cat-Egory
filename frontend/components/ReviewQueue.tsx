@@ -12,27 +12,39 @@ type Review = { id: number; domain: string; reason: string; current_primary: str
     evidence: { type: string; observation: string }[] } | null };
 type Cat = { id: string; name: string; kind: string; is_group: boolean };
 
+// Where a screenshot starts blurred: phones and tablets, held where others can see them (admin.css has the same query,
+// so the picture is never sharp for a moment first).
+const HELD_IN_PUBLIC = "(max-width: 959px), (hover: none)";
+
+/** A page's screenshot. On a phone it is blurred until tapped, whatever the site is: the AI can miss an adult page.
+ *  Each site starts blurred again. */
 export function Screenshot({ api, domain, onZoom }: { api: string; domain: string; onZoom?: (src: string) => void }) {
   const t = useT();
   const [src, setSrc] = useState<string | null>(null);
+  const [shown, setShown] = useState(false);
   useEffect(() => {
     let url: string | null = null;
+    setShown(false);
     fetch(`${api}/api/v1/admin/domains/${domain}/screenshot`, { headers: { Authorization: `Bearer ${getKey()}` } })
       .then((r) => (r.ok ? r.blob() : null)).then((b) => { if (b) { url = URL.createObjectURL(b); setSrc(url); } })
       .catch(() => undefined);
     return () => { if (url) URL.revokeObjectURL(url); };
   }, [api, domain]);
   if (!src) return <p className="muted">{t("Loading screenshot…", "Ekran görüntüsü yükleniyor…")}</p>;
-  if (onZoom) {
-    return (
-      <button type="button" className="shot-trigger" onClick={() => onZoom(src)}
-              title={t("Click or press Z to zoom", "Büyütmek için tıklayın veya Z tuşuna basın")}>
+  const tap = () => {
+    if (!shown && window.matchMedia(HELD_IN_PUBLIC).matches) setShown(true);
+    else onZoom?.(src);
+  };
+  return (
+    <div className={`shot-frame${shown ? " shown" : ""}`}>
+      <button type="button" className="shot-trigger" style={onZoom ? undefined : { cursor: "auto" }} onClick={tap}>
         <img className="shot" src={src} alt={t(`Screenshot of ${domain}`, `${domain} ekran görüntüsü`)} />
-        <span className="shot-zoom-hint">{t("Zoom (Z)", "Büyüt (Z)")}</span>
+        <span className="shot-show">{t("Tap to show", "Görmek için dokunun")}</span>
+        {onZoom && <span className="shot-zoom-hint">{t("Zoom", "Büyüt")}<span className="key">&nbsp;(Z)</span></span>}
       </button>
-    );
-  }
-  return <img className="shot" src={src} alt={t(`Screenshot of ${domain}`, `${domain} ekran görüntüsü`)} />;
+      <button type="button" className="secondary btn-sm shot-hide" onClick={() => setShown(false)}>{t("Hide", "Gizle")}</button>
+    </div>
+  );
 }
 
 function Item({ api, r, cats, onDone }: { api: string; r: Review; cats: Cat[]; onDone: () => void }) {
