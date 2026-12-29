@@ -19,7 +19,9 @@ and then that decision stands.
 * **What a listed name blocks** (``scope``, ``blocks``): ``registrable`` the name and everything under it, ``host``
   one host, ``hosts`` only the hosts under the name that sites load, never its own front page. The pipeline lists a
   tracker as ``hosts`` unless sites load the bare name itself: ``dc.services.visualstudio.com`` is telemetry, the rest
-  of ``visualstudio.com`` is where people work. Ad networks are listed whole, they open new hosts all the time.
+  of ``visualstudio.com`` is where people work. Hosts that pages link to, or that carry forms, are left out
+  (``SPARED_HOSTS``, ``evidence["linked"]``): ``app.adjust.com`` is behind "get the app" buttons. Ad networks are
+  listed whole, they open new hosts all the time.
 * **Feeds** (feeds/builder.py, once ``adtech_lists`` is on): ``tr-ads``, ``tr-trackers`` and ``profile-dns`` (both
   plus the security threats), CC0 like the threat lists.
 """
@@ -69,7 +71,17 @@ NEVER_LIST = frozenset({
     "masterpassturkiye.com", "param.com.tr",
     # trackers and ads arrive through these, but so does code that sites need: tag managers, form and pop-up builders, the
     # ad SDK without which video players do not start. Their own trackers and ad hosts are listed under their own names.
+    # HubSpot's loader brings the chat window too (its tracker is hs-analytics.net).
     "googletagmanager.com", "adobedtm.com", "tiqcdn.com", "omappapi.com", "soundestlink.com", "imasdk.googleapis.com",
+    "hs-scripts.com",
+    # links people click that lead on to an app or a shop
+    "onelink.me", "app.link", "adj.st", "go.link",
+})
+# Hosts under a tracker's name that visitors use: they stay off the lists, the tracker's other hosts do not. The
+# pipeline adds the hosts it finds pages linking to (evidence["linked"]).
+SPARED_HOSTS = frozenset({
+    "app.adjust.com",                                    # "get the app" links
+    "static.klaviyo.com", "static-forms.klaviyo.com",    # sign-up forms
 })
 WIDE_SITES = 500  # an entry this many Turkish sites load is published only after passing on two different days
 
@@ -91,6 +103,11 @@ class Decision:
     origin: str = "person"
     confidence: float | None = None
     published: bool = False
+    linked: list[str] = field(default_factory=list)
+
+    @property
+    def spared(self) -> set[str]:
+        return SPARED_HOSTS | set(self.linked)
 
 
 @dataclass
@@ -126,7 +143,8 @@ def review_rows(session: Session, *, now: datetime, min_sites: int, days: int = 
     for d in session.scalars(select(AdtechHost).where(AdtechHost.registrable.in_(regs)).order_by(AdtechHost.name)):
         decided.setdefault(d.registrable, []).append(
             Decision(d.name, d.scope, d.kind, d.status, d.decided_at, d.note, d.origin,
-                     None if d.confidence is None else float(d.confidence), published(d)))
+                     None if d.confidence is None else float(d.confidence), published(d),
+                     (d.evidence or {}).get("linked") or []))
     infra = _infrastructure(session, regs)
     out = []
     for r in rows:
@@ -278,6 +296,21 @@ def _covers(name: str, hosts: dict[str, int]) -> dict[str, int]:
     return out
 
 
+def _under(host: str, parent: str) -> bool:
+    return host == parent or host.endswith("." + parent)
+
+
+def _covers_but(name: str, hosts: dict[str, int], spared: set[str]) -> dict[str, int]:
+    """``_covers``, but where a shared parent would take a spared host along, the hosts themselves."""
+    out = {}
+    for parent, sites in _covers(name, hosts).items():
+        if any(_under(s, parent) for s in spared):
+            out.update({h: n for h, n in hosts.items() if _under(h, parent) and not any(_under(s, h) for s in spared)})
+        else:
+            out[parent] = sites
+    return out
+
+
 def _enough(names: dict[str, int]) -> set[str]:
     """Those seen on ``MIN_HOST_SITES`` sites; the most loaded one at least."""
     if not names:
@@ -343,8 +376,10 @@ def blocks(session: Session, rows: list[AdtechHost] | list[Decision], *, exact: 
             continue
         under = seen.get(r.name, {})
         if r.scope == "hosts":  # the name's own front page is a site people visit
-            under = {h: n for h, n in under.items() if h not in (r.name, f"www.{r.name}")}
-            names = _enough(_covers(r.name, under))
+            spared = r.spared if isinstance(r, Decision) else SPARED_HOSTS | set((r.evidence or {}).get("linked") or [])
+            under = {h: n for h, n in under.items() if h not in (r.name, f"www.{r.name}")
+                     and not any(_under(h, s) for s in spared)}
+            names = _enough(_covers_but(r.name, under, spared))
         else:
             names = {r.name}
         out[r.name] = sorted(names | _enough(under) if exact else names)

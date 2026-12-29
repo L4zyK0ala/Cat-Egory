@@ -10,7 +10,7 @@ import threading
 
 import pytest
 
-from backend.app.adtech_auto import ads_txt, breakage
+from backend.app.adtech_auto import ads_txt, breakage, linked_hosts
 from common.config import Settings
 from crawler.egress_proxy import EgressProxy, ProxyConfig
 from crawler.probe import probe
@@ -22,7 +22,8 @@ SITES = ["haber.example.com", "magaza.example.com"]
 DNS = {h: [PUBLIC_IP] for h in [*SITES, "ads.adnet.example.net", "adnet.example.net", "cdn.libco.example.org"]}
 ARTICLE = " ".join(["Gündem haberleri ve son dakika gelişmeleri."] * 20)
 PAGE = """<!doctype html><html lang="tr"><head><title>Haber</title></head>
-<body><div id="app"></div><a href="/x">x</a>
+<body><div id="app"></div><a href="/x">x</a><a href="http://go.adnet.example.net/app">Uygulamayı indir</a>
+<a href="http://stats.adnet.example.net/me"><img src="http://ads.adnet.example.net/badge.png" alt=""></a>
 <script src="http://ads.adnet.example.net/ad.js"></script>
 <script src="http://cdn.libco.example.org/render.js"></script></body></html>"""
 RENDER = f"document.getElementById('app').innerHTML = '<p>{ARTICLE}</p>' + '<a href=\"/a\">a</a>'.repeat(20);"
@@ -99,6 +100,8 @@ def test_blocking_an_ad_network_breaks_nothing(settings):
     assert verdict == "ok", per_site
     assert all(s["requests_blocked"] >= 1 and s["text_kept"] >= 0.95 for s in per_site)
     assert ads_txt(result["sites"], "adnet.example.net") == (2, 1)
+    # the "get the app" link would fail; the badge that links to its own statistics is not something visitors use
+    assert linked_hosts(result["sites"]) == {"go.adnet.example.net": 2}
     assert "Programmatic advertising" in result["own"]["text"]
 
 

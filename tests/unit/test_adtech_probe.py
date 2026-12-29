@@ -1,6 +1,6 @@
 import httpx
 
-from backend.app.adtech_auto import ads_txt, breakage, parse, site_breakage
+from backend.app.adtech_auto import ads_txt, breakage, linked_hosts, parse, site_breakage
 from crawler.probe import ads_txt_systems, fetch_ads_txt, matches, visit_site
 
 
@@ -107,6 +107,20 @@ def test_breakage_needs_two_good_sites_and_no_broken_one():
     assert breakage([entry(), entry("b.com.tr")])[0] == "ok"
     assert breakage([entry(), entry("b.com.tr", blocked=0)])[0] == "inconclusive"
     assert breakage([entry(), entry("b.com.tr"), entry("c.com.tr", kept_text=100)])[0] == "broken"
+
+
+def test_linked_hosts_come_from_the_last_visit_without_the_name():
+    def left(hosts, **kw):
+        e = entry(**kw)
+        e["without"]["name_links"] = hosts
+        return e
+
+    assert linked_hosts([entry()]) is None                       # an older probe did not count them
+    assert linked_hosts([left([]), entry()]) == {}
+    assert linked_hosts([left(["App.adjust.com"]), left(["app.adjust.com", "go.adjust.com"])]) == {
+        "app.adjust.com": 2, "go.adjust.com": 1}
+    assert linked_hosts([left(["a.x.com"], ok=False)]) is None   # the page failed
+    assert linked_hosts([left(["a.x.com"]) | {"again": left(["b.x.com"])}]) == {"b.x.com": 1}
 
 
 def test_ads_txt_count_and_answer_parsing():

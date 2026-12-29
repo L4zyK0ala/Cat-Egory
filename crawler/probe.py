@@ -2,8 +2,8 @@
 
 For one candidate outside name it opens a few Turkish sites that load it, each twice: as it is, then with every
 request to the name aborted, the way a DNS blocker would. It notes what the page holds both times (visible text,
-links, links to the site itself, loaded images), so the core worker can tell whether blocking the name breaks the
-page; a page that looks broken is opened both ways once more (crawler/breakage.py). It also reads each site's
+links, links to the site itself, links to the name, loaded images), so the core worker can tell whether blocking the
+name breaks the page; a page that looks broken is opened both ways once more (crawler/breakage.py). It also reads each site's
 ``ads.txt`` (the IAB list of companies a site sells ads through) and the name's own home page, for the model. Every
 request goes through the egress proxy, robots.txt is honoured, nothing is stored but the numbers.
 """
@@ -28,7 +28,7 @@ MAX_ADS_TXT_BYTES = 256 * 1024
 MAX_ADS_TXT_SYSTEMS = 300
 OWN_TEXT_CHARS = 1500
 SECOND_VISITS_UNTIL = 360.0  # seconds into the probe; the task stops at 600 (crawler/tasks.py)
-PAGE_JS = """() => ({
+PAGE_JS = """(name) => ({
   text: ((document.body && document.body.innerText) || "").length,
   links: document.links.length,
   own_links: (() => {
@@ -38,6 +38,13 @@ PAGE_JS = """() => ({
       return h === base || h.endsWith("." + base) || base.endsWith("." + h);
     }).length;
   })(),
+  // hosts of the blocked name that the page's own links lead to: with it blocked everywhere, a click on them fails
+  // ("get the app" through app.adjust.com). A counter's badge that links to its statistics is not such a link.
+  name_links: name ? Array.from(new Set(Array.from(document.links).filter((a) => {
+    const under = (h) => h === name || h.endsWith("." + name);
+    const from = (e) => { try { return under(new URL(e.src).hostname); } catch { return false; } };
+    return /^https?:$/.test(a.protocol) && under(a.hostname) && !Array.from(a.querySelectorAll("img, iframe")).some(from);
+  }).map((a) => a.hostname))).slice(0, 20) : [],
   images: Array.from(document.images).filter((i) => i.complete && i.naturalWidth > 1).length,
   elements: document.getElementsByTagName("*").length,
 })"""
@@ -130,7 +137,7 @@ def _load(browser, url: str, *, user_agent: str, settings: Settings, block: str 
         if code := proxy_block_code(response.all_headers(), token):
             out["error"] = PROXY_NETWORK_CODES.get(code, f"proxy_{code}")
             return out
-        out.update(page.evaluate(PAGE_JS))
+        out.update(page.evaluate(PAGE_JS, block))
         out["status"] = response.status
         out["final_host"] = (urlsplit(page.url).hostname or "").lower()
         out["ok"] = True

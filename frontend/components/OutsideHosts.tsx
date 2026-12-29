@@ -83,6 +83,7 @@ function errorText(t: T, e: string | null | undefined): string {
     return t(e, `adın kendi sayfası modele yönelik metin içeriyor: ${rest("own page aims text at a model:")}`);
   if (e.startsWith("model:")) return t(e, `model hatası: ${rest("model:")}`);
   if (e.startsWith("second look failed:") || (e.startsWith("second look:") && e.includes("not a JSON"))) return t(e, "ikinci modele sorulamadı; yarın yeniden denenir");
+  if (e === "visitors use every host sites load from it") return t(e, "ziyaretçiler, sitelerin ondan yüklediği bütün adresleri kullanıyor");
   if (e.startsWith("second look:")) return t(e, `ikinci model itiraz etti: ${rest("second look:")}`);
   const broke = /^test (\d): (broke|second look:) (.*)$/.exec(e);
   if (broke) return t(e, broke[2] === "broke" ? `engellenince bozulan: ${broke[3]}` : `ikinci model itiraz etti: ${broke[3]}`);

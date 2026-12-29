@@ -180,6 +180,24 @@ def test_a_tracker_blocks_only_the_hosts_sites_load(trackers, engine):
             "newrelic.com": []}
 
 
+def test_hosts_visitors_use_stay_off_the_lists(client, engine, admin):
+    for i, name in enumerate(TR_SITES[:5]):
+        scanned(client, engine, admin, name, {"app.adjust.com": ["image"], "view.adjust.com": ["script"],
+                                              f"c{i}.eu.track.example.net": ["fetch"], "go.track.example.net": ["fetch"]})
+    decide(engine, "adjust.com", "tracking", origin="auto", narrow=True)
+    decide(engine, "example.net", "tracking", origin="auto", narrow=True)
+    with Session(engine) as s, s.begin():
+        rows = {h.name: h for h in adtech.public_rows(s)}
+        assert adtech.blocks(s, list(rows.values())) == {
+            "adjust.com": ["view.adjust.com"], "example.net": ["track.example.net"]}
+        rows["example.net"].evidence = {**rows["example.net"].evidence, "linked": ["go.track.example.net"]}
+        assert adtech.blocks(s, [rows["example.net"]])["example.net"] == ["eu.track.example.net"]
+    # where the shared parent would take the linked host along, the hosts themselves are written
+    seen = {"a.track.example.net": 3, "b.track.example.net": 2}
+    assert adtech._covers_but("example.net", seen, set()) == {"track.example.net": 5}
+    assert adtech._covers_but("example.net", seen, {"go.track.example.net"}) == seen
+
+
 def test_a_person_who_picks_the_whole_name_gets_it(trackers, engine):
     decide(engine, "newrelic.com", "tracking", origin="auto", narrow=True)
     decide(engine, "newrelic.com", "tracking")

@@ -365,3 +365,41 @@ def test_what_the_pages_show(engine, client, admin, monkeypatch):
     pub = client.get("/api/v1/adtech").json()
     assert [(e["name"], e["decided_by"], e["tested_at"] is not None) for e in pub["entries"]] == [("adnet.com.tr", "auto", True)]
     assert "second model" in pub["decided_by"] and pub["checks"]["dropped"] == 0
+
+
+@pytest.fixture
+def narrow_tracker(engine, measured):  # noqa: F811
+    """trackco.com.tr on the lists as its hosts, passed yesterday, before the probes looked for links."""
+    with Session(engine) as s, s.begin():
+        for name in ("popnet.com.tr", "adnet.com.tr"):
+            adtech.decide(s, name, "ignore", now=NOW)
+        h = adtech.decide(s, "trackco.com.tr", "tracking", now=NOW, origin="auto", confidence=0.95)
+        h.scope, h.checks, h.checked_at, h.next_check_at = "hosts", 1, NOW, NOW + timedelta(days=30)
+        return adtech._hosts_under(s, ["trackco.com.tr"], now=NOW)["trackco.com.tr"]
+
+
+def linking(engine, now, hosts, look):
+    s = get_settings().model_copy(update={"adtech_probes_per_hour": 60})
+    with Session(engine) as session, session.begin():
+        payloads = [p for p in adtech_auto.start(session, s, now=now) if p["name"] == "trackco.com.tr"]
+    if not payloads:
+        return None
+    result = probe(payloads[0])
+    for x in result["sites"]:
+        x["without"]["name_links"] = hosts
+    return judge2(engine, result, None, look, now)
+
+
+def test_a_listed_tracker_is_tested_for_links_once(engine, narrow_tracker):
+    look = second("nothing", kind="tracking")
+    assert linking(engine, NOW + timedelta(hours=3), [], look) is None           # tested today
+    assert linking(engine, NOW + timedelta(days=1), ["go.trackco.com.tr"], look) == "confirmed"
+    assert '"go.trackco.com.tr": ' in look.prompts[0]
+    assert host(engine, "trackco.com.tr").evidence["linked"] == ["go.trackco.com.tr"]
+    assert linking(engine, NOW + timedelta(days=3), [], look) is None            # the next one is a month away
+
+
+def test_a_tracker_whose_every_host_is_linked_leaves_the_lists(engine, narrow_tracker):
+    look = second("nothing", kind="tracking")
+    assert linking(engine, NOW + timedelta(days=1), sorted(narrow_tracker), look) == "dropped"
+    assert look.prompts == [] and host(engine, "trackco.com.tr") is None
