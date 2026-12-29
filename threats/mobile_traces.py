@@ -9,7 +9,8 @@ Two things are looked for:
   parcel service) that is how the malware reaches the phone. The file is never downloaded.
 
 Only requests, tags and scripts are searched. A security article that names a kit's domains in its text has no trace.
-Our crawler is a desktop Chrome: a kit that shows itself to iPhones alone leaves nothing to find here.
+Our crawler is a desktop Chrome. A planted script that waits for an iPhone is still in the page and is found by the
+address or the words in its code, though it loads nothing for us; one the server sends to iPhones alone is not.
 """
 from __future__ import annotations
 
@@ -96,6 +97,21 @@ def _place(url: str) -> str:
     return f"{parts.hostname or ''}{parts.path}"[:200]
 
 
+def _host_at(code: bytes, name: bytes) -> int:
+    """Where an address on ``name``, or on a host under it, is written in ``code``, or -1."""
+    at = -1
+    while (at := code.find(name, at + 1)) >= 0:
+        end = at + len(name)
+        if WORD.match(code[end:end + 1]) or (code[end:end + 1] == b"." and WORD.match(code[end + 1:end + 2])):
+            continue
+        begin = at
+        while begin and at - begin < 253 and (WORD.match(code[begin - 1:begin]) or code[begin - 1:begin] == b"."):
+            begin -= 1
+        if (begin == at or code[at - 1:at] == b".") and code[max(0, begin - 2):begin] == b"//":
+            return begin
+    return -1
+
+
 def _split(url: str) -> tuple[str, str]:
     try:
         parts = urlsplit(url)
@@ -104,21 +120,24 @@ def _split(url: str) -> tuple[str, str]:
         return "", ""
 
 
-def _code(html: bytes) -> tuple[list[bytes], bytes]:
-    """The page's tags, and those with the scripts between them: everything but the readable text. One pass over the
-    page whatever it holds: it may be written to keep us busy."""
-    tags, parts, at = [], [], 0
+def _code(html: bytes) -> tuple[list[bytes], bytes, bytes]:
+    """The page's tags; those with the scripts between them, everything but the readable text; and the part that loads
+    something, scripts and frames without the links. One pass over the page: it may be written to keep us busy."""
+    tags, parts, loading, at = [], [], [], 0
     lower = html.lower()
     while m := TAG.search(html, at):
         tag, at = m.group(), m.end()
         tags.append(tag)
         parts.append(tag)
+        if tag[:7].lower() in (b"<script", b"<iframe"):
+            loading.append(tag)
         if tag[:7].lower() == b"<script":
             end = lower.find(b"</script", at)
             end = len(html) if end < 0 else end
             parts.append(html[at:end])
+            loading.append(html[at:end])
             at = end
-    return tags, b"\n".join(parts)
+    return tags, b"\n".join(parts), b"\n".join(loading)
 
 
 def look(html: bytes, urls: list[str], *, page_url: str | None = None,
@@ -126,13 +145,15 @@ def look(html: bytes, urls: list[str], *, page_url: str | None = None,
     """What one page shows: ``{"kind": "trace" | "app", "mark", "family", "detail"}``, at most ``MAX_FOUND``. ``urls``:
     the addresses the page asked for."""
     traces = default_traces() if traces is None else traces
-    tags, code = _code(html)
+    tags, code, loading = _code(html)
     asked = [(u, *_split(u)) for u in urls]
     found: list[dict] = []
     for t in traces:
         detail = None
         if t.kind == "host":
             detail = next((_place(u) for u, host, _ in asked if _under(host, t.value)), None)
+            if detail is None and (at := _host_at(loading, t.value.encode())) >= 0:
+                detail = _around(loading, at)
         elif t.kind == "path":
             detail = next((_place(u) for u, _, path in asked if t.value in path), None)
             if detail is None and (at := code.find(t.value.encode())) >= 0:

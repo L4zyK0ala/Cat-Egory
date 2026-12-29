@@ -15,8 +15,9 @@ readers and it is clean again in a week. The two are therefore kept apart:
 on the name is active. Only what we saw ourselves, like every threat list here.
 
 **Names nobody has published yet** (``find_spreading``): a kit planted in many sites shows as an outside name that several
-unrelated sites, scanned before without it, began to load within days. A new analytics product looks the same, so a name
-waits for a person only when one of the third-party threat lists or our own records speak against it as well.
+unrelated sites (numbered mirrors count as one), scanned before without it, began to load within days. A new analytics
+product looks the same, so a name waits for a person only when one of the third-party threat lists or our own records
+speak against it as well.
 """
 from __future__ import annotations
 
@@ -172,12 +173,14 @@ def find_spreading(session: Session, *, now: datetime) -> int:
     # when we began to measure each site: a name is new on it only when it came later
     start = select(t.domain_id, func.min(t.first_seen).label("at")).group_by(t.domain_id).subquery()
     came = and_(t.first_seen > start.c.at + timedelta(days=1), t.first_seen >= now - WINDOW)
-    site = Domain.registrable_domain
+    # numbered mirrors of one betting brand are one site: they share a CDN and appear by the dozen
+    site = func.regexp_replace(Domain.registrable_domain, "[0-9]+", "", "g")
     gained, sites = func.count(distinct(site)).filter(came), func.count(distinct(site))
     decided = select(AdtechHost.id).where(AdtechHost.registrable == t.registrable).exists()
     rows = session.execute(
         select(t.registrable, gained.label("gained"), sites.label("sites"),
-               func.min(t.first_seen).label("first"), func.array_agg(distinct(site)).filter(came).label("examples"))
+               func.min(t.first_seen).label("first"),
+               func.array_agg(distinct(Domain.registrable_domain)).filter(came).label("examples"))
         .join(start, start.c.domain_id == t.domain_id).join(Domain, Domain.id == t.domain_id)
         .where(t.last_seen >= now - 2 * WINDOW, t.kinds.overlap(list(ACTIVE_KINDS)), ~decided)
         .group_by(t.registrable)

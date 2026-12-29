@@ -5,7 +5,8 @@
 # the others go into threats/private/mobile_traces.yaml, which has the same form, is read as well and is not in git.
 #
 #   - id: example-01          shown to reviewers and kept with each sighting; do not reuse one
-#     kind: host              host: the page loads something from this name or from a host under it
+#     kind: host              host: the page loads something from this name or a host under it, or a script or frame on
+#                                   it holds an address there
 #                             path: this text is in the address of a request, or in the page's code
 #                             mark: this word is in the page's code, not as part of a longer word
 #     value: kit.example

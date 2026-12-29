@@ -121,13 +121,16 @@ def spreading(client, engine, admin):
     loaded old.example.org, and new-site.com.tr was first measured this week."""
     with Session(engine) as s, s.begin():
         src = s.scalar(select(DataSource.id).where(DataSource.slug == "manual"))
-        for i, name in enumerate([*(f"yer{i}.com.tr" for i in range(5)), "new-site.com.tr"]):
+        names = [*(f"yer-{i}.com.tr" for i in "abcde"), "new-site.com.tr", *(f"bahis{i}.com" for i in range(9))]
+        for i, name in enumerate(names):
             d = Domain(domain=name, normalized_domain=name, registrable_domain=name, public_suffix="com.tr", source_id=src)
             s.add(d)
             s.flush()
-            start = NOW - timedelta(days=30 if i < 5 else 2)
+            start = NOW - timedelta(days=30 if i < 5 or "bahis" in name else 2)
             seen = [("old.example.org", start, ["script"]), ("img.example.com", NOW - timedelta(days=2), ["image"])]
-            if i != 4:
+            if "bahis" in name:                       # mirrors of one brand, one CDN: not "unrelated sites"
+                seen.append(("s.bahis-cdn.net", NOW - timedelta(days=3), ["script"]))
+            elif i != 4:
                 seen.append(("a.kit-cdn.net", max(start, NOW - timedelta(days=2 + i)), ["script"]))
             for host, first, kinds in seen:
                 s.add(ThirdPartyHost(domain_id=d.id, host=host, registrable=host.split(".", 1)[1], kinds=kinds,

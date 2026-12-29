@@ -21,6 +21,16 @@ def test_hosts_count_only_when_the_page_loads_them():
     assert found('<p>kit.example serves /planted/loader.html with data-kit-code</p><a href="https://kit.example/">x</a>') == []
 
 
+def test_a_script_that_waits_for_an_iphone_is_found_by_the_address_in_it():
+    wait = '<script>if(/iPhone/.test(navigator.userAgent)){f.src="https://a.kit.example/x"}</script>'
+    assert found(wait) == [("trace", "h1")]
+    assert found('<iframe src="//kit.example/x"></iframe>') == [("trace", "h1")]
+    assert found('<script>u="https://notkit.example/"; v="https://kit.example.com/"; w="kit.example"</script>') == []
+    assert found('<script>x="https://a.b/kit.example"</script>') == []
+    # the first mention does not count, a later one does
+    assert found('<script>w="kit.example"; u="https://kit.example"</script>') == [("trace", "h1")]
+
+
 def test_paths_and_marks_in_requests_tags_and_scripts():
     assert found("", ["https://site.com.tr/planted/loader.html"]) == [("trace", "p1")]
     assert found('<iframe src="/planted/loader.html"></iframe>') == [("trace", "p1")]
@@ -43,7 +53,8 @@ def test_android_apps_are_noted_once_per_host_and_never_fetched():
 
 
 @pytest.mark.parametrize("page", [b"<script>" * 250_000, b"<a" * 1_000_000, b"<a " + b"x" * 2_000_000, b"<" * 2_000_000,
-                                  b"data-kit-code_" * 140_000, b"<script>" + b"data-kit-code_" * 140_000])
+                                  b"data-kit-code_" * 140_000, b"<script>" + b"data-kit-code_" * 140_000,
+                                  b"<script>" + b"a.kit.example" * 150_000, b"<script>//" + b"a" * 1_000_000 + b".kit.example"])
 def test_a_page_written_to_keep_us_busy_does_not(page):
     began = time.perf_counter()
     look(page, [], traces=TRACES)
