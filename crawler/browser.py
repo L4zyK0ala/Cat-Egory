@@ -47,6 +47,7 @@ CHROME_ARGS = [
 # Hosts a page asked for (its own and third parties): names and request types only, never paths or query strings.
 # Measures which outside hosts (ad networks, trackers, CDNs) Türkiye's sites load; see backend/app/third_party.py.
 MAX_REQUEST_HOSTS = 200
+MAX_REQUEST_URLS = 400
 KEPT_HEADERS = {"server", "content-type", "content-language", "content-length", "x-powered-by", "location",
                 "strict-transport-security", "x-frame-options", "via", "cf-ray"}
 METADATA_JS = """() => {
@@ -94,6 +95,7 @@ class PageCapture:
     requests_aborted: int = 0
     navigation_ms: int = 0
     request_hosts: dict[str, list[str]] = field(default_factory=dict)  # host -> sorted request types
+    request_urls: list[str] = field(default_factory=list)  # the addresses themselves; looked at, never stored
 
 
 def note_host(hosts: dict[str, list[str]], url: str, resource_type: str) -> None:
@@ -222,6 +224,8 @@ def _visit(browser, url: str, *, user_agent: str, ignore_tls: bool, timeout: int
         req = r.request
         if req.url.startswith(("http://", "https://")):
             note_host(out.request_hosts, req.url, req.resource_type)  # also the ones aborted below: asked for
+            if len(out.request_urls) < MAX_REQUEST_URLS:
+                out.request_urls.append(req.url[:2000])
         if not req.url.startswith(("http://", "https://")) or req.resource_type in ("media",):
             out.requests_aborted += 1
             r.abort()

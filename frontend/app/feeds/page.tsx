@@ -59,6 +59,10 @@ export default async function Feeds() {
   const desc = (c: Category) => categoryDescription(locale, c.id, c.description);
   const threats = cats.filter((c) => c.kind === "risk" && !c.is_group)
     .map((c) => list(c.id, name(c), desc(c))).filter((x): x is FeedList => !!x);
+  const phones = list("mobile-threats", t("Mobile threats", "Mobil tehditler"),
+    t("Sites that attack phones: fake Android apps and exploit kits. Only what our own scans confirmed.",
+      "Telefonlara saldıran siteler: sahte Android uygulamaları ve exploit kitleri. Yalnız kendi taramalarımızın doğruladıkları."));
+  if (phones) threats.push(phones);
   // the Türkiye ad and tracker lists (shown once published): a group of their own, ahead of the content groups
   const adtech = [
     list("tr-ads", t("Türkiye ads", "Türkiye reklamları"),
@@ -81,6 +85,7 @@ export default async function Feeds() {
     { file: "all.json", label: t("All categories (JSON)", "Tüm kategoriler (JSON)"), note: t("The same, for programs.", "Aynısı, programlar için.") },
     { file: "threats.csv", label: t("Threat dataset (CSV)", "Tehdit veri seti (CSV)"), note: t("Our confirmed threats with dates and history.", "Onayladığımız tehditler, tarihleri ve geçmişiyle.") },
     { file: "threats.json", label: t("Threat dataset (JSON)", "Tehdit veri seti (JSON)"), note: t("The same, for programs.", "Aynısı, programlar için.") },
+    { file: "mobile-threats.csv", label: t("Mobile threats (CSV)", "Mobil tehditler (CSV)"), note: t("Names that attack phones, with the kind of danger and dates.", "Telefonlara saldıran adresler, tehlikenin türü ve tarihleriyle.") },
   ].flatMap((d) => { const f = byName.get(d.file); return f ? [{ ...d, url: `${base}${f.url}`, records: f.records, license: f.license }] : []; });
 
   const newest = (feeds ?? []).reduce<Feed | null>((a, f) => (!a || f.generated_at > a.generated_at ? f : a), null);

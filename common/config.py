@@ -210,6 +210,9 @@ class Settings(BaseSettings):
     # the Türkiye ad and tracker lists made from it (backend/app/adtech.py)
     adtech_lists: bool = Field(default=False, description="publish tr-ads, tr-trackers, profile-dns and the public "
                                                           "list of decisions")
+    # dangers to phones on ordinary websites (threats/mobile.py)
+    mobile_threats: bool = Field(default=True, description="keep what scans show of phone-attacking kits and fake apps")
+    mobile_threats_list: bool = Field(default=False, description="publish the mobile-threats list")
     adtech_min_turkish_sites: int = Field(default=5, ge=1, description="an outside name is a candidate once this "
                                                                        "many Turkish sites load it in 30 days")
     adtech_stale_days: int = Field(default=90, ge=30, description="a listed name not seen on any site this long is "

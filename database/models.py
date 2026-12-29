@@ -1045,6 +1045,57 @@ class AbuseReport(Base):
     )
 
 
+class MobileSighting(Base):
+    """A danger to phones seen on one site's home page (threats/mobile.py). ``trace``: a published sign of an exploit
+    kit, on a site that was most likely broken into; internal, a person tells the owner. ``app``: a link to an Android
+    app on a page we confirmed as a threat. ``attacker``: a name a person confirmed as the attacker's own. The last two
+    make up the mobile threat list. ``gone_at``: later scans no longer showed it."""
+
+    __tablename__ = "mobile_sightings"
+
+    id: Mapped[int] = _pk()
+    domain_id: Mapped[int] = mapped_column(ForeignKey("domains.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(String(16), nullable=False)
+    mark: Mapped[str] = mapped_column(String(120), nullable=False)  # the trace's id, or the host the app comes from
+    family: Mapped[str | None] = mapped_column(String(40))
+    detail: Mapped[str | None] = mapped_column(String(300))  # where it was: an address without its query, or code
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="open")
+    first_seen: Mapped[datetime] = _now()
+    last_seen: Mapped[datetime] = _now()
+    gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    __table_args__ = (
+        UniqueConstraint("domain_id", "kind", "mark"),
+        CheckConstraint("kind IN ('trace', 'app', 'attacker')", name="kind_value"),
+        CheckConstraint("status IN ('open', 'notified', 'false_alarm')", name="status_value"),
+        Index("ix_mobile_sightings_kind_status", "kind", "status"),
+    )
+
+
+class SpreadingHost(Base):
+    """An outside name that several unrelated sites began to load within days (threats/mobile.py): what a kit planted
+    in many sites looks like before anybody has published its name. Most are harmless, so it only asks for a person
+    when something else speaks against the name too (``corroborated``)."""
+
+    __tablename__ = "spreading_hosts"
+
+    id: Mapped[int] = _pk()
+    registrable: Mapped[str] = mapped_column(String(253), nullable=False, unique=True)
+    gained: Mapped[int] = mapped_column(Integer, nullable=False)  # sites that began to load it in the window
+    sites: Mapped[int] = mapped_column(Integer, nullable=False)   # sites that load it at all
+    examples: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    corroborated: Mapped[str | None] = mapped_column(String(200))
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="open")
+    first_seen: Mapped[datetime] = _now()
+    updated_at: Mapped[datetime] = _now()
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    __table_args__ = (CheckConstraint("status IN ('open', 'attacker', 'harmless')", name="status_value"),)
+
+
 class UsomMail(Base):
     """One report e-mail to the national CERT (USOM, ``ihbar@siberguvenlik.gov.tr``) listing our confirmed threats
     its list does not have. A person picks the domains and presses send; the worker hands it to the mail service

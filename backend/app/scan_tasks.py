@@ -237,11 +237,18 @@ def store_result(session: Session, result: CrawlResult, job_id: str, settings: S
                      target_id=domain.normalized_domain,
                      after={"types": change.types, "last_seen": change.last_seen, "reason": change.reason})
         log.info("threat lifecycle", extra={"domain": domain.normalized_domain, "action": change.action})
+    if result.ok and settings.mobile_threats and result.mobile is not None:
+        from threats.mobile import record_safely as record_mobile  # after the lifecycle: apps count on active threats
+
+        record_mobile(session, domain, result.mobile, now=now)
     domain.last_scanned = now
     if job.status == JobStatus.FAILED and result.error_code in INFRA_ERRORS:
         domain.next_scan = now + timedelta(hours=settings.scan_retry_infra_hours)  # our fault, not the site's
     else:
-        domain.next_scan = now + timedelta(days=rescan_days(session, domain, scan, job.status, settings))
+        from threats.mobile import watched
+
+        days = rescan_days(session, domain, scan, job.status, settings)
+        domain.next_scan = now + timedelta(days=min(days, 1) if watched(session, domain.id) else days)
     domain.scan_count += 1
     if job.status == JobStatus.FAILED and result.error_code in UNREACHABLE_CODES \
             and domain.classification_status == ClassificationStatus.UNCLASSIFIED:

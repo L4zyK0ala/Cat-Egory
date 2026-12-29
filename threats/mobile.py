@@ -1,0 +1,239 @@
+"""Dangers to phones: what scans show of exploit kits and fake apps, and what becomes of it.
+
+**A broken-into site is not the attacker.** A newspaper with a kit planted in it is a victim: blocking it hurts its
+readers and it is clean again in a week. The two are therefore kept apart:
+
+* ``trace``: a site shows a published sign of a kit (threats/mobile_traces.py). It gets no threat record and appears on no
+  list. A person looks, tells the owner (``notice``) and marks it told, or calls it a false alarm. It is scanned daily
+  meanwhile; when the sign is gone for ``GONE_AFTER``, it closes on its own.
+* ``app``: a page we already confirmed as a threat links to an Android app. Recorded only there: plenty of honest and
+  dishonest sites hand out apps, and the link alone says nothing.
+* ``attacker``: a name a person confirmed as the attacker's own (``flag_attacker``): it becomes an ordinary malware
+  record too.
+
+``mobile_rows`` (the ``mobile-threats`` list, setting ``mobile_threats_list``) are the last two, while our own threat record
+on the name is active. Only what we saw ourselves, like every threat list here.
+
+**Names nobody has published yet** (``find_spreading``): a kit planted in many sites shows as an outside name that several
+unrelated sites, scanned before without it, began to load within days. A new analytics product looks the same, so a name
+waits for a person only when one of the third-party threat lists or our own records speak against it as well.
+"""
+from __future__ import annotations
+
+import logging
+from datetime import UTC, datetime, timedelta
+
+from sqlalchemy import ColumnElement, and_, distinct, exists, func, or_, select
+from sqlalchemy.orm import Session
+
+from classification.engine import OWN_THREAT_SOURCES, record_threats
+from common.domains import normalize_domain
+from database.models import (
+    AdtechHost,
+    DataSource,
+    Domain,
+    MobileSighting,
+    SpreadingHost,
+    ThirdPartyHost,
+    ThreatFeedEntry,
+    ThreatIntelligence,
+)
+
+from .records import domain_scoped
+
+log = logging.getLogger("category.threats.mobile")
+
+LIST_NAME = "mobile-threats"
+GONE_AFTER = timedelta(days=3)     # one clean visit proves little: some kits show themselves once per visitor
+LISTED_KINDS = ("app", "attacker")
+WINDOW = timedelta(days=14)        # a name spreads when this recently ...
+MIN_GAINED = 3                     # ... this many sites began to load it
+MAX_SITES = 300                    # a name on more sites than this is known by now
+ACTIVE_KINDS = ("script", "document")  # what can run code in the page: scripts and frames
+
+
+def own_threat() -> ColumnElement[bool]:
+    """Our own active threat record on the domain (correlated with ``Domain``)."""
+    return exists(select(ThreatIntelligence.id).join(DataSource, DataSource.id == ThreatIntelligence.source_id)
+                  .where(ThreatIntelligence.domain_id == Domain.id, ThreatIntelligence.is_active, domain_scoped(),
+                         DataSource.slug.in_(OWN_THREAT_SOURCES)))
+
+
+def record(session: Session, domain: Domain, found: list[dict], *, now: datetime) -> int:
+    """Keep what one good scan of the home page showed, and close what it no longer shows. Returns how many were kept."""
+    if any(f.get("kind") == "app" for f in found) and not session.scalar(
+            select(Domain.id).where(Domain.id == domain.id, own_threat())):
+        found = [f for f in found if f.get("kind") != "app"]
+    known = {(r.kind, r.mark): r for r in session.scalars(select(MobileSighting).where(
+        MobileSighting.domain_id == domain.id, MobileSighting.kind != "attacker"))}
+    seen = {(f["kind"], str(f["mark"])[:120]): f for f in found if f.get("kind") in ("trace", "app") and f.get("mark")}
+    for (kind, mark), f in seen.items():
+        row = known.get((kind, mark))
+        if row is None:
+            row = MobileSighting(domain_id=domain.id, kind=kind, mark=mark, status="open", first_seen=now)
+            session.add(row)
+        elif row.gone_at is not None and row.status == "notified":
+            row.status = "open"  # it came back: the owner has to hear of it again
+        row.family, row.detail = (f.get("family") or None), (str(f.get("detail") or "")[:300] or None)
+        row.last_seen, row.gone_at = now, None
+    for key, row in known.items():
+        if key not in seen and row.gone_at is None and row.last_seen < now - GONE_AFTER:
+            row.gone_at = now
+    session.flush()
+    return len(seen)
+
+
+def record_safely(session: Session, domain: Domain, found: list[dict], *, now: datetime) -> None:
+    """``record`` in a savepoint: it must never cost the scan it came with."""
+    try:
+        with session.begin_nested():
+            record(session, domain, found, now=now)
+    except Exception:  # noqa: BLE001 - logged; the scan result is stored either way
+        log.warning("mobile sightings not recorded", exc_info=True, extra={"domain": domain.normalized_domain})
+
+
+def live_trace() -> ColumnElement[bool]:
+    """A site that shows a kit's trace now, unless a person called it a false alarm."""
+    return and_(MobileSighting.kind == "trace", MobileSighting.gone_at.is_(None), MobileSighting.status != "false_alarm")
+
+
+def watched(session: Session, domain_id: int) -> bool:
+    """Whether the site is to be scanned daily, to see when it is clean."""
+    return session.scalar(select(MobileSighting.id).where(MobileSighting.domain_id == domain_id, live_trace())
+                          .limit(1)) is not None
+
+
+# ----------------------------------------------------------------------------- the list
+
+
+def mobile_rows(session: Session) -> list[dict]:
+    """The names of the ``mobile-threats`` list: ``fake-app`` or ``exploit-delivery``, one row per name."""
+    rows: dict[str, dict] = {}
+    for s, name in session.execute(
+            select(MobileSighting, Domain.normalized_domain).join(Domain, Domain.id == MobileSighting.domain_id)
+            .where(MobileSighting.kind.in_(LISTED_KINDS), MobileSighting.status != "false_alarm",
+                   MobileSighting.gone_at.is_(None), own_threat())
+            .order_by(Domain.normalized_domain, MobileSighting.kind.desc(), MobileSighting.id)):  # attacker before app
+        row = rows.setdefault(name, {
+            "domain": name, "danger": "exploit-delivery" if s.kind == "attacker" else "fake-app", "family": s.family,
+            "first_seen": s.first_seen, "last_seen": s.last_seen})
+        row["first_seen"] = min(row["first_seen"], s.first_seen)
+        row["last_seen"] = max(row["last_seen"], s.last_seen)
+        row["family"] = row["family"] or s.family
+    return [{**r, "first_seen": r["first_seen"].astimezone(UTC).date().isoformat(),
+             "last_seen": r["last_seen"].astimezone(UTC).date().isoformat()} for r in rows.values()]
+
+
+def flag_attacker(session: Session, name: str, *, now: datetime, family: str | None = None,
+                  user_id: int | None = None) -> Domain:
+    """A person says ``name`` is the attacker's own: a malware record, and a place on the mobile list."""
+    from backend.app.services.domains import add_domains, get_source
+
+    ascii_name = normalize_domain(name).ascii
+    domain = session.scalar(select(Domain).where(Domain.normalized_domain == ascii_name))
+    if domain is None:
+        add_domains(session, [(1, ascii_name)], source=get_source(session, "manual"), scan="none")
+        domain = session.scalars(select(Domain).where(Domain.normalized_domain == ascii_name)).one()
+    record_threats(session, domain, ["malware"], reference="mobile")
+    row = session.scalar(select(MobileSighting).where(
+        MobileSighting.domain_id == domain.id, MobileSighting.kind == "attacker"))
+    if row is None:
+        row = MobileSighting(domain_id=domain.id, kind="attacker", mark=ascii_name[:120], first_seen=now)
+        session.add(row)
+    row.family, row.last_seen, row.gone_at, row.status = family or row.family, now, None, "notified"
+    row.decided_at, row.decided_by_id = now, user_id
+    if spread := session.scalar(select(SpreadingHost).where(SpreadingHost.registrable == ascii_name)):
+        spread.status, spread.decided_at, spread.decided_by_id = "attacker", now, user_id
+    session.flush()
+    return domain
+
+
+# ----------------------------------------------------------------------------- names that spread
+
+
+def _against(session: Session, name: str) -> str | None:
+    """What else speaks against an outside name: a third-party threat list or our own record."""
+    under = or_(ThreatFeedEntry.host == name, ThreatFeedEntry.host.like("%." + name))
+    if source := session.scalar(select(DataSource.name).join(ThreatFeedEntry, ThreatFeedEntry.source_id == DataSource.id)
+                                .where(under, ThreatFeedEntry.is_listed).limit(1)):
+        return f"list: {source}"[:200]
+    if session.scalar(select(Domain.id).where(Domain.registrable_domain == name, own_threat()).limit(1)):
+        return "our own threat record"
+    return None
+
+
+def find_spreading(session: Session, *, now: datetime) -> int:
+    """Refresh ``spreading_hosts``. Returns how many of the open names something else speaks against."""
+    from backend.app.adtech import NEVER_LIST
+
+    from .guard import protected_owner
+
+    t = ThirdPartyHost
+    # when we began to measure each site: a name is new on it only when it came later
+    start = select(t.domain_id, func.min(t.first_seen).label("at")).group_by(t.domain_id).subquery()
+    came = and_(t.first_seen > start.c.at + timedelta(days=1), t.first_seen >= now - WINDOW)
+    site = Domain.registrable_domain
+    gained, sites = func.count(distinct(site)).filter(came), func.count(distinct(site))
+    decided = select(AdtechHost.id).where(AdtechHost.registrable == t.registrable).exists()
+    rows = session.execute(
+        select(t.registrable, gained.label("gained"), sites.label("sites"),
+               func.min(t.first_seen).label("first"), func.array_agg(distinct(site)).filter(came).label("examples"))
+        .join(start, start.c.domain_id == t.domain_id).join(Domain, Domain.id == t.domain_id)
+        .where(t.last_seen >= now - 2 * WINDOW, t.kinds.overlap(list(ACTIVE_KINDS)), ~decided)
+        .group_by(t.registrable)
+        .having(gained >= MIN_GAINED, gained * 2 >= sites, sites <= MAX_SITES)).all()
+    known = {r.registrable: r for r in session.scalars(select(SpreadingHost))}
+    current, waiting = set(), 0
+    for r in rows:
+        if r.registrable in NEVER_LIST or protected_owner(session, r.registrable):
+            continue
+        current.add(r.registrable)
+        row = known.get(r.registrable)
+        if row is None:
+            row = SpreadingHost(registrable=r.registrable, status="open", first_seen=r.first, gained=0, sites=0)
+            session.add(row)
+        row.gained, row.sites, row.examples, row.updated_at = r.gained, r.sites, sorted(r.examples or [])[:8], now
+        row.corroborated = _against(session, r.registrable)
+        waiting += row.status == "open" and row.corroborated is not None
+    for name, row in known.items():
+        if name not in current and row.status == "open":
+            session.delete(row)
+    session.flush()
+    return waiting
+
+
+def waiting(session: Session) -> int:
+    """What waits for a person: sites whose owner has not been told, and spreading names with something against them."""
+    sites = session.scalar(select(func.count(distinct(MobileSighting.domain_id))).where(
+        live_trace(), MobileSighting.status == "open")) or 0
+    names = session.scalar(select(func.count(SpreadingHost.id)).where(
+        SpreadingHost.status == "open", SpreadingHost.corroborated.is_not(None))) or 0
+    return sites + names
+
+
+def notice(domain: str, details: list[str], seen: datetime, *, page: str) -> str:
+    """What to send the owner of a site that was broken into. Says what we saw and what to do, accuses nobody."""
+    places = "\n".join(f"  - {d}" for d in details)
+    day = seen.astimezone(UTC).strftime("%d.%m.%Y")
+    return f"""Merhaba,
+
+{domain} adresinin ana sayfasında, telefonları hedef alan bir saldırı kitine ait olduğu yayımlanmış bir iz gördük ({day}).
+Bu, sitenize sizin bilginiz dışında kod eklenmiş olabileceği anlamına gelir. Ziyaretçileriniz risk altında olabilir.
+
+Gördüğümüz yer:
+{places}
+
+Önerimiz:
+  1. Ana sayfanın ve şablonların kaynak kodunda bu izi arayın, sizin eklemediğiniz kodu kaldırın.
+  2. İçerik yönetim sistemini, eklentileri ve sunucuyu güncelleyin; yönetici parolalarını ve erişim anahtarlarını değiştirin.
+  3. Ekleme yolunu bulmak için erişim kayıtlarını saklayın ve Siber Güvenlik Başkanlığı'na (USOM) bildirin.
+
+Yanılıyor olabiliriz; öyleyse bize yazmanız yeterli. Sitenizi engelleme listelerimize eklemedik.
+
+Cat-Egory, {page}
+
+---
+Hello, the home page of {domain} showed a published trace of an exploit kit that targets phones ({day}); the places are
+listed above. Someone may have added code to your site without your knowledge. Please check it, update your system and
+change its passwords. We have not added your site to any block list.
+"""

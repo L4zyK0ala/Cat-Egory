@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from datetime import UTC, datetime
 
 import httpx
 import redis
@@ -144,6 +145,20 @@ def run_abuse_drafts(limit: int | None = None) -> dict:
 @celery_app.task(name="category.threats.abuse_drafts", ignore_result=True, soft_time_limit=240, time_limit=300)
 def abuse_drafts() -> dict | None:
     return run_abuse_drafts() if get_settings().abuse_drafts_enabled else None
+
+
+@celery_app.task(name="category.threats.mobile_spreading", ignore_result=True, soft_time_limit=600, time_limit=660)
+def mobile_spreading() -> int | None:
+    """Outside names that several unrelated sites began to load lately (threats/mobile.py)."""
+    from threats.mobile import find_spreading
+
+    if not get_settings().mobile_threats:
+        return None
+    with session_factory()() as session, session.begin():
+        waiting = find_spreading(session, now=datetime.now(UTC))
+    if waiting:
+        log.info("spreading names wait for a person", extra={"count": waiting})
+    return waiting
 
 
 @celery_app.task(name="category.threats.feed_candidates", ignore_result=True, soft_time_limit=120, time_limit=180)

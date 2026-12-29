@@ -41,6 +41,7 @@ from .api import (
     developer,
     feeds,
     infographic,
+    mobile,
     radar,
     reviews,
     session,
@@ -203,6 +204,7 @@ def create_app() -> FastAPI:
         app.include_router(community.moderation)
         app.include_router(threats.router)
         app.include_router(abuse.router)
+        app.include_router(mobile.router)
         app.include_router(trends.router)
         app.include_router(adtech.router)
         app.include_router(infographic.router)

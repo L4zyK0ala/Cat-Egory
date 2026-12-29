@@ -3,6 +3,8 @@
 .env.*
 !.env.example
 secrets/
+# traces taken from reports we may not republish (threats/mobile_traces.yaml says how)
+threats/private/
 
 # python
 __pycache__/

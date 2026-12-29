@@ -28,7 +28,7 @@ from database.models import (
     ScanReason,
 )
 from database.session import get_session
-from threats import usom
+from threats import mobile, usom
 
 from .. import audit
 from ..deps import Principal, get_principal, rate_limit, require
@@ -152,6 +152,7 @@ class OverviewOut(BaseModel):
     usom_pending: int
     usom_unchecked: int
     abuse_drafts: int
+    mobile_waiting: int
     decided_today: int
     scans: dict[str, int]
 
@@ -187,6 +188,7 @@ def overview(principal: Principal = Depends(get_principal), session: Session = D
         usom_pending=usom_counts.get("pending", 0),
         usom_unchecked=usom_counts.get("unchecked", 0),
         abuse_drafts=abuse_drafts,
+        mobile_waiting=mobile.waiting(session),
         decided_today=decided_today,
         scans=scan_service.status_counts(session),
     )

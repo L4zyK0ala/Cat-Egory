@@ -46,6 +46,7 @@ include = ["common*", "database*", "ai_providers*", "classification*", "crawler*
 # tests/unit/test_packaging.py fails if one would be left out of the installed package.
 classification = ["*.yaml"]
 integrations = ["*.yaml"]
+threats = ["*.yaml", "private/*.yaml"]
 database = ["migrations/*.py", "migrations/*.mako", "migrations/versions/*.py"]
 
 [tool.pytest.ini_options]

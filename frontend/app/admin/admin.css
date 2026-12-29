@@ -331,3 +331,11 @@ button.link { padding: 4px 0; border: 0; background: none; color: var(--red-deep
     border-radius: 999px; background: color-mix(in srgb, var(--text) 82%, transparent); color: var(--bg); font-size: 14px; font-weight: 700; white-space: nowrap; }
   .shot-frame.shown .shot-hide { position: absolute; top: 10px; right: 10px; display: block; background: var(--panel); }
 }
+
+/* mobile threats */
+.mobile-threats h2 { margin: 0; }
+.mobile-sites, .mobile-traces { list-style: none; margin: 0; padding: 0; }
+.mobile-site { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--line); min-width: 0; }
+.mobile-site:first-child { border-top: 0; padding-top: 0; }
+.mobile-traces { display: grid; gap: 8px; }
+.mobile-traces code { display: block; margin-top: 4px; overflow-wrap: anywhere; font-size: 13px; }

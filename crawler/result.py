@@ -70,6 +70,8 @@ class CrawlResult:
     sandboxed: bool | None = None
     # hosts the page asked for -> request types (crawler/browser.py note_host); {} from crawlers older than this
     request_hosts: dict[str, list[str]] = field(default_factory=dict)
+    # signs of phone-attacking kits and links to Android apps (threats/mobile_traces.py); None: nobody looked
+    mobile: list[dict[str, Any]] | None = None
 
     @property
     def ok(self) -> bool:

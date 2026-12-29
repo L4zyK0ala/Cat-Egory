@@ -1,0 +1,167 @@
+"""Dangers to phones (threats/mobile.py): broken-into sites, fake apps, spreading names and the list."""
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from backend.app.scan_tasks import store_result
+from classification.engine import record_threats
+from classification.taxonomy import default_taxonomy
+from crawler.storage import MemoryStore
+from database.models import AuditLog, DataSource, Domain, MobileSighting, SpreadingHost, ThirdPartyHost, ThreatFeedEntry
+from feeds.builder import build, threat_members
+from tests.integration.test_scan_pipeline import ZONE, S, add, run_precheck, success_result
+from threats import mobile
+
+NOW = datetime.now(UTC)
+SITE = "gazete.com.tr"
+HOSTS = ZONE | {n: {"A": ["93.184.215.40"]} for n in (SITE, "sahte-banka.com.tr")}
+TRACE = {"kind": "trace", "mark": "t1", "family": "Coruna", "detail": "gazete.com.tr/planted/loader.html"}
+APP = {"kind": "app", "mark": "sahte-banka.com.tr", "family": None, "detail": "sahte-banka.com.tr/bank.apk"}
+
+
+def scanned(client, engine, admin, name, found, now=None):
+    add(client, admin, name)
+    _, job_id = run_precheck(engine, name, HOSTS)
+    result = success_result(job_id, domain=name)
+    result.requested_url = result.final_url = f"https://{name}/"
+    result.mobile = found
+    with Session(engine) as s, s.begin():
+        assert store_result(s, result, job_id, S) == "succeeded"
+
+
+def again(engine, name, found, now):
+    with Session(engine) as s, s.begin():
+        mobile.record(s, s.scalar(select(Domain).where(Domain.normalized_domain == name)), found, now=now)
+
+
+def sighting(engine):
+    with Session(engine) as s:
+        return s.scalar(select(MobileSighting))
+
+
+def page(client, admin):
+    return client.get("/api/v1/admin/mobile", headers=admin).json()
+
+
+def test_a_broken_into_site_is_watched_told_and_closed_never_listed(client, engine, admin):
+    scanned(client, engine, admin, SITE, [TRACE])
+    with Session(engine) as s:
+        domain = s.scalar(select(Domain).where(Domain.normalized_domain == SITE))
+        assert domain.next_scan <= datetime.now(UTC) + timedelta(days=1)      # daily until it is clean
+        assert mobile.mobile_rows(s) == [] and threat_members(s) == {} and mobile.waiting(s) == 1
+    out = page(client, admin)
+    assert out["counts"] == {"waiting": 1, "live": 1, "cleaned": 0, "spreading": 0, "listed": 0}
+    one = out["sites"][0]
+    assert (one["domain"], one["status"], one["gone_at"]) == (SITE, "open", None)
+    assert SITE in one["notice"] and "planted/loader.html" in one["notice"]
+    assert client.get("/api/v1/admin/overview", headers=admin).json()["mobile_waiting"] == 1
+
+    assert client.post("/api/v1/admin/mobile/sites", headers=admin,
+                       json={"domain": SITE, "status": "notified"}).status_code == 200
+    assert page(client, admin)["counts"]["waiting"] == 0
+    again(engine, SITE, [], NOW + timedelta(days=2))
+    assert sighting(engine).gone_at is None                                    # one clean visit proves little
+    again(engine, SITE, [], NOW + timedelta(days=4))
+    assert sighting(engine).gone_at is not None and page(client, admin)["counts"]["cleaned"] == 1
+    again(engine, SITE, [TRACE], NOW + timedelta(days=9))                       # broken into again
+    assert (sighting(engine).status, sighting(engine).gone_at) == ("open", None)
+
+
+def test_a_false_alarm_stays_one(client, engine, admin):
+    scanned(client, engine, admin, SITE, [TRACE])
+    client.post("/api/v1/admin/mobile/sites", headers=admin, json={"domain": SITE, "status": "false_alarm"})
+    again(engine, SITE, [TRACE], NOW + timedelta(days=1))
+    with Session(engine) as s:
+        assert mobile.waiting(s) == 0
+        assert not mobile.watched(s, s.scalar(select(Domain.id).where(Domain.normalized_domain == SITE)))
+    assert client.post("/api/v1/admin/mobile/sites", headers=admin,
+                       json={"domain": "baska.com.tr", "status": "notified"}).status_code == 404
+
+
+def test_an_older_crawler_that_did_not_look_changes_nothing(client, engine, admin):
+    scanned(client, engine, admin, SITE, None)
+    assert sighting(engine) is None
+
+
+def test_apps_count_only_on_confirmed_threats(client, engine, admin):
+    name = "sahte-banka.com.tr"
+    scanned(client, engine, admin, name, [APP])
+    assert sighting(engine) is None                                            # plenty of sites hand out apps
+    with Session(engine) as s, s.begin():
+        record_threats(s, s.scalar(select(Domain).where(Domain.normalized_domain == name)), ["phishing"])
+    again(engine, name, [APP], NOW)
+    with Session(engine) as s:
+        assert mobile.mobile_rows(s) == [{"domain": name, "danger": "fake-app", "family": None,
+                                          "first_seen": NOW.date().isoformat(), "last_seen": NOW.date().isoformat()}]
+    client.post("/api/v1/admin/threats/withdraw", headers=admin, json={"domain": name, "reason": "test: not a threat"})
+    with Session(engine) as s:
+        assert mobile.mobile_rows(s) == []
+
+
+def test_the_list_is_built_only_when_switched_on(client, engine, admin):
+    r = client.post("/api/v1/admin/mobile/attackers", headers=admin, json={"domain": "Kit.example.net", "family": "DarkSword"})
+    assert r.status_code == 201, r.text
+    store = MemoryStore()
+    with Session(engine) as s, s.begin():
+        assert not any(f.feed.startswith("mobile") for f in build(s, store, default_taxonomy()))
+        files = {f.feed: f.object_key for f in build(s, store, default_taxonomy(), mobile=True)}
+        assert set(files) == {f"mobile-threats.{e}" for e in ("txt", "hosts", "rpz", "adblock", "csv")}
+        text = store.get(files["mobile-threats.csv"]).decode()
+        assert "kit.example.net,exploit-delivery,DarkSword," in text and "CC0-1.0" in text
+        assert threat_members(s)["malware"] == ["kit.example.net"]             # an ordinary malware record too
+        assert s.scalar(select(AuditLog.after).where(AuditLog.action == "mobile.attacker"))["family"] == "DarkSword"
+    assert client.post("/api/v1/admin/mobile/attackers", headers=admin, json={"domain": "not a name"}).status_code == 422
+
+
+@pytest.fixture
+def spreading(client, engine, admin):
+    """Five sites measured for a month; four of them began to load kit-cdn.example.net this week, all have always
+    loaded old.example.org, and new-site.com.tr was first measured this week."""
+    with Session(engine) as s, s.begin():
+        src = s.scalar(select(DataSource.id).where(DataSource.slug == "manual"))
+        for i, name in enumerate([*(f"yer{i}.com.tr" for i in range(5)), "new-site.com.tr"]):
+            d = Domain(domain=name, normalized_domain=name, registrable_domain=name, public_suffix="com.tr", source_id=src)
+            s.add(d)
+            s.flush()
+            start = NOW - timedelta(days=30 if i < 5 else 2)
+            seen = [("old.example.org", start, ["script"]), ("img.example.com", NOW - timedelta(days=2), ["image"])]
+            if i != 4:
+                seen.append(("a.kit-cdn.net", max(start, NOW - timedelta(days=2 + i)), ["script"]))
+            for host, first, kinds in seen:
+                s.add(ThirdPartyHost(domain_id=d.id, host=host, registrable=host.split(".", 1)[1], kinds=kinds,
+                                     first_seen=first, last_seen=NOW))
+
+
+def test_names_that_spread_wait_only_with_something_against_them(spreading, client, engine, admin):
+    with Session(engine) as s, s.begin():
+        assert mobile.find_spreading(s, now=NOW) == 0
+        rows = s.scalars(select(SpreadingHost)).all()
+        # not the old name, not the images, and new-site.com.tr did not "begin" to load anything
+        assert [(r.registrable, r.gained, r.sites) for r in rows] == [("kit-cdn.net", 4, 5)]
+        assert mobile.waiting(s) == 0
+        s.add(ThreatFeedEntry(source_id=s.scalar(select(DataSource.id).where(DataSource.slug == "manual")),
+                              host="x.kit-cdn.net", relevance=0))
+    with Session(engine) as s, s.begin():
+        assert mobile.find_spreading(s, now=NOW) == 1 and mobile.waiting(s) == 1
+    host = page(client, admin)["spreading"][0]
+    assert host["corroborated"].startswith("list:") and len(host["examples"]) == 4
+
+    r = client.post(f"/api/v1/admin/mobile/spreading/{host['id']}", headers=admin, json={"status": "attacker"})
+    assert r.status_code == 200, r.text
+    assert [x["domain"] for x in page(client, admin)["listed"]] == ["kit-cdn.net"]
+    assert client.post(f"/api/v1/admin/mobile/spreading/{host['id']}", headers=admin,
+                       json={"status": "harmless"}).status_code == 409
+
+
+def test_an_uninteresting_name_leaves_when_it_stops_spreading(spreading, engine):
+    with Session(engine) as s, s.begin():
+        mobile.find_spreading(s, now=NOW)
+        s.execute(update(ThirdPartyHost).values(first_seen=NOW - timedelta(days=60)))
+        mobile.find_spreading(s, now=NOW)
+        assert s.scalars(select(SpreadingHost)).all() == []
+
+
+def test_the_public_api_has_none_of_it(client):
+    assert client.get("/api/v1/admin/mobile").status_code == 401

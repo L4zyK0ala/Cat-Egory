@@ -277,7 +277,23 @@ def adtech_files(session: Session, meta: Meta, every_threat: list[str]) -> list[
     return files + list_files(meta, dns_name, dns_title, together, THREAT_LICENSE, together_exact)
 
 
-def render(session: Session, taxonomy: Taxonomy, meta: Meta, *, adtech: bool = False) -> list[FeedFile]:
+def mobile_files(session: Session, meta: Meta) -> list[FeedFile]:
+    """Dangers to phones (threats/mobile.py): confirmed threats that hand out an Android app, and names that deliver an
+    exploit kit. Sites that were only broken into are not in it."""
+    from threats.mobile import LIST_NAME, mobile_rows
+
+    rows = mobile_rows(session)
+    buf = io.StringIO()
+    buf.write(meta.comments("mobile threats", len(rows), license=THREAT_LICENSE))
+    writer = csv.DictWriter(buf, fieldnames=["domain", "danger", "family", "first_seen", "last_seen"], lineterminator="\n")
+    writer.writeheader()
+    writer.writerows({k: v or "" for k, v in r.items()} for r in rows)
+    return [*list_files(meta, LIST_NAME, "mobile threats", [r["domain"] for r in rows], THREAT_LICENSE),
+            FeedFile(f"{LIST_NAME}.csv", buf.getvalue().encode(), len(rows), THREAT_LICENSE)]
+
+
+def render(session: Session, taxonomy: Taxonomy, meta: Meta, *, adtech: bool = False,
+           mobile: bool = False) -> list[FeedFile]:
     rows = published_rows(session)
     files = [FeedFile("all.csv", csv_all(meta, rows), len(rows)), FeedFile("all.json", json_all(meta, rows), len(rows))]
     members = category_members(session)
@@ -298,6 +314,8 @@ def render(session: Session, taxonomy: Taxonomy, meta: Meta, *, adtech: bool = F
         files += list_files(meta, name, title, domains, THREAT_LICENSE if not categories else OWN_DATA_LICENSE)
     if adtech:
         files += adtech_files(session, meta, every_threat)
+    if mobile:
+        files += mobile_files(session, meta)
     dataset = threat_dataset_rows(session)
     files += [FeedFile("threats.csv", csv_threats(meta, dataset), len(dataset), THREAT_LICENSE),
               FeedFile("threats.json", json_threats(meta, dataset), len(dataset), THREAT_LICENSE)]
@@ -317,9 +335,10 @@ def _content_hash(body: bytes) -> str:
 
 
 def build(session: Session, store, taxonomy: Taxonomy, *, now: datetime | None = None, adtech: bool = False,
+          mobile: bool = False,
           homepage: str | None = None) -> list[FeedRelease]:
     """Render all feeds and store the ones whose domain content changed. Returns the new releases. ``adtech`` adds
-    the Türkiye ad and tracker lists (setting ``adtech_lists``)."""
+    the Türkiye ad and tracker lists (setting ``adtech_lists``), ``mobile`` the mobile threats (``mobile_threats_list``)."""
     now = now or datetime.now(UTC)
     meta = Meta(version=next_version(session, now), generated_at=now, taxonomy_version=taxonomy.version)
     if homepage:
@@ -336,7 +355,7 @@ def build(session: Session, store, taxonomy: Taxonomy, *, now: datetime | None =
         except Exception:  # noqa: BLE001 - missing object -> rebuild that feed
             log.warning("previous feed object unreadable", extra={"feed": name, "key": release.object_key})
     created = []
-    for f in render(session, taxonomy, meta, adtech=adtech):
+    for f in render(session, taxonomy, meta, adtech=adtech, mobile=mobile):
         digest = _content_hash(f.body)
         if previous_hashes.get(f.name) == digest:
             continue

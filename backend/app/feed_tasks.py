@@ -28,6 +28,7 @@ def build_feeds() -> int:
             if expired:
                 log.info("ad and tracker names withdrawn, not seen", extra={"count": expired})
         releases = build(session, store, default_taxonomy(), adtech=settings.adtech_lists,
+                         mobile=settings.mobile_threats_list,
                          homepage=settings.public_site_url.rstrip("/") + "/feeds")
     log.info("feeds built", extra={"new_releases": len(releases)})
     return len(releases)

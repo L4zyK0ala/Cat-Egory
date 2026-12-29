@@ -72,6 +72,11 @@ def crawl(payload: dict, settings: Settings, store: ArtifactStore, *,
         result.timings["navigation_ms"] = page.navigation_ms
         result.request_hosts = dict(getattr(page, "request_hosts", None) or {})
 
+        if page.html:
+            from threats.mobile_traces import look_safely
+
+            result.mobile = look_safely(page.html, list(getattr(page, "request_urls", None) or []), page.final_url)
+
         prefix = f"scans/{datetime.now(UTC):%Y/%m}/{job_id}"
         if page.screenshot:
             result.screenshot = save(store, f"{prefix}/screenshot.png", page.screenshot, "image/png",

@@ -1,0 +1,139 @@
+"use client";
+import Link from "next/link";
+import { useCallback, useEffect, useState } from "react";
+import { call, postConfirmed } from "@/lib/client";
+import { intl } from "@/lib/i18n";
+import { Stat } from "./Charts";
+import KeyGate from "./KeyGate";
+import { useLocale, useT } from "./LocaleProvider";
+
+type SiteStatus = "open" | "notified" | "false_alarm";
+type Site = { domain: string; status: SiteStatus; first_seen: string; last_seen: string; gone_at: string | null; notice: string;
+  traces: { trace: string; family: string | null; detail: string | null; source: string | null }[] };
+type Spreading = { id: number; name: string; gained: number; sites: number; examples: string[]; corroborated: string | null;
+  status: "open" | "attacker" | "harmless"; first_seen: string };
+type Listed = { domain: string; danger: "fake-app" | "exploit-delivery"; family: string | null; first_seen: string; last_seen: string };
+type Data = { published: boolean; traces_known: number; counts: Record<"waiting" | "live" | "cleaned" | "spreading" | "listed", number>;
+  sites: Site[]; spreading: Spreading[]; listed: Listed[] };
+
+function SiteCard({ s, day, onDecide }: { s: Site; day: (v: string) => string; onDecide: (status: SiteStatus) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useState("");
+  async function copy() {
+    try { await navigator.clipboard.writeText(s.notice); setCopied(t("Copied.", "Kopyalandı.")); }
+    catch { setOpen(true); setCopied(t("Copying is blocked here: select the text instead.", "Kopyalama engelli: metni seçerek kopyalayın.")); }
+  }
+  return (
+    <li className="mobile-site">
+      <div className="row">
+        <Link href={`/domain/${s.domain}`} target="_blank" className="mono"><b>{s.domain}</b></Link>
+        {s.gone_at ? <span className="badge ok">{t("Clean again", "Temizlendi")}</span>
+          : s.status === "open" ? <span className="badge danger">{t("Owner not told yet", "Sahibine henüz haber verilmedi")}</span>
+          : s.status === "notified" ? <span className="badge pending">{t("Owner told, not clean yet", "Sahibine haber verildi, henüz temiz değil")}</span>
+          : <span className="badge">{t("False alarm", "Yanlış alarm")}</span>}
+        <span className="muted">{s.gone_at ? t(`gone since ${day(s.gone_at)}`, `${day(s.gone_at)} tarihinden beri yok`)
+          : t(`seen ${day(s.first_seen)} to ${day(s.last_seen)}`, `ilk ${day(s.first_seen)}, son ${day(s.last_seen)}`)}</span>
+      </div>
+      <ul className="mobile-traces">{s.traces.map((x) => (
+        <li key={x.trace}><b>{x.family ?? t("Kit not known", "Kit bilinmiyor")}</b> <span className="muted">{x.trace}</span>
+          {x.source && <> · <a href={x.source} target="_blank" rel="noopener noreferrer">{t("source", "kaynak")}</a></>}
+          {x.detail && <code>{x.detail}</code>}</li>))}</ul>
+      {!s.gone_at && s.status !== "false_alarm" && (
+        <div className="row">
+          <button className="secondary btn-sm" onClick={() => void copy()}>{t("Copy the notice", "Bildirim metnini kopyala")}</button>
+          <button className="secondary btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("Hide", "Gizle") : t("Read it", "Metni oku")}</button>
+          {s.status === "open" && <button className="btn-sm" onClick={() => onDecide("notified")}>{t("I told them", "Haber verdim")}</button>}
+          <button className="secondary btn-sm" onClick={() => onDecide("false_alarm")}>{t("False alarm", "Yanlış alarm")}</button>
+          {copied && <span className="muted" role="status">{copied}</span>}
+        </div>)}
+      {s.status === "false_alarm" && !s.gone_at && <button className="secondary btn-sm" onClick={() => onDecide("open")}>{t("Not a false alarm after all", "Yanlış alarm değilmiş")}</button>}
+      {open && <pre className="mail-body">{s.notice}</pre>}
+    </li>);
+}
+
+function Page({ api }: { api: string }) {
+  const t = useT();
+  const locale = useLocale();
+  const [data, setData] = useState<Data | null>(null);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [name, setName] = useState("");
+  const [family, setFamily] = useState("");
+  const n = (v: number) => v.toLocaleString(intl(locale));
+  const day = (v: string) => new Date(v).toLocaleDateString(intl(locale), { dateStyle: "medium" });
+
+  const load = useCallback(async () => {
+    const r = await call<Data>(api, "/api/v1/admin/mobile");
+    if (r.ok) setData(r.data); else setMsg({ ok: false, text: `${r.message} (${r.code})` });
+  }, [api]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function post(path: string, body: Record<string, unknown>, done: string) {
+    const r = await postConfirmed(api, `/api/v1/admin/mobile${path}`, body);
+    setMsg(r.ok ? { ok: true, text: done } : { ok: false, text: `${r.message} (${r.code})` });
+    if (r.ok) void load();
+    return r.ok;
+  }
+
+  if (!data) return msg ? <div className="notice error">{msg.text}</div> : <p className="muted">{t("Loading…", "Yükleniyor…")}</p>;
+  const suspect = data.spreading.filter((h) => h.status === "open" && h.corroborated);
+  const watched = data.spreading.filter((h) => h.status === "open" && !h.corroborated);
+  const c = data.counts;
+  return (
+    <div className="stack mobile-threats">
+      <div className="stats">
+        <Stat label={t("Waits for you", "Sizi bekleyen")} value={n(c.waiting)} sub={t("sites to tell, names to judge", "haber verilecek site, bakılacak adres")} />
+        <Stat label={t("Broken into now", "Şu an ele geçirilmiş")} value={n(c.live)} sub={t(`${n(c.cleaned)} clean again`, `${n(c.cleaned)} site temizlendi`)} />
+        <Stat label={t("On the list", "Listede")} value={n(c.listed)} sub={data.published ? t("public", "herkese açık") : t("not published yet", "henüz yayında değil")} />
+        <Stat label={t("Traces known", "Bilinen iz")} value={n(data.traces_known)} sub={t("looked for in every scan", "her taramada aranır")} />
+      </div>
+      {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
+
+      <section className="panel stack">
+        <div><h2>{t("Sites that were broken into", "Ele geçirilmiş siteler")}</h2>
+          <p className="muted">{t("Victims, not attackers: never on a block list. Tell the owner, the daily scan shows when it is clean.", "Bunlar saldırgan değil, mağdur: engelleme listesine girmezler. Sahibine haber verin; temizlendiğini günlük tarama gösterir.")}</p></div>
+        {data.sites.length === 0 ? <div className="notice">{t("No scanned site shows a known trace. That does not prove them clean.", "Taranan hiçbir sitede bilinen bir iz yok. Bu, hepsinin temiz olduğunu kanıtlamaz.")}</div>
+          : <ul className="mobile-sites">{data.sites.map((s) => <SiteCard key={s.domain} s={s} day={day} onDecide={(status) => void post("/sites", { domain: s.domain, status },
+              status === "notified" ? t(`${s.domain}: marked as told.`, `${s.domain}: haber verildi olarak işaretlendi.`) : t(`${s.domain}: saved.`, `${s.domain}: kaydedildi.`))} />)}</ul>}
+      </section>
+
+      <section className="panel stack">
+        <div><h2>{t("Names that spread suddenly", "Aniden yayılan adresler")}</h2>
+          <p className="muted">{t("Unrelated sites began to load them within two weeks. Only those with something else against them need a look.", "Birbiriyle ilgisiz siteler iki hafta içinde bunları yüklemeye başladı. Yalnız aleyhinde başka bir kanıt olanlara bakmanız gerekir.")}</p></div>
+        {suspect.length === 0 && <div className="notice ok">{t("None needs a look.", "Bakmanız gereken yok.")}</div>}
+        {suspect.length > 0 && <ul className="mobile-sites">{suspect.map((h) => (
+          <li key={h.id} className="mobile-site">
+            <div className="row"><b className="mono">{h.name}</b><span className="badge danger">{h.corroborated!.startsWith("list:")
+              ? t(`On ${h.corroborated!.slice(6)}`, `${h.corroborated!.slice(6)} listesinde`) : t("Our own threat record", "Kendi tehdit kaydımız var")}</span>
+              <span className="muted">{t(`${n(h.gained)} new sites since ${day(h.first_seen)}`, `${day(h.first_seen)} tarihinden beri ${n(h.gained)} yeni site`)}</span></div>
+            <span className="mono muted">{h.examples.join(", ")}</span>
+            <div className="row"><button className="btn-sm" onClick={() => void post(`/spreading/${h.id}`, { status: "attacker" }, t(`${h.name} is on the list.`, `${h.name} listeye eklendi.`))}>{t("It is the attacker's", "Saldırganın adresi")}</button>
+              <button className="secondary btn-sm" onClick={() => void post(`/spreading/${h.id}`, { status: "harmless" }, t(`${h.name}: harmless.`, `${h.name}: zararsız.`))}>{t("Harmless", "Zararsız")}</button></div>
+          </li>))}</ul>}
+        {watched.length > 0 && <details className="admin-how"><summary>{t(`${n(watched.length)} more are only watched`, `${n(watched.length)} adres yalnız izleniyor`)}</summary>
+          <div className="cards-sm"><table><thead><tr><th>{t("Name", "Adres")}</th><th>{t("New sites", "Yeni site")}</th><th>{t("All sites", "Bütün siteler")}</th><th>{t("For example", "Örneğin")}</th></tr></thead>
+            <tbody>{watched.map((h) => <tr key={h.id}><td className="mono card-title">{h.name}</td><td data-label={t("New sites", "Yeni site")}>{n(h.gained)}</td>
+              <td data-label={t("All sites", "Bütün siteler")}>{n(h.sites)}</td><td data-label={t("For example", "Örneğin")} className="mono muted">{h.examples.slice(0, 3).join(", ")}</td></tr>)}</tbody></table></div></details>}
+      </section>
+
+      <section className="panel stack">
+        <div><h2>{t("The list", "Liste")}</h2>
+          <p className="muted">{data.published ? t("Public, rebuilt every hour.", "Herkese açık, saatte bir yenilenir.") : t("Not published yet (CATEGORY_MOBILE_THREATS_LIST).", "Henüz yayında değil (CATEGORY_MOBILE_THREATS_LIST).")}</p></div>
+        {data.listed.length === 0 ? <div className="notice">{t("Empty so far. Only what we saw ourselves goes on it.", "Şimdilik boş. Yalnız kendi gördüklerimiz girer.")}</div> : (
+          <div className="cards-sm"><table><thead><tr><th>{t("Name", "Adres")}</th><th>{t("Danger", "Tehlike")}</th><th>{t("Seen", "Görüldü")}</th></tr></thead>
+            <tbody>{data.listed.map((x) => <tr key={x.domain}><td className="mono card-title">{x.domain}</td>
+              <td data-label={t("Danger", "Tehlike")}>{x.danger === "fake-app" ? t("Fake Android app", "Sahte Android uygulaması") : t("Delivers an exploit kit", "Exploit kiti dağıtıyor")}{x.family && ` · ${x.family}`}</td>
+              <td data-label={t("Seen", "Görüldü")}>{day(x.first_seen)} – {day(x.last_seen)}</td></tr>)}</tbody></table></div>)}
+        <details className="admin-how"><summary>{t("Add an attacker's name", "Saldırgan adresi ekle")}</summary>
+          <form className="row" onSubmit={(e) => { e.preventDefault(); void post("/attackers", { domain: name, family: family || null }, t(`${name} is on the list.`, `${name} listeye eklendi.`)).then((ok) => { if (ok) { setName(""); setFamily(""); } }); }}>
+            <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="ornek.icu" aria-label={t("Name", "Adres")} autoCapitalize="none" spellCheck={false} />
+            <input value={family} maxLength={40} onChange={(e) => setFamily(e.target.value)} placeholder={t("Kit, if known", "Kit, biliniyorsa")} aria-label={t("Kit", "Kit")} />
+            <button className="btn-sm">{t("Add", "Ekle")}</button></form>
+          <p className="muted">{t("Only the attacker's own name. It also becomes a malware record.", "Yalnız saldırganın kendi adresi. Zararlı yazılım kaydı da oluşur.")}</p></details>
+      </section>
+    </div>);
+}
+
+export default function MobileThreats({ api }: { api: string }) {
+  return <KeyGate api={api}>{() => <Page api={api} />}</KeyGate>;
+}

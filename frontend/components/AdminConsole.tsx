@@ -38,6 +38,7 @@ type Overview = {
   usom_pending: number;
   usom_unchecked: number;
   abuse_drafts: number;
+  mobile_waiting: number;
   decided_today: number;
   scans: Record<string, number>;
 };
@@ -56,6 +57,8 @@ function Work({ o }: { o: Overview }) {
     { href: "/admin/threats", count: o.usom_pending, urgent: true, name: t("Report to USOM", "USOM'a bildirilecek"),
       what: o.usom_unchecked > 0 ? t(`${n(o.usom_unchecked)} more wait for the list check`, `${n(o.usom_unchecked)} alan adı daha liste kontrolünü bekliyor`)
         : t("Confirmed threats the national list lacks", "Ulusal listede olmayan onaylı tehditler") },
+    { href: "/admin/mobile", count: o.mobile_waiting, urgent: true, name: t("Mobile threats", "Mobil tehditler"),
+      what: t("Broken-into sites whose owner has to hear of it", "Sahibine haber verilecek ele geçirilmiş siteler") },
     { href: "/admin/moderation", count: o.moderation_pending, name: t("Moderation", "Moderasyon"),
       what: t("Reports and suggestions from visitors", "Ziyaretçi bildirimleri ve önerileri") },
     { href: "/admin/abuse", count: o.abuse_drafts, name: t("Abuse reports", "Kötüye kullanım bildirimleri"),
