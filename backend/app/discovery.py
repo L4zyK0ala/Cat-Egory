@@ -49,6 +49,7 @@ from database.models import (
     ModelComparison,
     ScanJob,
     ScanReason,
+    ThreatReport,
 )
 from database.session import session_factory
 
@@ -106,9 +107,10 @@ CACHED_QUOTA_PERCENT = 3
 
 
 def tokens_since(session: Session, since: datetime, *,
-                 tables: tuple = (AIPrediction, ModelComparison, AdtechJudgement)) -> int:
+                 tables: tuple = (AIPrediction, ModelComparison, AdtechJudgement, ThreatReport)) -> int:
     """AI tokens (in + out) used since ``since`` by real providers (the offline mock costs nothing), including
-    model comparisons (``classification/model_compare.py``) and ad and tracker judgements (``adtech_auto.py``):
+    model comparisons (``classification/model_compare.py``), ad and tracker judgements (``adtech_auto.py``) and research
+    articles (``threats/reports.py``):
     they spend the same account's quota. Input tokens read
     from the prompt cache count ``CACHED_QUOTA_PERCENT`` of their number (rounded up), as EVREN counts them.
     ``tables`` narrows it to some of them (the ad and tracker judgements' own budget)."""

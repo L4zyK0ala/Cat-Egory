@@ -73,8 +73,10 @@ def crawl(payload: dict, settings: Settings, store: ArtifactStore, *,
         result.request_hosts = dict(getattr(page, "request_hosts", None) or {})
 
         if page.html:
+            from threats.loader_signs import code_hosts
             from threats.mobile_traces import look_safely
 
+            result.code_hosts = code_hosts(page.html)
             result.mobile = look_safely(page.html, list(getattr(page, "request_urls", None) or []), page.final_url)
 
         prefix = f"scans/{datetime.now(UTC):%Y/%m}/{job_id}"

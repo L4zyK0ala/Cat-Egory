@@ -1,0 +1,19 @@
+# Security research the project follows (threats/reports.py): feeds of teams that publish their own findings, not news
+# sites that retell them. Only the title, the link and the hosts an article marks as harmful are kept.
+#   mobile: true   the team writes about phones and malicious ads alone: every article is read
+#   links          the site its articles are on, when it is not the feed's own
+version: 1
+feeds:
+  - {id: google-ti, name: "Google Threat Intelligence", url: "https://cloudblog.withgoogle.com/topics/threat-intelligence/rss/",
+     links: google.com}
+  - {id: securelist, name: "Kaspersky Securelist", url: "https://securelist.com/feed/"}
+  - {id: unit42, name: "Palo Alto Networks Unit 42", url: "https://unit42.paloaltonetworks.com/feed/"}
+  - {id: eset, name: "ESET Research", url: "https://www.eset.com/blog/en/rss/feed/"}
+  - {id: talos, name: "Cisco Talos", url: "https://blog.talosintelligence.com/rss/"}
+  - {id: zimperium, name: "Zimperium zLabs", url: "https://zimperium.com/blog/rss.xml", mobile: true}
+  - {id: threatfabric, name: "ThreatFabric", url: "https://www.threatfabric.com/blogs/rss.xml", mobile: true}
+  - {id: confiant, name: "Confiant", url: "https://blog.confiant.com/feed", mobile: true}
+  - {id: sucuri, name: "Sucuri", url: "https://blog.sucuri.net/feed"}
+  - {id: malwarebytes, name: "Malwarebytes", url: "https://www.malwarebytes.com/blog/feed/index.xml"}
+  - {id: citizenlab, name: "Citizen Lab", url: "https://citizenlab.ca/feed/"}
+  - {id: jpcert, name: "JPCERT/CC", url: "https://blogs.jpcert.or.jp/en/atom.xml"}

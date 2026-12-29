@@ -231,6 +231,12 @@ export default async function DomainPage({ params, searchParams }: {
       {(risks.length > 0 || linkRisks.length > 0) &&
         <ThreatWarning t={t} locale={locale} risks={linkRisks.length ? linkRisks : risks} link={linkRisks.length > 0}
                        sources={linkRisks.length && lookup ? lookup.url_risk.sources : info.risk.sources} />}
+      {info.phone_attack_trace_since && (
+        <div className="notice phone-trace" role="note">
+          <b>{t("We saw a trace of an attack on phones on this site's home page.", "Bu sitenin ana sayfasında telefonlara yönelik bir saldırının izini gördük.")}</b>{" "}
+          {t(`Code was probably added without the owner's knowledge. We told them on ${formatWhen(locale, info.phone_attack_trace_since, false)}, and the trace is still there. Do not open the site on a phone that is not updated. The site is not on our block lists; this note goes away once the trace is gone.`,
+             `Koda büyük olasılıkla sahibinin bilgisi dışında ekleme yapılmış. Kendilerine ${formatWhen(locale, info.phone_attack_trace_since, false)} tarihinde haber verdik, iz hâlâ duruyor. Güncel olmayan bir telefonla siteyi açmayın. Site engelleme listelerimizde değil; iz kalkınca bu uyarı da kalkar.`)}
+        </div>)}
       {viaParent && <div className="notice">{t(`${name} is not listed itself; showing its registrable domain ${info.domain}.`,
                                              `${name} kendisi listede yok. Kayıtlı üst alan adı ${info.domain} gösteriliyor.`)}</div>}
       {lookup && (

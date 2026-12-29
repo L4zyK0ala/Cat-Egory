@@ -34,6 +34,7 @@ from database.models import (
 )
 from database.publication import publishable
 from database.session import get_session
+from threats import mobile
 from threats.records import domain_scoped, listed, public, url_scoped
 
 from ..demand import record_lookups
@@ -102,6 +103,9 @@ class DomainOut(BaseModel):
     taxonomy_version: str
     license: str = "CC-BY-4.0"
     attribution: str = "Cat-egory contributors"
+    # the site itself is no threat, but its home page shows a published trace of a kit that attacks phones; the day its
+    # owner was told (threats/mobile.py). Set only after a person decided so.
+    phone_attack_trace_since: datetime | None = None
 
 
 class UrlOut(BaseModel):
@@ -197,9 +201,9 @@ def domain_view(session: Session, row: Domain) -> tuple[DomainOut, str]:
                                       origin=str(dc.origin)) for dc, c, _ in current],
         risk=risk, classification_status=str(row.classification_status), first_seen=row.first_seen,
         last_updated=row.updated_at, last_scanned=row.last_scanned, data_source=primary_source,
-        taxonomy_version=_current_version(session),
+        taxonomy_version=_current_version(session), phone_attack_trace_since=mobile.warning(session, row.id),
     )
-    return out, tag
+    return out, f"{tag}|m{out.phone_attack_trace_since}"
 
 
 def _risk(threats: list[tuple[ThreatIntelligence, str]]) -> RiskOut:

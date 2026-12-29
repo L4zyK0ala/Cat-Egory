@@ -339,7 +339,7 @@ button.link { padding: 4px 0; border: 0; background: none; color: var(--red-deep
 .mobile-site:first-child { border-top: 0; padding-top: 0; }
 .mobile-traces { display: grid; gap: 8px; }
 .mobile-traces code { display: block; margin-top: 4px; overflow-wrap: anywhere; font-size: 13px; }
-.mobile-letter { padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--beige); }
+.mobile-letter { margin-bottom: 14px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--beige); }
 .mobile-letter label { display: grid; gap: 6px; font-weight: 600; } .mobile-letter input, .mobile-letter textarea { width: 100%; font-weight: 400; }
 .mobile-letter textarea { font: 14px/1.55 var(--mono); resize: vertical; }
 .mobile-envelope { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 0; }

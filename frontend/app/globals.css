@@ -795,3 +795,11 @@ td.when { white-space: nowrap; }
 .ext-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }
 .ext-strip > div:first-child { flex: 1 1 280px; }
 .ext-strip h3 { margin: 0 0 4px; color: var(--red-deep); }
+
+/* attacks on phones: the radar's figures and research links (also in the admin panel) */
+.mobile-figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 20px; margin: 0; }
+.mobile-figures dt { color: var(--muted); font-size: 14px; } .mobile-figures dd { margin: 2px 0 0; font: 700 26px/1.2 var(--serif); }
+.mobile-reports { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.mobile-reports li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.notice.phone-trace { border-color: var(--warn); background: var(--warn-soft); }
+.mobile-figures > div { display: flex; flex-direction: column; justify-content: space-between; }

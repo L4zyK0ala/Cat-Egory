@@ -89,6 +89,24 @@ def test_download_policy():
     assert exc.value.code == "http_status"  # redirects are not followed
 
 
+def test_a_download_may_follow_moves_inside_one_site():
+    def handler(request):
+        if request.url.path == "/old":
+            return httpx.Response(301, headers={"location": "https://www.lists.example.com/new"})
+        if request.url.path == "/away":
+            return httpx.Response(302, headers={"location": "https://other.example.org/"})
+        return httpx.Response(200, content=b"text")
+
+    with httpx.Client(transport=httpx.MockTransport(handler), follow_redirects=False) as client:
+        def get(path, moves):
+            return download(f"https://lists.example.com{path}", client=client, resolver=lambda *a: ["93.184.215.14"], moves=moves)
+
+        assert get("/old", 1) == b"text"
+        for path, moves in (("/old", 0), ("/away", 3)):
+            with pytest.raises(SourceError):
+                get(path, moves)
+
+
 def test_failed_download_is_recorded(engine, clean):
     with Session(engine) as s, s.begin():
         approved(s, "test-list", ENTRY)

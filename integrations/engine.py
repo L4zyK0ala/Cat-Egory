@@ -28,6 +28,7 @@ from datetime import UTC, datetime, timedelta
 from itertools import islice
 from pathlib import Path
 from typing import Any
+from urllib.parse import urljoin, urlsplit
 
 import httpx
 import yaml
@@ -113,7 +114,10 @@ def approve(session: Session, slug: str, *, license_slug: str, license_name: str
 # ----------------------------------------------------------------------------- download
 
 
-def download(url: str, *, client: httpx.Client | None = None, resolver=None) -> bytes:
+def download(url: str, *, client: httpx.Client | None = None, resolver=None, limit: int = MAX_DOWNLOAD_BYTES,
+             moves: int = 0) -> bytes:
+    """The body at ``url``. ``moves``: how many redirects to follow, each inside the same registrable name and checked like
+    the first address; a source's feed never moves on its own."""
     try:
         target = check_url(url)
         resolve_public(target.host, target.port, **({"resolver": resolver} if resolver else {}))
@@ -124,12 +128,17 @@ def download(url: str, *, client: httpx.Client | None = None, resolver=None) -> 
                                     headers={"User-Agent": "CategoryBot/0.1 (source sync)"})
     try:
         with client.stream("GET", url) as resp:
+            if moves and resp.status_code in (301, 302, 303, 307, 308):
+                onward = urljoin(url, resp.headers.get("location", ""))
+                if _registrable(urlsplit(onward).hostname or "") != _registrable(urlsplit(url).hostname or ""):
+                    raise SourceError("moved", "the address moved to another site")
+                return download(onward, client=client, resolver=resolver, limit=limit, moves=moves - 1)
             if resp.status_code != 200:
                 raise SourceError("http_status", f"feed answered HTTP {resp.status_code}")
             body = bytearray()
             for chunk in resp.iter_bytes():
                 body += chunk
-                if len(body) > MAX_DOWNLOAD_BYTES:
+                if len(body) > limit:
                     raise SourceError("too_large", "feed exceeds the download limit")
             return bytes(body)
     except httpx.HTTPError as exc:

@@ -9,17 +9,18 @@ import { useLocale, useT } from "./LocaleProvider";
 
 type SiteStatus = "open" | "notified" | "false_alarm";
 type Site = { domain: string; status: SiteStatus; first_seen: string; last_seen: string; gone_at: string | null; notice: string;
-  usom: "queued" | "sent" | "failed" | null; usom_at: string | null;
+  usom: "queued" | "sent" | "failed" | null; usom_at: string | null; warned_at: string | null; may_warn_at: string | null;
   traces: { trace: string; family: string | null; detail: string | null; source: string | null }[] };
 type Spreading = { id: number; name: string; gained: number; sites: number; examples: string[]; corroborated: string | null;
   status: "open" | "attacker" | "harmless"; first_seen: string };
 type Listed = { domain: string; danger: "fake-app" | "exploit-delivery"; family: string | null; first_seen: string; last_seen: string };
 type Letter = { ready: boolean; sender: string | null; recipient: string; domains: string[]; subject: string; body: string };
 type Mail = { id: number; status: "queued" | "sent" | "failed"; recipient: string; error?: string | null };
-type Data = { letter: Letter; published: boolean; traces_known: number; counts: Record<"waiting" | "live" | "cleaned" | "spreading" | "listed", number>;
+type Report = { feed: string; title: string; url: string; published_at: string; family: string | null; platforms: string[]; learned: number; refused: number };
+type Data = { letter: Letter; reports: Report[]; reports_waiting: number; published: boolean; traces_known: number; counts: Record<"waiting" | "live" | "cleaned" | "spreading" | "listed", number>;
   sites: Site[]; spreading: Spreading[]; listed: Listed[] };
 
-function SiteCard({ s, day, onDecide }: { s: Site; day: (v: string) => string; onDecide: (status: SiteStatus) => void }) {
+function SiteCard({ s, day, onDecide, onWarn }: { s: Site; day: (v: string) => string; onDecide: (status: SiteStatus) => void; onWarn: (warn: boolean) => void }) {
   const t = useT();
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState("");
@@ -53,6 +54,13 @@ function SiteCard({ s, day, onDecide }: { s: Site; day: (v: string) => string; o
           <button className="secondary btn-sm" onClick={() => onDecide("false_alarm")}>{t("False alarm", "Yanlış alarm")}</button>
           {copied && <span className="muted" role="status">{copied}</span>}
         </div>)}
+      {!s.gone_at && s.status === "notified" && (s.warned_at
+        ? <div className="row"><span className="badge danger">{t(`Visitors warned since ${day(s.warned_at)}`, `Ziyaretçi uyarısı açık: ${day(s.warned_at)}`)}</span>
+            <button className="secondary btn-sm" onClick={() => onWarn(false)}>{t("Stop the warning", "Uyarıyı kaldır")}</button></div>
+        : s.may_warn_at && (new Date(s.may_warn_at) <= new Date()
+          ? <div className="row"><span>{t("The owner had time and the trace is still there.", "Sahibinin süresi doldu, iz hâlâ duruyor.")}</span>
+              <button className="secondary btn-sm" onClick={() => { if (window.confirm(t(`Show a warning on the public page of ${s.domain}?`, `${s.domain} sayfasında herkese açık bir uyarı gösterilsin mi?`))) onWarn(true); }}>{t("Warn visitors", "Ziyaretçileri uyar")}</button></div>
+          : <span className="muted">{t(`A public warning is possible from ${day(s.may_warn_at)}, if it is not clean by then.`, `O zamana kadar temizlenmezse ${day(s.may_warn_at)} tarihinden sonra herkese açık uyarı açılabilir.`)}</span>))}
       {s.status === "false_alarm" && !s.gone_at && <button className="secondary btn-sm" onClick={() => onDecide("open")}>{t("Not a false alarm after all", "Yanlış alarm değilmiş")}</button>}
       {open && <pre className="mail-body">{s.notice}</pre>}
     </li>);
@@ -139,7 +147,9 @@ function Page({ api }: { api: string }) {
         {data.letter.domains.length > 0 && <UsomLetter key={data.letter.domains.join()} api={api} letter={data.letter}
           onDone={(ok, text) => { setMsg({ ok, text }); void load(); }} />}
         {data.sites.length === 0 ? <div className="notice">{t("No scanned site shows a known trace. That does not prove them clean.", "Taranan hiçbir sitede bilinen bir iz yok. Bu, hepsinin temiz olduğunu kanıtlamaz.")}</div>
-          : <ul className="mobile-sites">{data.sites.map((s) => <SiteCard key={s.domain} s={s} day={day} onDecide={(status) => void post("/sites", { domain: s.domain, status },
+          : <ul className="mobile-sites">{data.sites.map((s) => <SiteCard key={s.domain} s={s} day={day}
+              onWarn={(warn) => void post("/sites/warn", { domain: s.domain, warn }, warn ? t(`${s.domain}: visitors are warned.`, `${s.domain}: ziyaretçiler uyarılıyor.`) : t(`${s.domain}: warning removed.`, `${s.domain}: uyarı kaldırıldı.`))}
+              onDecide={(status) => void post("/sites", { domain: s.domain, status },
               status === "notified" ? t(`${s.domain}: marked as told.`, `${s.domain}: haber verildi olarak işaretlendi.`) : t(`${s.domain}: saved.`, `${s.domain}: kaydedildi.`))} />)}</ul>}
       </section>
 
@@ -160,6 +170,18 @@ function Page({ api }: { api: string }) {
           <div className="cards-sm"><table><thead><tr><th>{t("Name", "Adres")}</th><th>{t("New sites", "Yeni site")}</th><th>{t("All sites", "Bütün siteler")}</th><th>{t("For example", "Örneğin")}</th></tr></thead>
             <tbody>{watched.map((h) => <tr key={h.id}><td className="mono card-title">{h.name}</td><td data-label={t("New sites", "Yeni site")}>{n(h.gained)}</td>
               <td data-label={t("All sites", "Bütün siteler")}>{n(h.sites)}</td><td data-label={t("For example", "Örneğin")} className="mono muted">{h.examples.slice(0, 3).join(", ")}</td></tr>)}</tbody></table></div></details>}
+      </section>
+
+      <section className="panel stack">
+        <div><h2>{t("Learned from research", "Araştırmalardan öğrenilenler")}</h2>
+          <p className="muted">{t("Every six hours the project reads what security teams publish and looks for the attackers' hosts in every scan. You do not have to decide anything here.", "Proje altı saatte bir güvenlik ekiplerinin yayımladıklarını okur ve saldırganların adreslerini her taramada arar. Burada karar vermeniz gereken bir şey yok.")}
+            {data.reports_waiting > 0 && t(` ${n(data.reports_waiting)} articles wait to be read.`, ` ${n(data.reports_waiting)} yazı okunmayı bekliyor.`)}</p></div>
+        {data.reports.length === 0 ? <div className="notice">{t("Nothing learned yet.", "Henüz öğrenilen bir şey yok.")}</div> : (
+          <ul className="mobile-reports">{data.reports.map((r) => (
+            <li key={r.url}><a href={r.url} target="_blank" rel="noopener noreferrer" lang="en">{r.title}</a>
+              <span className="muted">{r.feed} · {day(r.published_at)}{r.family && ` · ${r.family}`}{" · "}
+                {r.learned ? t(`${n(r.learned)} hosts looked for`, `${n(r.learned)} adres aranıyor`) : t("no host to look for", "aranacak adres yok")}
+                {r.refused > 0 && t(`, ${n(r.refused)} refused`, `, ${n(r.refused)} adres elendi`)}</span></li>))}</ul>)}
       </section>
 
       <section className="panel stack">

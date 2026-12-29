@@ -72,6 +72,8 @@ class CrawlResult:
     request_hosts: dict[str, list[str]] = field(default_factory=dict)
     # signs of phone-attacking kits and links to Android apps (threats/mobile_traces.py); None: nobody looked
     mobile: list[dict[str, Any]] | None = None
+    # outside hosts written in the page's scripts and frames, loaded or not (threats/loader_signs.py)
+    code_hosts: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:

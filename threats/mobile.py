@@ -36,11 +36,13 @@ from database.models import (
     AdtechHost,
     DataSource,
     Domain,
+    LearnedTrace,
     MobileSighting,
     SpreadingHost,
     ThirdPartyHost,
     ThreatFeedEntry,
     ThreatIntelligence,
+    ThreatReport,
 )
 
 from .mobile_traces import AFTER, BEFORE
@@ -80,7 +82,7 @@ def record(session: Session, domain: Domain, found: list[dict], *, now: datetime
             row = MobileSighting(domain_id=domain.id, kind=kind, mark=mark, status="open", first_seen=now)
             session.add(row)
         elif row.gone_at is not None and row.status == "notified":
-            row.status, row.usom_mail_id = "open", None  # it came back: the owner has to hear of it again
+            row.status, row.usom_mail_id, row.warned_at = "open", None, None  # it came back: a new case
         row.family, row.detail = (f.get("family") or None), (str(f.get("detail") or "")[:300] or None)
         row.last_seen, row.gone_at = now, None
     for key, row in known.items():
@@ -90,11 +92,16 @@ def record(session: Session, domain: Domain, found: list[dict], *, now: datetime
     return len(seen)
 
 
-def record_safely(session: Session, domain: Domain, found: list[dict], *, now: datetime) -> None:
-    """``record`` in a savepoint: it must never cost the scan it came with."""
+def record_safely(session: Session, domain: Domain, found: list[dict], *, now: datetime, hosts: set[str] | None = None) -> None:
+    """``record`` in a savepoint: it must never cost the scan it came with. ``hosts``: the outside hosts the page loads
+    or names in its code; those we learned to look for (threats/reports.py) are added to what the crawler found."""
+    from .reports import matches
+
     try:
         with session.begin_nested():
-            record(session, domain, found, now=now)
+            own = domain.registrable_domain
+            outside = {h for h in hosts or set() if h != own and not h.endswith("." + own)}
+            record(session, domain, [*found, *matches(session, outside)], now=now)
     except Exception:  # noqa: BLE001 - logged; the scan result is stored either way
         log.warning("mobile sightings not recorded", exc_info=True, extra={"domain": domain.normalized_domain})
 
@@ -102,6 +109,40 @@ def record_safely(session: Session, domain: Domain, found: list[dict], *, now: d
 def live_trace() -> ColumnElement[bool]:
     """A site that shows a kit's trace now, unless a person called it a false alarm."""
     return and_(MobileSighting.kind == "trace", MobileSighting.gone_at.is_(None), MobileSighting.status != "false_alarm")
+
+
+def may_warn(rows: list[MobileSighting], *, now: datetime, after_days: int) -> datetime | None:
+    """From when a person may let the site's public page warn its visitors: the owner was told ``after_days`` ago and at
+    least two traces are still there. None when it is not that kind of case (one trace alone can be a coincidence)."""
+    live = [r for r in rows if r.kind == "trace" and r.gone_at is None and r.status == "notified" and r.decided_at]
+    return max(r.decided_at for r in live) + timedelta(days=after_days) if len(live) >= 2 else None
+
+
+def warning(session: Session, domain_id: int) -> datetime | None:
+    """When the owner of a site was told, if its public page is to warn visitors now."""
+    return session.scalar(select(func.min(MobileSighting.decided_at)).where(
+        MobileSighting.domain_id == domain_id, live_trace(), MobileSighting.status == "notified",
+        MobileSighting.warned_at.is_not(None)))
+
+
+def public_figures(session: Session, *, now: datetime) -> dict:
+    """What the radar tells everybody: numbers and research, never which sites."""
+    from .mobile_traces import default_traces
+
+    rows = session.execute(select(MobileSighting.domain_id, func.bool_or(MobileSighting.gone_at.is_(None)),
+                                  func.bool_or(MobileSighting.status == "notified"))
+                           .where(MobileSighting.kind == "trace", MobileSighting.status != "false_alarm")
+                           .group_by(MobileSighting.domain_id)).all()
+    learned = session.scalar(select(func.count(LearnedTrace.id)).where(LearnedTrace.refused.is_(None))) or 0
+    try:
+        known = len(default_traces())
+    except (ValueError, KeyError):
+        known = 0
+    reports = session.scalars(select(ThreatReport).where(ThreatReport.status == "read")
+                              .order_by(ThreatReport.published_at.desc()).limit(8)).all()
+    return {"sites": len(rows), "live": sum(1 for _, live, _ in rows if live), "told": sum(1 for *_, told in rows if told),
+            "clean": sum(1 for _, live, _ in rows if not live), "traces": known + learned, "listed": len(mobile_rows(session)),
+            "reports": reports}
 
 
 def watched(session: Session, domain_id: int) -> bool:
@@ -136,6 +177,8 @@ def flag_attacker(session: Session, name: str, *, now: datetime, family: str | N
     """A person says ``name`` is the attacker's own: a malware record, and a place on the mobile list."""
     from backend.app.services.domains import add_domains, get_source
 
+    from .reports import learn
+
     ascii_name = normalize_domain(name).ascii
     domain = session.scalar(select(Domain).where(Domain.normalized_domain == ascii_name))
     if domain is None:
@@ -149,6 +192,7 @@ def flag_attacker(session: Session, name: str, *, now: datetime, family: str | N
         session.add(row)
     row.family, row.last_seen, row.gone_at, row.status = family or row.family, now, None, "notified"
     row.decided_at, row.decided_by_id = now, user_id
+    learn(session, ascii_name, family=family, report_id=None)
     if spread := session.scalar(select(SpreadingHost).where(SpreadingHost.registrable == ascii_name)):
         spread.status, spread.decided_at, spread.decided_by_id = "attacker", now, user_id
     session.flush()

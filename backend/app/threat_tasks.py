@@ -9,6 +9,7 @@ import httpx
 import redis
 
 from common.config import get_settings
+from database.models import ThreatReport
 from database.session import session_factory
 from threats import abuse, octryx, sgb, usom, virustotal
 
@@ -159,6 +160,55 @@ def mobile_spreading() -> int | None:
     if waiting:
         log.info("spreading names wait for a person", extra={"count": waiting})
     return waiting
+
+
+def _article(url: str) -> str:
+    """One research article's page, if its site lets our agent read it."""
+    from urllib.parse import urlsplit
+
+    from crawler.robots import fetch_robots
+    from integrations.engine import SourceError, download
+
+    parts = urlsplit(url)
+    decision = fetch_robots(parts.hostname or "", agent=get_settings().crawler_user_agent_token, proxy_url=None,
+                            path=parts.path or "/")
+    if not decision.allowed:
+        raise ValueError(f"robots.txt: {decision.reason}")
+    try:
+        return download(url, limit=4 * 1024 * 1024, moves=3).decode("utf-8", "replace")
+    except SourceError as exc:
+        raise ValueError(str(exc)) from exc
+
+
+@celery_app.task(name="category.threats.read_reports", ignore_result=True, soft_time_limit=1500, time_limit=1560)
+def read_reports() -> dict | None:
+    """Learn new attacks from published research (threats/reports.py): new articles, then the model reads a few."""
+    from ai_providers.registry import get_provider
+    from integrations.engine import download
+    from threats import reports
+
+    from .adtech_auto import provider_ask
+    from .classify_tasks import quota_paused
+
+    settings = get_settings()
+    if not settings.threat_reports:
+        return None
+    with session_factory()() as session, session.begin():
+        new = reports.collect(session, lambda url: download(url, limit=reports.MAX_FEED_BYTES), now=datetime.now(UTC))
+    provider = get_provider(settings=settings)
+    if provider.name == "mock" or quota_paused(settings):
+        return {"new": new, "read": 0, "learned": 0}
+    with session_factory()() as session:
+        ids = [r.id for r in reports.waiting(session, settings.threat_reports_per_run)]
+    read = learned = 0
+    for report_id in ids:  # each on its own: a slow model must not cost what the others taught us
+        with session_factory()() as session, session.begin():
+            report = session.get(ThreatReport, report_id, with_for_update=True)
+            if report is not None and report.status == "new":
+                learned += reports.read(session, report, _article, provider_ask(provider))
+                read += report.status in ("read", "other")
+    log.info("research read", extra={"new": new, "read": read, "learned": learned})
+    return {"new": new, "read": read, "learned": learned}
 
 
 @celery_app.task(name="category.threats.feed_candidates", ignore_result=True, soft_time_limit=120, time_limit=180)

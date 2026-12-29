@@ -13,9 +13,9 @@ from sqlalchemy.orm import Session
 
 from common.config import get_settings
 from common.domains import DomainError
-from database.models import Domain, MobileSighting, SpreadingHost, UsomMail
+from database.models import Domain, LearnedTrace, MobileSighting, SpreadingHost, ThreatReport, UsomMail
 from database.session import get_session
-from threats import mobile, mobile_traces, usom
+from threats import mobile, mobile_traces, reports, usom
 
 from .. import audit
 from ..deps import Principal, rate_limit, require
@@ -42,6 +42,20 @@ class SiteOut(BaseModel):
     notice: str
     usom: Literal["queued", "sent", "failed"] | None  # the mail to the national CERT about it
     usom_at: datetime | None
+    warned_at: datetime | None   # the site's public page warns visitors since
+    may_warn_at: datetime | None  # from when a person may switch that on; None: one trace, or the owner was not told
+
+
+class ReportOut(BaseModel):
+    """A research article the project learned from."""
+    feed: str
+    title: str
+    url: str
+    published_at: datetime
+    family: str | None
+    platforms: list[str]
+    learned: int  # hosts every scan looks for because of it
+    refused: int  # hosts it named that are popular, or common on scanned sites
 
 
 class UsomLetter(BaseModel):
@@ -81,6 +95,8 @@ class MobileOut(BaseModel):
     spreading: list[SpreadingOut]
     listed: list[ListedOut]
     letter: UsomLetter
+    reports: list[ReportOut]
+    reports_waiting: int  # articles the model has not read yet
 
 
 class LetterIn(BaseModel):
@@ -94,6 +110,11 @@ class SiteIn(BaseModel):
     status: Literal["open", "notified", "false_alarm"]
 
 
+class WarnIn(BaseModel):
+    domain: str = Field(max_length=253)
+    warn: bool
+
+
 class SpreadingIn(BaseModel):
     status: Literal["open", "attacker", "harmless"]
     confirm_protected: bool = False
@@ -105,11 +126,27 @@ class AttackerIn(BaseModel):
     confirm_protected: bool = False
 
 
-def _sources() -> dict[str, str | None]:
+def _sources(session: Session) -> dict[str, str | None]:
+    """trace id -> where it was published, of the files' traces and the learned ones."""
+    learned = {f"{reports.MARK}{i}": url for i, url in session.execute(
+        select(LearnedTrace.id, ThreatReport.url).outerjoin(ThreatReport, ThreatReport.id == LearnedTrace.report_id)
+        .where(LearnedTrace.refused.is_(None)))}
     try:
-        return {t.id: t.source for t in mobile_traces.default_traces()}
+        return learned | {t.id: t.source for t in mobile_traces.default_traces()}
     except (ValueError, KeyError):  # a broken trace file must not take the page down
-        return {}
+        return learned
+
+
+def _reports(session: Session) -> list[ReportOut]:
+    names = {f.id: f.name for f in reports.feeds()}
+    used = func.count(LearnedTrace.id).filter(LearnedTrace.refused.is_(None))
+    refused = func.count(LearnedTrace.id).filter(LearnedTrace.refused.is_not(None))
+    return [ReportOut(feed=names.get(r.feed, r.feed), title=r.title, url=r.url, published_at=r.published_at, family=r.family,
+                      platforms=r.platforms, learned=a, refused=b)
+            for r, a, b in session.execute(
+                select(ThreatReport, used, refused).outerjoin(LearnedTrace, LearnedTrace.report_id == ThreatReport.id)
+                .where(ThreatReport.status == "read").group_by(ThreatReport.id)
+                .order_by(ThreatReport.published_at.desc()).limit(20))]
 
 
 def _site(name: str, rows: list[MobileSighting], sources: dict[str, str | None], mails: dict[int, UsomMail]) -> SiteOut:
@@ -123,6 +160,8 @@ def _site(name: str, rows: list[MobileSighting], sources: dict[str, str | None],
                    gone_at=None if live else max(r.gone_at for r in rows if r.gone_at),
                    traces=[TraceOut(trace=r.mark, family=r.family, detail=r.detail, source=sources.get(r.mark)) for r in rows],
                    usom=mail.status if mail else None, usom_at=mail.sent_at if mail else None,
+                   warned_at=min((r.warned_at for r in live if r.warned_at), default=None),
+                   may_warn_at=mobile.may_warn(rows, now=datetime.now(UTC), after_days=get_settings().mobile_warn_after_days),
                    notice=mobile.notice(name, details, seen, page=get_settings().public_site_url.rstrip("/")))
 
 
@@ -135,7 +174,7 @@ def overview(limit: int = Query(200, ge=1, le=1000), _: Principal = Depends(requ
             .where(MobileSighting.kind == "trace").order_by(MobileSighting.last_seen.desc(), MobileSighting.id)
             .limit(limit * 5)):
         by_site.setdefault(name, []).append(row)
-    sources = _sources()
+    sources = _sources(session)
     order = {"open": 0, "notified": 1, "false_alarm": 2}
     mail_ids = {r.usom_mail_id for rows in by_site.values() for r in rows if r.usom_mail_id}
     mails = {m.id: m for m in session.scalars(select(UsomMail).where(UsomMail.id.in_(mail_ids)))} if mail_ids else {}
@@ -153,7 +192,9 @@ def overview(limit: int = Query(200, ge=1, le=1000), _: Principal = Depends(requ
         published=get_settings().mobile_threats_list, traces_known=len(sources), counts=counts, sites=sites[:limit],
         spreading=[SpreadingOut(id=h.id, name=h.registrable, gained=h.gained, sites=h.sites, examples=h.examples,
                                 corroborated=h.corroborated, status=h.status, first_seen=h.first_seen) for h in spreading],
-        listed=[ListedOut(**r) for r in listed[:limit]], letter=_letter(by_site, sites, sources))
+        listed=[ListedOut(**r) for r in listed[:limit]], letter=_letter(by_site, sites, sources),
+        reports=_reports(session), reports_waiting=session.scalar(
+            select(func.count(ThreatReport.id)).where(ThreatReport.status == "new")) or 0)
 
 
 def _letter(by_site: dict[str, list[MobileSighting]], sites: list[SiteOut], sources: dict[str, str | None]) -> UsomLetter:
@@ -211,6 +252,28 @@ def decide_site(body: SiteIn, request: Request, principal: Principal = Depends(r
                  request_id=getattr(request.state, "request_id", None))
     session.commit()
     return {"domain": body.domain, "status": body.status}
+
+
+@router.post("/sites/warn", summary="Let the site's public page warn its visitors, or stop it")
+def warn_visitors(body: WarnIn, request: Request, principal: Principal = Depends(require("reviews:write")),
+                  session: Session = Depends(get_session)) -> dict:
+    now, days = datetime.now(UTC), get_settings().mobile_warn_after_days
+    rows = session.scalars(select(MobileSighting).join(Domain, Domain.id == MobileSighting.domain_id).where(
+        Domain.normalized_domain == body.domain, mobile.live_trace()).with_for_update(of=MobileSighting)).all()
+    if not rows:
+        raise ApiError(404, "not_found", "no kit trace is on this site now")
+    if body.warn:
+        since = mobile.may_warn(rows, now=now, after_days=days)
+        if since is None:
+            raise ApiError(409, "not_enough", "the owner has to be told first, and at least two traces must be there")
+        if since > now:
+            raise ApiError(409, "too_early", f"the owner has {days} days: possible from {since:%d.%m.%Y}")
+    for r in rows:
+        r.warned_at = now if body.warn else None
+    audit.record(session, action="mobile.warn", target_type="domain", target_id=body.domain, after={"warn": body.warn},
+                 principal=principal, request_id=getattr(request.state, "request_id", None))
+    session.commit()
+    return {"domain": body.domain, "warn": body.warn}
 
 
 def _flag(session: Session, name: str, family: str | None, confirm: bool, request: Request, principal: Principal) -> str:

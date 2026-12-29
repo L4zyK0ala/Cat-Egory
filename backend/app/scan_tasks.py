@@ -240,7 +240,7 @@ def store_result(session: Session, result: CrawlResult, job_id: str, settings: S
     if result.ok and settings.mobile_threats and result.mobile is not None:
         from threats.mobile import record_safely as record_mobile  # after the lifecycle: apps count on active threats
 
-        record_mobile(session, domain, result.mobile, now=now)
+        record_mobile(session, domain, result.mobile, now=now, hosts={*(result.request_hosts or {}), *result.code_hosts})
     domain.last_scanned = now
     if job.status == JobStatus.FAILED and result.error_code in INFRA_ERRORS:
         domain.next_scan = now + timedelta(hours=settings.scan_retry_infra_hours)  # our fault, not the site's

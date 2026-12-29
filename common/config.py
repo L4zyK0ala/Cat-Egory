@@ -212,7 +212,11 @@ class Settings(BaseSettings):
                                                           "list of decisions")
     # dangers to phones on ordinary websites (threats/mobile.py)
     mobile_threats: bool = Field(default=True, description="keep what scans show of phone-attacking kits and fake apps")
-    mobile_threats_list: bool = Field(default=False, description="publish the mobile-threats list")
+    mobile_threats_list: bool = Field(default=False, description="publish the mobile-threats list and the radar's figures")
+    threat_reports: bool = Field(default=True, description="learn new attacks from published research (threats/reports.py)")
+    threat_reports_per_run: int = Field(default=8, ge=0, le=50, description="articles the model reads every six hours")
+    mobile_warn_after_days: int = Field(default=7, ge=3, description="how long an owner has after being told before a "
+                                                                     "person may let the public page warn visitors")
     adtech_min_turkish_sites: int = Field(default=5, ge=1, description="an outside name is a candidate once this "
                                                                        "many Turkish sites load it in 30 days")
     adtech_stale_days: int = Field(default=90, ge=30, description="a listed name not seen on any site this long is "

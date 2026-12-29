@@ -72,6 +72,8 @@ celery_app.conf.update(
         "mobile-spreading": {"task": "category.threats.mobile_spreading",
                              "schedule": crontab(minute=40, hour=(5 - settings.app_utc_offset_hours) % 24),
                              "options": {"expires": 6 * 3600}},
+        "read-reports": {"task": "category.threats.read_reports", "schedule": crontab(minute=20, hour="*/6"),
+                         "options": {"expires": 3600}},
         "threat-feed-candidates": {"task": "category.threats.feed_candidates", "schedule": 900.0,
                                    "options": {"expires": 800}},
         # once a day, in Türkiye time (beat runs in UTC)

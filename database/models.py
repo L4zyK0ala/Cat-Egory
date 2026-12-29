@@ -1067,6 +1067,8 @@ class MobileSighting(Base):
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # the mail that told the national CERT about it
     usom_mail_id: Mapped[int | None] = mapped_column(ForeignKey("usom_mails.id", ondelete="SET NULL"))
+    # a person let the site's public page warn visitors, because the owner was told and nothing happened
+    warned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     __table_args__ = (
         UniqueConstraint("domain_id", "kind", "mark"),
@@ -1074,6 +1076,46 @@ class MobileSighting(Base):
         CheckConstraint("status IN ('open', 'notified', 'false_alarm')", name="status_value"),
         Index("ix_mobile_sightings_kind_status", "kind", "status"),
     )
+
+
+class ThreatReport(Base):
+    """One article of a security research team (threats/reports.py, research_feeds.yaml): what it is about, not its text.
+    ``read``: about an attack on phones or through websites; ``other``: not our subject; ``failed``: could not be read."""
+
+    __tablename__ = "threat_reports"
+
+    id: Mapped[int] = _pk()
+    feed: Mapped[str] = mapped_column(String(40), nullable=False)
+    url: Mapped[str] = mapped_column(Text, nullable=False, unique=True)
+    title: Mapped[str] = mapped_column(String(310), nullable=False)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    status: Mapped[str] = mapped_column(String(16), nullable=False, server_default="new")
+    platforms: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    family: Mapped[str | None] = mapped_column(String(60))
+    attempts: Mapped[int] = mapped_column(SmallInteger, nullable=False, server_default=text("0"))
+    error: Mapped[str | None] = mapped_column(String(300))
+    provider: Mapped[str | None] = mapped_column(String(32))
+    input_tokens: Mapped[int | None] = mapped_column(Integer)
+    output_tokens: Mapped[int | None] = mapped_column(Integer)
+    cached_input_tokens: Mapped[int | None] = mapped_column(Integer)
+    created_at: Mapped[datetime] = _now()
+
+    __table_args__ = (CheckConstraint("status IN ('new', 'read', 'other', 'failed')", name="status_value"),
+                      Index("ix_threat_reports_status", "status", "published_at"))
+
+
+class LearnedTrace(Base):
+    """A host every scan looks for because research named it, or a person here called it an attacker's
+    (``report_id`` empty). ``refused``: why it is not used after all (a popular site, a host many sites load)."""
+
+    __tablename__ = "learned_traces"
+
+    id: Mapped[int] = _pk()
+    host: Mapped[str] = mapped_column(String(253), nullable=False, unique=True)
+    family: Mapped[str | None] = mapped_column(String(60))
+    report_id: Mapped[int | None] = mapped_column(ForeignKey("threat_reports.id", ondelete="SET NULL"))
+    refused: Mapped[str | None] = mapped_column(String(100))
+    created_at: Mapped[datetime] = _now()
 
 
 class SpreadingHost(Base):

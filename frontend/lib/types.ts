@@ -10,7 +10,7 @@ export type Risk = {
 };
 export type DomainInfo = {
   domain: string; display_domain: string; registrable_domain: string; categories: DomainCategory[]; risk: Risk;
-  classification_status: string; first_seen: string; last_updated: string; last_scanned: string | null;
+  classification_status: string; first_seen: string; last_updated: string; last_scanned: string | null; phone_attack_trace_since?: string | null;
   data_source: string | null; taxonomy_version: string; license: string; attribution: string;
 };
 export type UrlLookup = { url: string; normalized_url: string; match: string; result: DomainInfo; url_risk: Risk };

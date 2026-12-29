@@ -37,6 +37,10 @@ type RadarData = {
   daily_threats: RadarDay[];
   top_categories_tr: RadarCount[];
   recent_threats: RadarThreat[];
+  mobile?: {
+    sites: number; live: number; told: number; clean: number; traces: number; listed: number;
+    reports: { source: string; title: string; url: string; published_at: string; family: string | null; platforms: string[] }[];
+  } | null;
 };
 
 const WINDOWS = [7, 30, 90] as const;
@@ -366,6 +370,48 @@ export default async function RadarPage({
           )}
         </p>
       </div>
+
+      {data.mobile && (
+        <>
+          <h2 id="mobile">{t("Attacks on Phones", "Telefonlara yönelik saldırılar")}</h2>
+          <div className="panel stack">
+            <p className="muted">
+              {t(
+                "Exploit kits planted in ordinary websites. Every scanned home page is searched for their published traces. The sites are victims, so we tell their owners and name none here.",
+                "Sıradan web sitelerine yerleştirilen exploit kitleri. Taranan her ana sayfada bunların yayımlanmış izleri aranır. Bu siteler mağdurdur; sahiplerine haber veririz, adlarını burada yazmayız.",
+              )}
+            </p>
+            <dl className="mobile-figures">
+              <div><dt>{t("Sites with a trace, so far", "Bugüne kadar iz bulunan site")}</dt><dd>{n(data.mobile.sites)}</dd></div>
+              <div><dt>{t("Still there", "İzi hâlâ duran")}</dt><dd>{n(data.mobile.live)}</dd></div>
+              <div><dt>{t("Clean again", "Temizlenen")}</dt><dd>{n(data.mobile.clean)}</dd></div>
+              <div><dt>{t("Owners told", "Sahibine haber verilen")}</dt><dd>{n(data.mobile.told)}</dd></div>
+              <div><dt>{t("Traces looked for", "Aranan iz")}</dt><dd>{n(data.mobile.traces)}</dd></div>
+            </dl>
+            <p className="muted small">
+              {t(
+                "Our crawler is a desktop browser: code that only phones receive stays unseen. A site without a trace is not proven clean. Keep your phone updated.",
+                "Tarayıcımız masaüstü tarayıcısıdır: yalnız telefonlara gönderilen kodu göremez. İz bulunmayan site temiz demek değildir. Telefonunuzu güncel tutun.",
+              )}
+            </p>
+            {data.mobile.reports.length > 0 && (
+              <>
+                <h3>{t("New research we learn from", "Öğrendiğimiz yeni araştırmalar")}</h3>
+                <ul className="mobile-reports">
+                  {data.mobile.reports.map((r) => (
+                    <li key={r.url}>
+                      <a href={r.url} target="_blank" rel="noopener noreferrer" lang="en">{r.title}</a>
+                      <span className="muted small">
+                        {r.source} · {formatWhen(locale, r.published_at, false)}{r.family && ` · ${r.family}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
+        </>
+      )}
 
       <h2>{t("Subscribe & SOC Feeds (CC0 1.0)", "Abonelik ve SOC Akışları (CC0 1.0)")}</h2>
       <div className="grid2">

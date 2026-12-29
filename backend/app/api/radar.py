@@ -38,6 +38,7 @@ from database.models import (
 from database.publication import publishable
 from database.session import get_session
 from feeds.builder import THREAT_SOURCES
+from threats import mobile, reports
 from threats.records import domain_scoped, listed
 from threats.usom import brand_of, defang
 
@@ -88,6 +89,26 @@ class RadarSummary(BaseModel):
     tr_published_domains: int
 
 
+class RadarReport(BaseModel):
+    source: str
+    title: str
+    url: str
+    published_at: datetime
+    family: str | None
+    platforms: list[str]
+
+
+class RadarMobile(BaseModel):
+    """Attacks on phones through ordinary websites (threats/mobile.py): numbers and the research we follow, no names."""
+    sites: int   # scanned sites that ever showed a published trace of a kit
+    live: int    # ... that show one now
+    told: int    # ... whose owner was told
+    clean: int   # ... that are clean again
+    traces: int  # signs every scan looks for
+    listed: int  # names on the mobile-threats list
+    reports: list[RadarReport]
+
+
 class RadarOut(BaseModel):
     days: int
     generated_at: datetime
@@ -98,9 +119,18 @@ class RadarOut(BaseModel):
     daily_threats: list[RadarDay]
     top_categories_tr: list[RadarCount]
     recent_threats: list[RadarThreatItem]
+    mobile: RadarMobile | None = None  # once the mobile-threats list is published
 
 
 # ----------------------------------------------------------------------------- helpers
+
+
+def _mobile(session: Session, now: datetime) -> RadarMobile:
+    names = {f.id: f.name for f in reports.feeds()}
+    figures = mobile.public_figures(session, now=now)
+    return RadarMobile(**{**figures, "reports": [
+        RadarReport(source=names.get(r.feed, r.feed), title=r.title, url=r.url, published_at=r.published_at, family=r.family,
+                    platforms=r.platforms) for r in figures["reports"]]})
 
 
 def _etag(raw: bytes) -> str:
@@ -328,6 +358,7 @@ def radar(
         daily_threats=[RadarDay(day=d, count=c) for d, c in sorted(daily_counts.items())],
         top_categories_tr=_top(tr_categories, limit=10),
         recent_threats=recent_items,
+        mobile=_mobile(session, now) if settings.mobile_threats_list else None,
     )
     if settings.stats_cache_seconds > 0:
         try:
