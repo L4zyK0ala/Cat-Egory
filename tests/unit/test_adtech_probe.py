@@ -1,7 +1,7 @@
 import httpx
 
 from backend.app.adtech_auto import ads_txt, breakage, parse, site_breakage
-from crawler.probe import ads_txt_systems, fetch_ads_txt, matches
+from crawler.probe import ads_txt_systems, fetch_ads_txt, matches, visit_site
 
 
 def entry(site="a.com.tr", *, text=1000, links=50, blocked=2, kept_text=None, kept_links=None, ok=True,
@@ -49,10 +49,48 @@ def test_breakage_per_site():
     assert site_breakage(entry(kept_text=500))["why"] == "lost visible text"
     assert site_breakage(entry(kept_links=10))["why"] == "lost links"
     assert site_breakage(entry(text=50, kept_text=0))["result"] == "ok"   # too little text to judge
-    assert site_breakage(entry(ok=False))["result"] == "broken"            # the page failed without it
     assert site_breakage(entry(host="login.other.com"))["why"] == "landed on another host"
     assert site_breakage(entry(status=500))["why"] == "HTTP 500"
     assert site_breakage({"site": "x", "skipped": "parsed"})["result"] == "untested"
+
+
+def test_only_what_breaks_again_is_broken():
+    failed, good, thin = entry(ok=False), entry(), entry(kept_text=300)
+    assert site_breakage(failed)["result"] == "untested"                    # one failed page says nothing
+    assert site_breakage(failed | {"again": good})["result"] == "ok"        # it was a slow visit
+    out = site_breakage(failed | {"again": failed})
+    assert (out["result"], out["why"], out["visits"]) == ("broken", "page failed: timeout", 2)
+    assert site_breakage(thin | {"again": thin})["result"] == "broken"
+    assert site_breakage(thin | {"again": good})["result"] == "ok"
+    down = {"normal": {"ok": False, "error": "timeout"}}
+    assert site_breakage(thin | {"again": down})["result"] == "untested"    # the site itself does not hold still
+    # the page failed before it asked for the name: blocking it cannot be why
+    early = entry(ok=False, blocked=0)
+    assert site_breakage(early | {"again": failed})["result"] == "untested"
+    assert "before the name" in site_breakage(early)["why"]
+
+
+def test_the_probe_opens_a_site_again_only_when_it_looks_broken():
+    def visits(*withouts, may_repeat=True, https=True):
+        calls, answers = [], iter(withouts)
+
+        def load(url, block):
+            calls.append((url, block))
+            if url.startswith("https") and not https:
+                return {"ok": False, "error": "connection_failed", "blocked": 0}
+            return entry()["normal"] if block is None else next(answers)["without"]
+
+        return visit_site(load, "a.com.tr", "adnet.com.tr", may_repeat=lambda: may_repeat), calls
+
+    out, calls = visits(entry())
+    assert "again" not in out and [b for _, b in calls] == [None, "adnet.com.tr"]
+    out, calls = visits(entry(ok=False), entry())
+    assert len(calls) == 4 and site_breakage({"site": "a.com.tr", **out})["result"] == "ok"
+    out, calls = visits(entry(kept_text=100), entry(kept_text=100), https=False)
+    assert [u.split(":")[0] for u, _ in calls] == ["https", "http", "http", "http", "http"]
+    assert site_breakage({"site": "a.com.tr", **out})["why"] == "lost visible text"
+    out, calls = visits(entry(ok=False), may_repeat=False)                  # the probe is running out of time
+    assert len(calls) == 2 and "again" not in out
 
 
 def test_links_to_the_site_itself_when_counted():

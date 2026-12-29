@@ -5,9 +5,10 @@ an hour and ``IN_FLIGHT`` at a time, and asks the crawler to probe each one (cra
 that load it are opened twice, as they are and with the name blocked, their ``ads.txt`` is read, and so is the
 name's own home page. ``judge`` then works out on the core worker:
 
-* **Breakage**: a site is *broken* without the name when its page fails, lands elsewhere, or keeps less than
-  ``KEEP`` of its visible text or of its links to the site itself (an ad widget's links going away is the point of
-  blocking it, not breakage). The test is *ok* when at least two sites dropped the name's requests and none broke.
+* **Breakage** (crawler/breakage.py): a site is *broken* without the name when its page fails, lands elsewhere, or
+  keeps less than ``KEEP`` of its visible text or of its links to the site itself (an ad widget's links going away is
+  the point of blocking it, not breakage), and does so again on a second pair of visits: a slow page times out on its
+  own. The test is *ok* when at least two sites dropped the name's requests and none broke.
 * **ads.txt**: how many of the sites name it among the companies they sell ads through.
 * **The model** (the configured provider, EVREN in production) reads that evidence and what it knows of the name and
   answers ads / popunder / tracking / infrastructure / unknown with a confidence.
@@ -32,7 +33,7 @@ Instead an entry has to hold up:
   lose if the name were blocked everywhere. An entry is published only once it agrees (``adtech.published``), on two
   different days when very many sites load the name. If it says visitors lose something, the entry is dropped.
 * **New tests**: every published entry is tested again after ``adtech_recheck_days``, on other sites than the last time.
-  Two tests against it in a row (a visit can time out) take it off the lists.
+  Two tests against it in a row take it off the lists.
 
 A dropped name is a candidate again after ``adtech_retry_days``. A person may decide over the pipeline at any time, and
 then it leaves the name alone.
@@ -54,6 +55,7 @@ from ai_providers.prompting import clean, detect_injection
 from ai_providers.schemas import ClassificationInput, Completion
 from classification.validation import extract_json
 from common.config import Settings, get_settings
+from crawler.breakage import site_breakage
 from database.models import AdtechHost, AdtechJudgement, Domain, ThirdPartyHost
 from database.session import session_factory
 
@@ -75,9 +77,6 @@ log = logging.getLogger("category.adtech")
 
 PROMPT_VERSION = "adtech-1"
 AI_KINDS = ("ads", "popunder", "tracking", "infrastructure", "unknown")
-KEEP = 0.7          # without the name a page must keep this share of its visible text and links
-MIN_TEXT = 200      # ... counted only on pages with at least this much text
-MIN_LINKS = 10      # ... and this many links
 MIN_OK_SITES = 2    # sites that dropped the name's requests and did not break
 LOST_AFTER = timedelta(hours=6)   # a probe the crawler never answered
 FAILED_RETRY = timedelta(days=1)  # a probe that failed (crawler error, the model unavailable) is tried again
@@ -277,41 +276,6 @@ def start(session: Session, settings: Settings, *, now: datetime) -> list[dict]:
 
 
 # ----------------------------------------------------------------------------- judging
-
-
-def _share(after: int | None, before: int | None) -> float:
-    return 1.0 if not before else round(min((after or 0) / before, 9.99), 3)
-
-
-def site_breakage(entry: dict) -> dict:
-    """One site's breakage result: ok, broken, absent (the page did not ask for the name this time), untested."""
-    normal, without = entry.get("normal") or {}, entry.get("without") or {}
-    out: dict = {"site": entry.get("site")}
-    if entry.get("skipped") or not normal.get("ok"):
-        out["result"] = "untested"
-        return out
-    out["requests_blocked"] = without.get("blocked", 0)
-    if not without.get("ok"):
-        out["result"], out["why"] = "broken", f"page failed: {without.get('error') or 'no page'}"
-        return out
-    if not without.get("blocked"):
-        out["result"] = "absent"
-        return out
-    # links to the site itself when the probe counted them: an ad widget's own links are meant to go
-    links = "own_links" if "own_links" in normal and "own_links" in without else "links"
-    out["text_kept"] = _share(without.get("text"), normal.get("text"))
-    out["links_kept"] = _share(without.get(links), normal.get(links))
-    if normal.get("final_host") and without.get("final_host") != normal.get("final_host"):
-        out["result"], out["why"] = "broken", "landed on another host"
-    elif (without.get("status") or 0) >= 400 > (normal.get("status") or 0):
-        out["result"], out["why"] = "broken", f"HTTP {without.get('status')}"
-    elif (normal.get("text") or 0) >= MIN_TEXT and out["text_kept"] < KEEP:
-        out["result"], out["why"] = "broken", "lost visible text"
-    elif (normal.get(links) or 0) >= MIN_LINKS and out["links_kept"] < KEEP:
-        out["result"], out["why"] = "broken", "lost links"
-    else:
-        out["result"] = "ok"
-    return out
 
 
 def breakage(sites: list[dict]) -> tuple[str, list[dict]]:

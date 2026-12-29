@@ -97,8 +97,8 @@ const SITE_RESULTS: Record<string, string> = {
 function whyText(t: T, w: string | undefined): string {
   if (!w) return "";
   if (w.startsWith("page failed:")) {
-    const r = w.slice("page failed:".length).trim();
-    return t(w, `sayfa açılmadı: ${PROBE_ERRORS[r] ?? r}`);
+    const [r, early] = w.slice("page failed:".length).trim().split(", ");  // "timeout, before the name was asked for"
+    return t(w, `sayfa açılmadı: ${PROBE_ERRORS[r] ?? r}${early ? ", ad daha istenmeden" : ""}`);
   }
   const fixed: Record<string, string> = {
     "landed on another host": "başka bir adrese gitti", "lost visible text": "görünür metin kayboldu",

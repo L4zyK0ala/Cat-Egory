@@ -106,4 +106,5 @@ def test_blocking_a_rendering_library_breaks_the_page(settings):
     result = probe({"name": "libco.example.org", "sites": SITES}, settings)
     verdict, per_site = breakage(result["sites"])
     assert verdict == "broken" and per_site[0]["why"] == "lost visible text", per_site
+    assert all(s["visits"] == 2 for s in per_site)  # a second pair of visits showed the same
     assert result["own"]["error"]  # it has no home page of its own

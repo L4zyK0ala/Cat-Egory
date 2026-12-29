@@ -3,19 +3,21 @@
 For one candidate outside name it opens a few Turkish sites that load it, each twice: as it is, then with every
 request to the name aborted, the way a DNS blocker would. It notes what the page holds both times (visible text,
 links, links to the site itself, loaded images), so the core worker can tell whether blocking the name breaks the
-page. It also reads each site's ``ads.txt`` (the IAB list of companies a site sells ads through) and the name's own
-home page, for the model. Every request goes through the egress proxy, robots.txt is honoured, nothing is stored
-but the numbers.
+page; a page that looks broken is opened both ways once more (crawler/breakage.py). It also reads each site's
+``ads.txt`` (the IAB list of companies a site sells ads through) and the name's own home page, for the model. Every
+request goes through the egress proxy, robots.txt is honoured, nothing is stored but the numbers.
 """
 from __future__ import annotations
 
 import logging
+import time
 from urllib.parse import urlsplit
 
 import httpx
 
 from common.config import Settings
 
+from .breakage import compare
 from .egress_proxy import proxy_block_code
 from .result import PROXY_NETWORK_CODES
 from .robots import fetch_robots
@@ -25,6 +27,7 @@ log = logging.getLogger("category.crawler.probe")
 MAX_ADS_TXT_BYTES = 256 * 1024
 MAX_ADS_TXT_SYSTEMS = 300
 OWN_TEXT_CHARS = 1500
+SECOND_VISITS_UNTIL = 360.0  # seconds into the probe; the task stops at 600 (crawler/tasks.py)
 PAGE_JS = """() => ({
   text: ((document.body && document.body.innerText) || "").length,
   links: document.links.length,
@@ -140,6 +143,27 @@ def _load(browser, url: str, *, user_agent: str, settings: Settings, block: str 
     return out
 
 
+def visit_pair(load, url: str, name: str) -> dict:
+    """The page as it is, then without the name (only when it opened at all)."""
+    pair = {"normal": load(url, None)}
+    if pair["normal"]["ok"]:
+        pair["without"] = load(url, name)
+    return pair
+
+
+def visit_site(load, site: str, name: str, *, may_repeat) -> dict:
+    """Both ways over https, or http when https does not answer, as the scan does; once more when it looks broken."""
+    out: dict = {}
+    for scheme in ("https", "http"):
+        url = f"{scheme}://{site}/"
+        out = visit_pair(load, url, name)
+        if out["normal"]["ok"]:
+            if compare(out["normal"], out["without"])["result"] == "broken" and may_repeat():
+                out["again"] = visit_pair(load, url, name)
+            break
+    return out
+
+
 def probe(payload: dict, settings: Settings) -> dict:
     """``payload``: ``name`` (the candidate), ``sites`` (Turkish sites that load it). Never raises for site errors."""
     from playwright.sync_api import sync_playwright
@@ -150,6 +174,7 @@ def probe(payload: dict, settings: Settings) -> dict:
     token = settings.egress_proxy_token.get_secret_value() if settings.egress_proxy_token else None
     agent = settings.crawler_user_agent_token
     result: dict = {"name": name, "sites": [], "own": None}
+    started = time.monotonic()
     with sync_playwright() as p:
         browser, _ = _launch(p, settings)
         try:
@@ -157,6 +182,10 @@ def probe(payload: dict, settings: Settings) -> dict:
             user_agent = probe_ctx.new_page().evaluate("() => navigator.userAgent").replace("HeadlessChrome", "Chrome")
             probe_ctx.close()
             user_agent = f"{user_agent} {agent}"
+
+            def load(url: str, block: str | None) -> dict:
+                return _load(browser, url, user_agent=user_agent, settings=settings, block=block)
+
             for site in sites:
                 entry: dict = {"site": site}
                 decision = fetch_robots(site, agent=agent, proxy_url=settings.crawler_proxy_url, proxy_token=token)
@@ -164,12 +193,8 @@ def probe(payload: dict, settings: Settings) -> dict:
                     entry["skipped"] = decision.reason
                     result["sites"].append(entry)
                     continue
-                for scheme in ("https", "http"):  # as the scan does: http only when https does not answer
-                    url = f"{scheme}://{site}/"
-                    entry["normal"] = _load(browser, url, user_agent=user_agent, settings=settings, block=None)
-                    if entry["normal"]["ok"]:
-                        entry["without"] = _load(browser, url, user_agent=user_agent, settings=settings, block=name)
-                        break
+                entry.update(visit_site(load, site, name,
+                                        may_repeat=lambda: time.monotonic() - started < SECOND_VISITS_UNTIL))
                 entry["ads_txt"] = fetch_ads_txt(site, agent=agent, proxy_url=settings.crawler_proxy_url,
                                                  proxy_token=token)
                 result["sites"].append(entry)
