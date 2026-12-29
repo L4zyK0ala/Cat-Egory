@@ -30,6 +30,7 @@ PRIVATE = Path(__file__).parent / "private" / "mobile_traces.yaml"
 KINDS = ("host", "path", "mark")
 MAX_FOUND = 20
 MAX_APPS = 5
+BEFORE, AFTER = 60, 100  # how much code around a trace is kept to show a person
 MIN_VALUE = 5  # shorter words turn up by chance
 TAG = re.compile(rb"<[a-zA-Z][^<>]{0,20000}>")
 APK = re.compile(rb"""\shref\s*=\s*["']?([^"'<>\s]{1,1500})""", re.I)
@@ -87,7 +88,7 @@ def _word_at(code: bytes, word: bytes) -> int:
 
 
 def _around(code: bytes, at: int) -> str:
-    text = code[max(0, at - 60):at + 100].decode("utf-8", "replace")
+    text = code[max(0, at - BEFORE):at + AFTER].decode("utf-8", "replace")
     return re.sub(r"\s+", " ", "".join(c if c.isprintable() else " " for c in text)).strip()[:200]
 
 

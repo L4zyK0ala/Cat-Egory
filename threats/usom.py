@@ -202,17 +202,34 @@ def set_status(session: Session, names: list[str], action: str, user_id: int | N
     return sorted(ids)
 
 
+def _text(subject: str, body: str, recipient: str) -> tuple[str, str, str]:
+    """The checked parts of a mail: subject on one line, text, address."""
+    subject = " ".join(subject.split())
+    if not subject or not body.strip():
+        raise ValueError("the subject and the text must not be empty")
+    address = parseaddr(recipient)[1]
+    if "@" not in address:
+        raise ValueError("no valid recipient is set (CATEGORY_USOM_MAIL_TO)")
+    return subject, body.strip() + "\n", address
+
+
+def queue_letter(session: Session, subject: str, body: str, *, recipient: str, user_id: int | None) -> UsomMail:
+    """A mail that asks for no listing, such as the one about broken-into sites (threats/mobile.py). It names no domains
+    on its row, so sending it marks none as reported here."""
+    subject, body, address = _text(subject, body, recipient)
+    mail = UsomMail(status="queued", recipient=address, subject=subject, body=body, domains=[], sent_by_id=user_id)
+    session.add(mail)
+    session.flush()
+    return mail
+
+
 def queue_mail(session: Session, names: list[str], subject: str, body: str, *, recipient: str,
                user_id: int | None) -> UsomMail:
     """A mail row for the worker. Only domains waiting (or already reported, to remind), none in another queued
     mail. Raises ValueError with a reason a person can act on."""
     if not names or len(names) > MAX_DOMAINS_PER_MAIL:
         raise ValueError(f"choose between 1 and {MAX_DOMAINS_PER_MAIL} domains")
-    subject = " ".join(subject.split())
-    if not subject or not body.strip():
-        raise ValueError("the subject and the text must not be empty")
-    if "@" not in parseaddr(recipient)[1]:
-        raise ValueError("no valid recipient is set (CATEGORY_USOM_MAIL_TO)")
+    subject, body, address = _text(subject, body, recipient)
     ids = _ids(session, names)
     unknown = sorted({n.strip().lower().rstrip(".") for n in names} - set(ids))
     if unknown:
@@ -228,7 +245,7 @@ def queue_mail(session: Session, names: list[str], subject: str, body: str, *, r
     busy = {d for (ds,) in session.execute(select(UsomMail.domains).where(UsomMail.status == "queued")) for d in ds}
     if busy & set(ids):
         raise ValueError(f"already being sent: {', '.join(sorted(busy & set(ids))[:5])}")
-    mail = UsomMail(status="queued", recipient=parseaddr(recipient)[1], subject=subject, body=body.strip() + "\n",
+    mail = UsomMail(status="queued", recipient=address, subject=subject, body=body,
                     domains=sorted(ids), sent_by_id=user_id)
     session.add(mail)
     session.flush()

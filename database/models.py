@@ -1065,6 +1065,8 @@ class MobileSighting(Base):
     gone_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    # the mail that told the national CERT about it
+    usom_mail_id: Mapped[int | None] = mapped_column(ForeignKey("usom_mails.id", ondelete="SET NULL"))
 
     __table_args__ = (
         UniqueConstraint("domain_id", "kind", "mark"),

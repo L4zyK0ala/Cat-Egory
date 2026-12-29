@@ -1,6 +1,8 @@
 """Dangers to phones (threats/mobile.py): broken-into sites, fake apps, spreading names and the list."""
+import json
 from datetime import UTC, datetime, timedelta
 
+import httpx
 import pytest
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
@@ -9,10 +11,20 @@ from backend.app.scan_tasks import store_result
 from classification.engine import record_threats
 from classification.taxonomy import default_taxonomy
 from crawler.storage import MemoryStore
-from database.models import AuditLog, DataSource, Domain, MobileSighting, SpreadingHost, ThirdPartyHost, ThreatFeedEntry
+from database.models import (
+    AuditLog,
+    DataSource,
+    Domain,
+    MobileSighting,
+    SpreadingHost,
+    ThirdPartyHost,
+    ThreatFeedEntry,
+    UsomReport,
+)
 from feeds.builder import build, threat_members
 from tests.integration.test_scan_pipeline import ZONE, S, add, run_precheck, success_result
-from threats import mobile
+from tests.integration.test_usom_reports import mail_settings, sent_tasks  # noqa: F401 - fixtures
+from threats import mobile, usom
 
 NOW = datetime.now(UTC)
 SITE = "gazete.com.tr"
@@ -67,6 +79,52 @@ def test_a_broken_into_site_is_watched_told_and_closed_never_listed(client, engi
     assert sighting(engine).gone_at is not None and page(client, admin)["counts"]["cleaned"] == 1
     again(engine, SITE, [TRACE], NOW + timedelta(days=9))                       # broken into again
     assert (sighting(engine).status, sighting(engine).gone_at) == ("open", None)
+
+
+def test_the_national_cert_is_told_by_mail_from_our_own_address(client, engine, admin, mail_settings, sent_tasks):  # noqa: F811
+    code = {"kind": "trace", "mark": "t2", "family": None, "detail":
+            '<script>if(document.getElementById("x"))return;var b="https://kit.example.net/planted/loader.html",r=1;'
+            + "y" * 30 + '"https://www.googleads.example.com/half'}
+    scanned(client, engine, admin, SITE, [TRACE, code])
+    letter = page(client, admin)["letter"]
+    assert letter["ready"] and letter["sender"] == "Cat-Egory <ihbar@cat-egory.org>" and letter["domains"] == [SITE]
+    assert "gazete[.]com[.]tr" in letter["body"] and "- kit[.]example[.]net" in letter["body"]
+    assert "hxxps://kit[.]example[.]net/planted/loader.html" in letter["body"]
+    assert "googleads" not in letter["body"] and "https://kit" not in letter["body"]
+
+    def send(domains=(SITE,)):
+        return client.post("/api/v1/admin/mobile/usom", headers=admin, json={
+            "domains": list(domains), "subject": letter["subject"], "body": letter["body"]})
+
+    assert send(["baska.com.tr"]).status_code == 422
+    r = send()
+    assert r.status_code == 202, r.text
+    assert sent_tasks == [("category.threats.usom_mail", [r.json()["id"]])]
+    assert send().status_code == 409                                            # not twice
+    posted = []
+
+    def service(request):
+        posted.append(json.loads(request.content))
+        return httpx.Response(200, json={"id": "m1"})
+
+    with Session(engine) as s, httpx.Client(transport=httpx.MockTransport(service)) as http:
+        assert usom.deliver(s, r.json()["id"], http, mail_settings) == "sent"
+        assert s.scalars(select(UsomReport)).all() == []                        # no request to list the victim
+    assert posted[0]["from"] == "Cat-Egory <ihbar@cat-egory.org>" and posted[0]["to"] == ["ihbar@siberguvenlik.gov.tr"]
+    out = page(client, admin)
+    assert out["sites"][0]["usom"] == "sent" and out["sites"][0]["status"] == "open"   # the owner still has to hear of it
+    assert out["letter"]["domains"] == [] and out["letter"]["body"] == ""
+
+
+def test_a_failed_mail_can_be_sent_again(client, engine, admin, mail_settings, sent_tasks):  # noqa: F811
+    scanned(client, engine, admin, SITE, [TRACE])
+    body = {"domains": [SITE], "subject": "Konu", "body": "Metin"}
+    first = client.post("/api/v1/admin/mobile/usom", headers=admin, json=body).json()["id"]
+    with Session(engine) as s, httpx.Client(transport=httpx.MockTransport(lambda r: httpx.Response(500))) as http:
+        assert usom.deliver(s, first, http, mail_settings) == "failed"
+    out = page(client, admin)
+    assert out["sites"][0]["usom"] == "failed" and out["letter"]["domains"] == [SITE]
+    assert client.post("/api/v1/admin/mobile/usom", headers=admin, json=body).status_code == 202
 
 
 def test_a_false_alarm_stays_one(client, engine, admin):

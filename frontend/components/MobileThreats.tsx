@@ -9,11 +9,14 @@ import { useLocale, useT } from "./LocaleProvider";
 
 type SiteStatus = "open" | "notified" | "false_alarm";
 type Site = { domain: string; status: SiteStatus; first_seen: string; last_seen: string; gone_at: string | null; notice: string;
+  usom: "queued" | "sent" | "failed" | null; usom_at: string | null;
   traces: { trace: string; family: string | null; detail: string | null; source: string | null }[] };
 type Spreading = { id: number; name: string; gained: number; sites: number; examples: string[]; corroborated: string | null;
   status: "open" | "attacker" | "harmless"; first_seen: string };
 type Listed = { domain: string; danger: "fake-app" | "exploit-delivery"; family: string | null; first_seen: string; last_seen: string };
-type Data = { published: boolean; traces_known: number; counts: Record<"waiting" | "live" | "cleaned" | "spreading" | "listed", number>;
+type Letter = { ready: boolean; sender: string | null; recipient: string; domains: string[]; subject: string; body: string };
+type Mail = { id: number; status: "queued" | "sent" | "failed"; recipient: string; error?: string | null };
+type Data = { letter: Letter; published: boolean; traces_known: number; counts: Record<"waiting" | "live" | "cleaned" | "spreading" | "listed", number>;
   sites: Site[]; spreading: Spreading[]; listed: Listed[] };
 
 function SiteCard({ s, day, onDecide }: { s: Site; day: (v: string) => string; onDecide: (status: SiteStatus) => void }) {
@@ -32,6 +35,9 @@ function SiteCard({ s, day, onDecide }: { s: Site; day: (v: string) => string; o
           : s.status === "open" ? <span className="badge danger">{t("Owner not told yet", "Sahibine henüz haber verilmedi")}</span>
           : s.status === "notified" ? <span className="badge pending">{t("Owner told, not clean yet", "Sahibine haber verildi, henüz temiz değil")}</span>
           : <span className="badge">{t("False alarm", "Yanlış alarm")}</span>}
+        {s.usom === "sent" && <span className="badge ok">{s.usom_at ? t(`USOM told on ${day(s.usom_at)}`, `USOM'a bildirildi: ${day(s.usom_at)}`) : t("USOM told", "USOM'a bildirildi")}</span>}
+        {s.usom === "queued" && <span className="badge pending">{t("Mail to USOM on its way", "USOM postası gönderiliyor")}</span>}
+        {s.usom === "failed" && <span className="badge danger">{t("Mail to USOM failed", "USOM postası gönderilemedi")}</span>}
         <span className="muted">{s.gone_at ? t(`gone since ${day(s.gone_at)}`, `${day(s.gone_at)} tarihinden beri yok`)
           : t(`seen ${day(s.first_seen)} to ${day(s.last_seen)}`, `ilk ${day(s.first_seen)}, son ${day(s.last_seen)}`)}</span>
       </div>
@@ -50,6 +56,44 @@ function SiteCard({ s, day, onDecide }: { s: Site; day: (v: string) => string; o
       {s.status === "false_alarm" && !s.gone_at && <button className="secondary btn-sm" onClick={() => onDecide("open")}>{t("Not a false alarm after all", "Yanlış alarm değilmiş")}</button>}
       {open && <pre className="mail-body">{s.notice}</pre>}
     </li>);
+}
+
+/** The mail to the national CERT, sent from Cat-Egory's own address after a person has read it. Always in Turkish. */
+function UsomLetter({ api, letter, onDone }: { api: string; letter: Letter; onDone: (ok: boolean, text: string) => void }) {
+  const t = useT();
+  const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState(letter.subject);
+  const [body, setBody] = useState(letter.body);
+  const [busy, setBusy] = useState(false);
+  async function send() {
+    if (!window.confirm(t(`Send this mail from ${letter.sender} to ${letter.recipient}?`, `Bu posta ${letter.sender} adresinden ${letter.recipient} adresine gönderilsin mi?`))) return;
+    setBusy(true);
+    const r = await call<Mail>(api, "/api/v1/admin/mobile/usom", { method: "POST", body: JSON.stringify({ domains: letter.domains, subject, body }) });
+    if (!r.ok) { setBusy(false); onDone(false, `${r.message} (${r.code})`); return; }
+    let mail = r.data;
+    for (let i = 0; i < 30 && mail.status === "queued"; i++) {  // the worker sends it; wait up to a minute
+      await new Promise((ok) => setTimeout(ok, 2000));
+      const s = await call<Mail>(api, `/api/v1/admin/threats/usom/mails/${mail.id}`);
+      if (s.ok) mail = s.data;
+    }
+    setBusy(false);
+    onDone(mail.status !== "failed", mail.status === "sent" ? t(`Sent to ${mail.recipient}.`, `${mail.recipient} adresine gönderildi.`)
+      : mail.status === "failed" ? t(`Not sent: ${mail.error}`, `Gönderilemedi: ${mail.error}`) : t("Still being sent.", "Gönderim sürüyor."));
+  }
+  const n = letter.domains.length;
+  return (
+    <div className="mobile-letter stack">
+      <div className="row"><b>{t(`USOM has not been told about ${n} of these sites`, `Bu sitelerden ${n} tanesi USOM'a bildirilmedi`)}</b>
+        <button type="button" className={open ? "secondary btn-sm" : "btn-sm"} aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("Close", "Kapat") : t("Write to USOM", "USOM'a yaz")}</button></div>
+      {open && <>
+        {!letter.ready && <div className="notice">{t("Sending is not set up (CATEGORY_USOM_MAIL_FROM and CATEGORY_RESEND_API_KEY in .env).", "Gönderim ayarlı değil (.env içinde CATEGORY_USOM_MAIL_FROM ve CATEGORY_RESEND_API_KEY).")}</div>}
+        <dl className="mobile-envelope"><dt>{t("From", "Gönderen")}</dt><dd>{letter.sender ?? "–"}</dd><dt>{t("To", "Alıcı")}</dt><dd>{letter.recipient}</dd>
+          <dt>{t("About", "Siteler")}</dt><dd className="mono">{letter.domains.join(", ")}</dd></dl>
+        <label>{t("Subject", "Konu")}<input value={subject} maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
+        <label>{t("Text", "Metin")}<textarea rows={18} value={body} onChange={(e) => setBody(e.target.value)} /></label>
+        <div className="row"><button type="button" disabled={busy || !letter.ready || !subject.trim() || !body.trim()} onClick={() => void send()}>{busy ? t("Sending…", "Gönderiliyor…") : t("Send to USOM", "USOM'a gönder")}</button>
+          <span className="muted">{t("Read it first; you can change everything.", "Önce okuyun; her yerini değiştirebilirsiniz.")}</span></div></>}
+    </div>);
 }
 
 function Page({ api }: { api: string }) {
@@ -92,6 +136,8 @@ function Page({ api }: { api: string }) {
       <section className="panel stack">
         <div><h2>{t("Sites that were broken into", "Ele geçirilmiş siteler")}</h2>
           <p className="muted">{t("Victims, not attackers: never on a block list. Tell the owner, the daily scan shows when it is clean.", "Bunlar saldırgan değil, mağdur: engelleme listesine girmezler. Sahibine haber verin; temizlendiğini günlük tarama gösterir.")}</p></div>
+        {data.letter.domains.length > 0 && <UsomLetter key={data.letter.domains.join()} api={api} letter={data.letter}
+          onDone={(ok, text) => { setMsg({ ok, text }); void load(); }} />}
         {data.sites.length === 0 ? <div className="notice">{t("No scanned site shows a known trace. That does not prove them clean.", "Taranan hiçbir sitede bilinen bir iz yok. Bu, hepsinin temiz olduğunu kanıtlamaz.")}</div>
           : <ul className="mobile-sites">{data.sites.map((s) => <SiteCard key={s.domain} s={s} day={day} onDecide={(status) => void post("/sites", { domain: s.domain, status },
               status === "notified" ? t(`${s.domain}: marked as told.`, `${s.domain}: haber verildi olarak işaretlendi.`) : t(`${s.domain}: saved.`, `${s.domain}: kaydedildi.`))} />)}</ul>}

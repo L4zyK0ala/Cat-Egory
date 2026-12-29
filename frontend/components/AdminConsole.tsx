@@ -137,14 +137,14 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
   const [rebuilding, setRebuilding] = useState(false);
 
   const refresh = useCallback(async () => {
-    const [o, l, p] = await Promise.all([
-      call<Overview>(api, "/api/v1/admin/overview"),
-      call<{ items: Scan[] }>(api, `/api/v1/admin/scans?limit=100${filter ? `&status=${filter}` : ""}`),
-      scopes.includes("reviews:write") ? call<Record<string, unknown>>(api, "/api/v1/admin/providers") : Promise.resolve(null),
+    // each part shows as soon as it is there: the AI provider's answer comes from a worker that may be busy for a while
+    await Promise.all([
+      call<Overview>(api, "/api/v1/admin/overview").then((o) => { if (o.ok) setOverview(o.data); }),
+      call<{ items: Scan[] }>(api, `/api/v1/admin/scans?limit=100${filter ? `&status=${filter}` : ""}`)
+        .then((l) => { if (l.ok) setScans(l.data.items); }),
+      scopes.includes("reviews:write") && call<Record<string, unknown>>(api, "/api/v1/admin/providers")
+        .then((p) => { if (p.ok) setProvider(p.data); }),
     ]);
-    if (o.ok) setOverview(o.data);
-    if (l.ok) setScans(l.data.items);
-    if (p && p.ok) setProvider(p.data);
   }, [api, filter, scopes]);
 
   useEffect(() => {

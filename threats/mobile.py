@@ -4,7 +4,8 @@
 readers and it is clean again in a week. The two are therefore kept apart:
 
 * ``trace``: a site shows a published sign of a kit (threats/mobile_traces.py). It gets no threat record and appears on no
-  list. A person looks, tells the owner (``notice``) and marks it told, or calls it a false alarm. It is scanned daily
+  list. A person looks, tells the owner (``notice``) and the national CERT (``usom_letter``, sent from our own address by
+  the worker), or calls it a false alarm. It is scanned daily
   meanwhile; when the sign is gone for ``GONE_AFTER``, it closes on its own.
 * ``app``: a page we already confirmed as a threat links to an Android app. Recorded only there: plenty of honest and
   dishonest sites hand out apps, and the link alone says nothing.
@@ -22,7 +23,9 @@ speak against it as well.
 from __future__ import annotations
 
 import logging
+import re
 from datetime import UTC, datetime, timedelta
+from urllib.parse import urlsplit
 
 from sqlalchemy import ColumnElement, and_, distinct, exists, func, or_, select
 from sqlalchemy.orm import Session
@@ -40,12 +43,15 @@ from database.models import (
     ThreatIntelligence,
 )
 
+from .mobile_traces import AFTER, BEFORE
 from .records import domain_scoped
+from .usom import defang
 
 log = logging.getLogger("category.threats.mobile")
 
 LIST_NAME = "mobile-threats"
 GONE_AFTER = timedelta(days=3)     # one clean visit proves little: some kits show themselves once per visitor
+CUT = BEFORE + AFTER - 10          # a piece of code this long was cut: an address at its end may be half of one
 LISTED_KINDS = ("app", "attacker")
 WINDOW = timedelta(days=14)        # a name spreads when this recently ...
 MIN_GAINED = 3                     # ... this many sites began to load it
@@ -74,7 +80,7 @@ def record(session: Session, domain: Domain, found: list[dict], *, now: datetime
             row = MobileSighting(domain_id=domain.id, kind=kind, mark=mark, status="open", first_seen=now)
             session.add(row)
         elif row.gone_at is not None and row.status == "notified":
-            row.status = "open"  # it came back: the owner has to hear of it again
+            row.status, row.usom_mail_id = "open", None  # it came back: the owner has to hear of it again
         row.family, row.detail = (f.get("family") or None), (str(f.get("detail") or "")[:300] or None)
         row.last_seen, row.gone_at = now, None
     for key, row in known.items():
@@ -240,3 +246,48 @@ Hello, the home page of {domain} showed a published trace of an exploit kit that
 listed above. Someone may have added code to your site without your knowledge. Please check it, update your system and
 change its passwords. We have not added your site to any block list.
 """
+
+
+def _address(detail: str) -> str | None:
+    """The address a sighting is about, written so that nobody clicks it: the one nearest to the trace, which stands
+    ``BEFORE`` characters into the piece of code (mobile_traces.py). Others in it belong to the page."""
+    if re.match(r"^[a-z0-9.-]+\.[a-z]{2,}/", detail):
+        detail = f"https://{detail}"
+    found = [m for m in re.finditer(r"https?://[^\s\"'<>)]+", detail) if m.end() < len(detail) or len(detail) < CUT]
+    if not found:
+        return None
+    url = min(found, key=lambda m: 0 if m.start() <= BEFORE <= m.end() else min(abs(m.start() - BEFORE), abs(m.end() - BEFORE)))
+    try:
+        host = urlsplit(url.group()).hostname or ""
+    except ValueError:
+        return None
+    return url.group().replace(host, defang(host), 1).replace("http", "hxxp", 1)
+
+
+def usom_letter(sites: dict[str, list[MobileSighting]], sources: dict[str, str | None], *, page: str) -> tuple[str, str]:
+    """Subject and text of the mail to the national CERT about broken-into sites. In Turkish, a person edits it."""
+    lines, hosts = [], set()
+    for i, (name, rows) in enumerate(sorted(sites.items()), 1):
+        first, last = (f(r.astimezone(UTC) for r in ts).strftime("%d.%m.%Y") for f, ts in (
+            (min, [r.first_seen for r in rows]), (max, [r.last_seen for r in rows])))
+        lines.append(f"{i}. {defang(name)} (ilk {first}, son {last})")
+        places = sorted({a for r in rows if (a := _address(r.detail or ""))})
+        lines += [f"   - {p}" for p in places] or [f"   - iz: {r.mark}" for r in rows]
+        lines.append("")
+        for p in places:
+            host = p.replace("hxxps://", "").replace("hxxp://", "").split("/", 1)[0]
+            if host != defang(name):
+                hosts.add(host)
+    known = sorted({s for rows in sites.values() for r in rows if (s := sources.get(r.mark))})
+    parts = ["Merhaba,", "",
+             f"Web sitelerini kategorilere ayıran Cat-Egory projesinin ({page}) taramalarında, telefonları hedef alan exploit "
+             "kitlerine ait olduğu yayımlanmış izleri taşıyan siteler gördük. Sitelerin ele geçirilmiş olduğunu, sahiplerinin "
+             "bundan haberi olmadığını düşünüyoruz. Bu siteleri engelleme listelerimize eklemedik.", "",
+             "SİTELER VE SAYFALARINDA GÖRDÜĞÜMÜZ ADRESLER", "", *lines]
+    if hosts:
+        parts += ["KODU SUNAN ADRESLER", "", *(f"- {h}" for h in sorted(hosts)), ""]
+    if known:
+        parts += ["İZLERİN YAYIMLANDIĞI KAYNAK", "", *known, ""]
+    parts += ["Zararlı kodu indirip incelemedik; hangi kitin kullanıldığını doğrulamadık. Sayfa kopyaları elimizde, isterseniz "
+              "iletebiliriz.", "", "Adresler bilerek tıklanamaz biçimde ([.]) yazılmıştır.", "", "Saygılarımızla,", "Cat-Egory"]
+    return "Ele geçirilmiş sitelerde telefonları hedefleyen exploit kiti izi", "\n".join(parts)
