@@ -10,7 +10,7 @@ export const dynamic = "force-dynamic";
 export default async function Reviews({ searchParams }: { searchParams: Promise<{ view?: string; queue?: string }> }) {
   const sp = await searchParams;
   const list = sp.view === "list";
-  const initialQueue = sp.queue === "threats" || sp.queue === "categories" || sp.queue === "bulk" ? sp.queue : "today";
+  const initialQueue = sp.queue === "threats" || sp.queue === "categories" || sp.queue === "bulk" || sp.queue === "sample" ? sp.queue : "today";
   const { t } = await getT();
   return (
     <AdminPage title={t("Review", "İnceleme")} howLabel={t("How it works", "Nasıl çalışır?")}

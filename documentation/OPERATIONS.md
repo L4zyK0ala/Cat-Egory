@@ -561,7 +561,8 @@ without a second answer after 14 days goes to a person.
 What is left is shown in Quick Review: **Today** (`CATEGORY_REVIEW_DAILY_TARGET`, 50 cards a day, the riskiest first, two
 threat candidates to one category review), **Bulk confirm** (kinds people flagged 675 of 682 times: list-named pages
 VirusTotal also knows, concrete threat claims about real pages; twelve to a page with screenshots, each its own undoable
-decision, popular and official sites refused), and the two full queues. `GET /api/v1/admin/review-counts` has the numbers.
+decision, popular and official sites refused), the two full queues, and **Random check** (published answers drawn at random
+for the accuracy figure; 20 at a time, never settled by a rule, not counted towards the day's 50). `GET /api/v1/admin/review-counts` has the numbers.
 Measure again before widening a rule.
 
 ### Illegal-betting mirrors without review

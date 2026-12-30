@@ -94,7 +94,7 @@ button.admin-find.secondary { display: flex; align-items: center; gap: 9px; widt
 .desk-scans { font-size: 14px; }
 
 /* ---------- quick review: picture on the left, the decision on the right, its buttons always in reach */
-.quick-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+.quick-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 14px; }
 .quick-status { display: flex; align-items: center; justify-content: flex-end; gap: 10px; min-height: 34px; min-width: 0; font-size: 14px; }
 .quick-status .ok { color: var(--ok); font-weight: 600; } .quick-status .error { color: var(--red-deep); font-weight: 600; }
 .quick-grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 26px; align-items: start; }
@@ -106,6 +106,8 @@ button.admin-find.secondary { display: flex; align-items: center; gap: 9px; widt
 .quick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .quick-foot[hidden] { display: none; }
 .quick-waiting { margin: 0; font-size: 13px; }
+.sample-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
+.sample-bar p { flex: 1 1 380px; margin: 0; max-width: 74ch; font-size: 14.5px; }
 /* bulk confirm: candidates side by side, one button for the page, always in reach */
 .bulk-lead { margin: 4px 2px; max-width: 80ch; font-size: 14.5px; }
 .bulk-status { justify-content: flex-start; } .bulk-status:empty { display: none; }

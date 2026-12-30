@@ -221,11 +221,13 @@ def _distilled(session: Session) -> dict[str, list[distill.Card]]:
 
 
 def cards_done_today(session: Session) -> int:
-    """Reviews decided one by one today (Türkiye time): what counts towards the daily list."""
+    """Reviews decided one by one today (Türkiye time): what counts towards the daily list (the random
+    checks and the bulk screen are apart)."""
     settings = get_settings()
     return session.scalar(select(func.count()).select_from(ReviewTask).where(
         ReviewTask.status == ReviewStatus.DONE,
         ReviewTask.decided_at >= local_midnight(datetime.now(UTC), settings.app_utc_offset_hours),
+        ReviewTask.reason.not_in(distill.SAMPLE_REASONS),
         func.coalesce(ReviewTask.decision_note, "") != distill.BULK_NOTE)) or 0
 
 
@@ -236,6 +238,7 @@ class QueueCounts(BaseModel):
     categories: int
     threats: int
     bulk: int = Field(description="candidates to confirm on the bulk screen")
+    sample: int = Field(description="published answers drawn at random, waiting for a check")
     waiting: int = Field(description="look-alikes waiting for VirusTotal's second answer (not shown)")
     settling: int = Field(description="answered by a rule, closed within minutes")
 
@@ -251,6 +254,7 @@ def queue_counts(session: Session) -> QueueCounts:
     threats = sum(c.threat for c in cards)
     return QueueCounts(today=min(len(cards), max(0, target - done)), target=target, done_today=done,
                        categories=len(cards) - threats, threats=threats, bulk=len(groups["bulk"]),
+                       sample=len(groups["sample"]),
                        waiting=len(groups["wait"]), settling=sum(len(groups[r]) for r in distill.SETTLED))
 
 
@@ -258,6 +262,8 @@ def _sorted_page(session: Session, queue: str, limit: int, skip: int) -> ReviewP
     groups = _distilled(session)
     if queue == "bulk":
         cards = distill.ordered(groups["bulk"])
+    elif queue == "sample":
+        cards = groups["sample"]
     elif queue == "today":
         cards = distill.mixed(groups["card"])[:max(0, get_settings().review_daily_target - cards_done_today(session))]
     else:
@@ -276,19 +282,20 @@ def _sorted_page(session: Session, queue: str, limit: int, skip: int) -> ReviewP
 @router.get("/reviews", response_model=ReviewPage, summary="Review queue")
 def list_reviews(status: Literal["open", "done", "skipped"] = "open", limit: int = Query(20, ge=1, le=100),
                  cursor: int | None = None,
-                 queue: Literal["all", "categories", "threats", "today", "bulk"] = Query(
+                 queue: Literal["all", "categories", "threats", "today", "bulk", "sample"] = Query(
                      "all", description="categories = which category is right; threats = look-alike and "
                                         "threat-claim candidates (is this dangerous?); today = the most important of "
                                         "both, as many as are left of the day's target; bulk = candidates of the "
-                                        "kinds people nearly always flag"),
+                                        "kinds people nearly always flag; sample = published answers drawn at "
+                                        "random for checking"),
                  order: Literal["oldest", "important"] = Query(
                      "oldest", description="important: the riskiest first, without the bulk queue and without what a "
                                            "rule answers (classification/distill.py); page with skip, not cursor. "
-                                           "Always so for today and bulk"),
+                                           "Always so for today, bulk and sample"),
                  skip: int = Query(0, ge=0, le=20_000, description="order=important: cards to pass over"),
                  _: Principal = Depends(require("reviews:write")),
                  session: Session = Depends(get_session)) -> ReviewPage:
-    if queue in ("today", "bulk") or order == "important":
+    if queue in ("today", "bulk", "sample") or order == "important":
         if status != "open":
             raise ApiError(422, "validation_error", "only open reviews can be sorted by importance")
         return _sorted_page(session, queue, limit, skip)

@@ -354,6 +354,24 @@ def test_what_a_rule_will_answer_is_not_shown(engine, client, admin, monkeypatch
     assert client.get("/api/v1/admin/review-counts", headers=admin).json()["settling"] == 1
 
 
+def test_random_checks_have_their_own_list(engine, client, admin, monkeypatch):
+    monkeypatch.setattr(get_settings(), "queue_distill", True)
+    for n in range(3):
+        make_scan(engine, f"p{n}.example.org")
+        run(engine, make_scan(engine, f"p{n}.example.org"), Scripted(primary_category="illegal-gambling", confidence=0.97,
+                                                                     secondary_categories=[]))
+    review(engine, "big.example.org", rank=500, primary_category="business")
+    assert client.post("/api/v1/admin/reviews/sample", headers=admin, json={"n": 20}).json() == {"created": 3}
+    assert settle(engine) == {}  # a rule that answers a check would falsify the accuracy figure
+    assert sorted(queue(client, admin, queue="sample")) == [f"p{n}.example.org" for n in range(3)]
+    assert queue(client, admin, queue="today") == queue(client, admin, queue="categories", order="important") \
+        == ["big.example.org"]
+    first = client.get("/api/v1/admin/reviews", headers=admin, params={"queue": "sample"}).json()["items"][0]["id"]
+    client.post(f"/api/v1/admin/reviews/{first}/decision", headers=admin, json={"action": "approve"})
+    c = client.get("/api/v1/admin/review-counts", headers=admin).json()
+    assert (c["sample"], c["done_today"], c["categories"]) == (2, 0, 1)
+
+
 def test_bulk_confirm_is_one_undoable_decision_per_site(engine, client, admin):
     for n in (1, 2, 3):
         review(engine, f"shop{n}.example.net", primary_category="e-commerce", risk_categories=["scam"], vt=2)

@@ -25,6 +25,8 @@ for a person
       their screenshots. **Still a person's decision**: no rule and no model flags a site here.
     * ``wait``: would be a ``clean_name`` but VirusTotal has not answered twice yet. A phishing page's certificate is
       minutes old when we first look; vendors list it hours or days later.
+    * ``sample``: published answers picked at random to measure the model. Kept apart so they are not lost among the
+      cards, and never settled by a rule: that would falsify the figure.
     * ``card``: everything else, the riskiest first (``priority``).
 
 Never settled: text aimed at classifiers, community reports, detector hits, a brand's name as a word of the host
@@ -64,6 +66,7 @@ from database.models import (
 )
 from threats import virustotal
 
+from .accuracy import CATEGORY_SAMPLE_REASON, SAMPLE_REASON
 from .confidence import ConfidencePolicy
 from .engine import (
     BETTING_NAME,
@@ -88,7 +91,9 @@ from .taxonomy import Taxonomy
 log = logging.getLogger("category.distill")
 
 SETTLED = ("repeat", "restricted", "mirror", "clean_name", "emptied", "unranked")
-RULES = (*SETTLED, "bulk", "wait", "card")
+RULES = (*SETTLED, "bulk", "wait", "sample", "card")
+# published answers drawn at random for a person to check: the accuracy figure rests on them (classification/accuracy.py)
+SAMPLE_REASONS = (SAMPLE_REASON, CATEGORY_SAMPLE_REASON)
 NOTE = "distilled: "  # + rule: the decision note of a review a rule closed
 BULK_NOTE = "bulk confirm"  # the decision note of a review confirmed on the bulk screen
 
@@ -284,6 +289,8 @@ def _bulk(c: Card) -> bool:
 
 def verdict(c: Card, policy: ConfidencePolicy, now: datetime, *, distill: bool = True) -> str:
     """One of ``RULES``. With ``distill`` off no rule settles anything, so those reviews are cards."""
+    if c.reason in SAMPLE_REASONS:
+        return "sample"
     if c.injection or c.reason in (COMMUNITY_THREAT, THREAT_RETURNED):
         return "card"
     if distill:

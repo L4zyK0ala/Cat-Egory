@@ -319,6 +319,7 @@ DISTILL_WORDS = {
     "reopened": "waited, and visitors asked about it: open again",
     "wait": "waits for VirusTotal's second answer, not shown",
     "bulk": "for a person, on the bulk screen",
+    "sample": "published answers drawn at random, for a person to check",
     "card": "for a person, one by one",
 }
 

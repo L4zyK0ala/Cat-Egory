@@ -46,8 +46,9 @@ type Review = {
 };
 type Cat = { id: string; name: string; kind: string; is_group: boolean };
 type Action = "approve" | "set" | "reject" | "withdraw";
-type QueueKind = "today" | "bulk" | "categories" | "threats";
-type Counts = { today: number; target: number; done_today: number; categories: number; threats: number; bulk: number; waiting: number };
+type QueueKind = "today" | "bulk" | "categories" | "threats" | "sample";
+type Counts = { today: number; target: number; done_today: number; categories: number; threats: number; bulk: number; sample: number; waiting: number };
+const isSample = (reason: string) => reason === "verification_sample" || reason === "verification_category";
 
 /** "Is this dangerous?" cards; the others ask which category is right (classification/engine.py is_threat_candidate). */
 const isThreat = (reason: string) => ["brand_lookalike", "risk_claim", "threat_returned", "threat_page_changed", "community_threat"].includes(reason)
@@ -161,6 +162,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
   /** One card more or less, in the tab counts, without asking the server. */
   const tally = useCallback((reason: string, n: 1 | -1) => setCounts((c) => {
     if (!c) return c;
+    if (isSample(reason)) return { ...c, sample: Math.max(0, c.sample + n) };
     const kind = isThreat(reason) ? "threats" : "categories";
     return { ...c, [kind]: Math.max(0, c[kind] + n), today: Math.max(0, c.today + n), done_today: Math.max(0, c.done_today - n) };
   }), []);
@@ -393,7 +395,8 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
           <div className="sub-tabs" role="group" aria-label={t("Queue", "Kuyruk")}>
             {([["today", t("Today", "Bugün"), counts?.today], ["bulk", t("Bulk confirm", "Toplu onay"), counts?.bulk],
                ["threats", t("Threat candidates", "Tehdit adayları"), counts?.threats],
-               ["categories", t("Category reviews", "Kategori incelemeleri"), counts?.categories]] as const).map(([k, label, n]) => (
+               ["categories", t("Category reviews", "Kategori incelemeleri"), counts?.categories],
+               ["sample", t("Random check", "Rastgele denetim"), counts?.sample]] as const).map(([k, label, n]) => (
               <button key={k} type="button" aria-pressed={queue === k} onClick={() => { setQueue(k); setMsg(null); }}>
                 {label}{n != null ? ` (${n})` : ""}
               </button>))}
@@ -411,6 +414,17 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
           )}
         </div>
       </div>
+      {queue === "sample" && (
+        <div className="panel sample-bar">
+          <p>{t("Published AI answers drawn at random. Your checks are the accuracy figure on the site and on the monthly cards, so decide every card you add.",
+                "Yayımlanmış yapay zekâ cevaplarından rastgele seçilir. Sitedeki ve aylık kartlardaki doğruluk oranı sizin denetiminizden çıkar; bu yüzden eklediğiniz her kartı sonuçlandırın.")}</p>
+          <div className="row">
+            <button type="button" className={items.length ? "secondary btn-sm" : "btn-sm"} onClick={() => void sample()}>{t("Add 20 Cards", "20 Kart Ekle")}</button>
+            <button type="button" className="secondary btn-sm" title={t("From the categories with the fewest checks so far: measures each category, not the overall figure",
+                                                                        "Şimdiye kadar en az kontrol edilen kategorilerden: her kategoriyi ölçer, genel oranı değil")}
+                    onClick={() => void sample(true)}>{t("Add 20, by Category", "Kategorilere Dengeli 20 Ekle")}</button>
+          </div>
+        </div>)}
       {queue === "bulk" ? <BulkConfirm api={api} reasonText={(r) => reasonText(t, r)} onChange={() => void count()} />
       : !current ? (
         <div className="panel"><p style={{ margin: 0 }}>{queue === "today" ? (counts && counts.threats + counts.categories > 0
@@ -419,7 +433,8 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
           : t("Nothing waits for you today.", "Bugün sizi bekleyen kart yok."))
           : queue === "threats" ? t("No threat candidates waiting. Parked look-alikes are watched automatically and come back here when their page changes.",
                                                   "Bekleyen tehdit adayı yok. Park edilmiş taklitler otomatik izlenir, sayfaları değişince buraya geri gelir.")
-          : t("Nothing left to review. Add a sample of published AI answers to verify them.", "İncelenecek bir şey kalmadı. Doğrulamak için yayımlanmış YZ cevaplarından örnek ekleyin.")}</p></div>
+          : queue === "sample" ? t("No cards here yet. Add 20 to start.", "Burada kart yok. Başlamak için 20 kart ekleyin.")
+          : t("Nothing left to review.", "İncelenecek bir şey kalmadı.")}</p></div>
       ) : (
         <div className="panel quick-card" ref={card}>
           <div className="quick-card-head">
@@ -614,7 +629,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
         </div>
       )}
 
-      {counts != null && counts.waiting > 0 && queue !== "categories" && <p className="muted quick-waiting">
+      {counts != null && counts.waiting > 0 && (queue === "today" || queue === "threats") && <p className="muted quick-waiting">
         {t(`${counts.waiting} look-alike names wait for VirusTotal's second answer. Those with a hit come here, the others are watched.`,
            `${counts.waiting} benzer isim VirusTotal'ın ikinci cevabını bekliyor. Uyarı çıkan buraya gelir, diğerleri izlenir.`)}</p>}
       <div className="quick-foot" hidden={queue === "bulk"}>
@@ -626,12 +641,6 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
           <span><kbd>N</kbd> {t("skip", "atla")}</span>
           <span><kbd>U</kbd> {t("undo", "geri al")}</span>
           <span><kbd>Z</kbd> {t("zoom", "büyüt")}</span>
-        </div>
-        <div className="row">
-          <button className="secondary btn-sm" onClick={() => void sample()}>{t("+20 AI Sample", "+20 YZ Örneği")}</button>
-          <button className="secondary btn-sm" title={t("From the categories with the fewest checks so far: measures each category, not the overall figure",
-                                                        "Şimdiye kadar en az kontrol edilen kategorilerden: her kategoriyi ölçer, genel oranı değil")}
-                  onClick={() => void sample(true)}>{t("+20 Balanced", "+20 Dengeli")}</button>
         </div>
       </div>
 
