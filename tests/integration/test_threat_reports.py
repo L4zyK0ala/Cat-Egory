@@ -1,5 +1,6 @@
 """Learning attacks from research, finding them in scans, and what visitors get to see (threats/reports.py, mobile.py)."""
 import json
+import time
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 
@@ -95,6 +96,37 @@ def test_a_host_many_sites_load_is_refused(engine, clean, monkeypatch):
         assert s.scalar(select(LearnedTrace.refused)) == "3 scanned sites load it"
         assert reports.matches(s, {"w.evil-kit.net"}) == []
         assert reports.unfit(s, "pages.dev") and reports.unfit(s, "abc.pages.dev") is None
+
+
+def test_a_publishers_file_brings_hundreds_of_names(engine, clean, monkeypatch):
+    lab = reports.Feed("confiant", "Confiant", "https://blog.confiant.com/feed", mobile=True, github=("Lab",))
+    monkeypatch.setattr(reports, "feeds", lambda: [lab])
+    page = PAGE + '<a href="https://github.com/Lab/IOC/tree/main/kit">list</a>'
+    names = [f"evil-{i}.net" for i in range(500)]
+
+    def get(url):
+        if "api.github.com" in url:
+            return json.dumps({"tree": [{"path": "kit/domains.csv", "type": "blob", "size": 9000}]}).encode()
+        return "\n".join(["www.evil-0.net", *names[1:], "google.com"]).encode()
+
+    def down(url):
+        raise OSError("down")
+
+    began = time.perf_counter()
+    with Session(engine) as s, s.begin():
+        site(s, "magaza.com.tr", "x.evil-0.net")
+        s.execute(update(ThirdPartyHost).values(registrable="evil-0.net"))
+        reports.collect(s, feed, now=NOW)
+        report = s.scalar(select(ThreatReport).where(ThreatReport.url == URL))
+        ask = model(delivery=[], lists=["F1"])
+        assert reports.read(s, report, lambda url: page, ask, down) == 0
+        assert report.status == "new" and report.error.startswith("ValueError: indicator files: OSError")
+        assert reports.read(s, report, lambda url: page, ask, get) == 500
+        assert s.scalar(select(LearnedTrace.refused).where(LearnedTrace.host == "google.com"))
+        assert reports.matches(s, {"x.evil-0.net"}) and len(s.scalars(select(ScanJob)).all()) == 1
+        report.status, report.attempts = "new", 2                                 # at last the article alone has to do
+        assert reports.read(s, report, lambda url: page, ask, down) == 500 and report.status == "read"
+    assert time.perf_counter() - began < 30
 
 
 def test_an_article_that_cannot_be_read_is_tried_three_times(engine, clean):
