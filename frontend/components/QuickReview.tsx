@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, getKey, postConfirmed } from "@/lib/client";
+import BulkConfirm from "./BulkConfirm";
 import CategoryCombo from "./CategoryCombo";
 import KeyGate from "./KeyGate";
 import { Screenshot } from "./ReviewQueue";
@@ -45,7 +46,12 @@ type Review = {
 };
 type Cat = { id: string; name: string; kind: string; is_group: boolean };
 type Action = "approve" | "set" | "reject" | "withdraw";
-type QueueKind = "categories" | "threats";
+type QueueKind = "today" | "bulk" | "categories" | "threats";
+type Counts = { today: number; target: number; done_today: number; categories: number; threats: number; bulk: number; waiting: number };
+
+/** "Is this dangerous?" cards; the others ask which category is right (classification/engine.py is_threat_candidate). */
+const isThreat = (reason: string) => ["brand_lookalike", "risk_claim", "threat_returned", "threat_page_changed", "community_threat"].includes(reason)
+  || reason.startsWith("lookalike_of:") || reason.startsWith("feed_listed:");
 
 function reasonText(t: T, reason: string, lookalikeOf?: string | null) {
   const reasons: Record<string, string> = {
@@ -67,6 +73,7 @@ function reasonText(t: T, reason: string, lookalikeOf?: string | null) {
     guard_sexual: t("EVREN's content-safety model sees sexual content — adult content?",
                     "EVREN içerik güvenliği modeli cinsel içerik görüyor — yetişkin içerik mi?"),
   };
+  if (reason.startsWith("feed_listed:")) return t(`on the threat list ${reason.slice(12)}`, `${reason.slice(12)} tehdit listesinde`);
   const target = reason.startsWith("lookalike_of:") ? reason.slice(13) : reason === "brand_lookalike" ? lookalikeOf : null;
   if (target) return t(`looks like ${target} — check for phishing`, `${target} taklidi gibi — oltalama mı bakın`);
   return reasons[reason] ?? reason.replaceAll("_", " ");
@@ -110,12 +117,13 @@ type Decided = { card: Review; queue: QueueKind };
 
 /** One review at a time, keyboard first: A approve, S choose a category, E add a secondary one, R reject, N skip,
  *  U take back the last decision, Z zoom screenshot. */
-function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue?: QueueKind }) {
+function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: QueueKind }) {
   const t = useT();
   const locale = useLocale();
   const [items, setItems] = useState<Review[]>([]);
   const [cats, setCats] = useState<Cat[]>([]);
-  const [counts, setCounts] = useState<{ categories: number; threats: number } | null>(null);
+  const [counts, setCounts] = useState<Counts | null>(null);
+  const [passed, setPassed] = useState(0);  // skipped cards: still open, so the next page starts after them
   const [loaded, setLoaded] = useState(false);
   const [done, setDone] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -141,47 +149,57 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   const next = items[1];
   const changed = current?.reason === "threat_page_changed";
 
-  // The queue comes in pages of BATCH, oldest first. When few cards are left the next page (after the last loaded
-  // card) is fetched in the background and appended, so the reviewer never has to reload the page. Skipped cards
-  // stay behind the cursor until the next full load.
-  const page = useRef<{ queue: QueueKind; after: number | null; end: boolean; busy: boolean }>(
-    { queue: initialQueue, after: null, end: false, busy: false });
+  // The queue comes in pages of BATCH, the most important first ("today": as many as the day's target leaves). When few
+  // cards are left the next page is fetched in the background and appended, so the reviewer never has to reload the
+  // page. Decided cards have left the queue on the server, so the next page starts after the loaded and skipped ones.
+  const page = useRef<{ queue: QueueKind; end: boolean; busy: boolean }>({ queue: initialQueue, end: false, busy: false });
+
+  const count = useCallback(async () => {
+    const o = await call<Counts>(api, "/api/v1/admin/review-counts");
+    if (o.ok) setCounts(o.data);
+  }, [api]);
+  /** One card more or less, in the tab counts, without asking the server. */
+  const tally = useCallback((reason: string, n: 1 | -1) => setCounts((c) => {
+    if (!c) return c;
+    const kind = isThreat(reason) ? "threats" : "categories";
+    return { ...c, [kind]: Math.max(0, c[kind] + n), today: Math.max(0, c.today + n), done_today: Math.max(0, c.done_today - n) };
+  }), []);
 
   const load = useCallback(async () => {
-    page.current = { queue, after: null, end: false, busy: true };
-    const [r, c, o] = await Promise.all([
-      call<ReviewPage>(api, `/api/v1/admin/reviews?limit=${BATCH}&queue=${queue}`),
+    page.current = { queue, end: false, busy: true };
+    void count();
+    setPassed(0);
+    if (queue === "bulk") { setItems([]); setLoaded(true); page.current.end = true; return; }  // BulkConfirm loads its own
+    const [r, c] = await Promise.all([
+      call<ReviewPage>(api, `/api/v1/admin/reviews?limit=${BATCH}&queue=${queue}&order=important`),
       call<{ items: Cat[] }>(api, "/api/v1/categories", { auth: false }),
-      call<{ reviews_categories: number; reviews_threats: number }>(api, "/api/v1/admin/overview"),
     ]);
     if (page.current.queue !== queue) return;  // switched queues meanwhile
     if (r.ok) {
       setItems(r.data.items);
-      page.current = { queue, after: r.data.items.at(-1)?.id ?? null, end: r.data.next_cursor == null, busy: false };
+      page.current = { queue, end: r.data.next_cursor == null, busy: false };
     } else {
       page.current.busy = false;
       setMsg({ ok: false, text: `${r.message} (${r.code})` });
     }
     if (c.ok) setCats(c.data.items);
-    if (o.ok) setCounts({ categories: o.data.reviews_categories, threats: o.data.reviews_threats });
     setLoaded(true);
-  }, [api, queue]);
+  }, [api, count, queue]);
 
   const more = useCallback(async () => {
     const at = page.current;
-    if (at.busy || at.end || at.after == null) return;
+    if (at.busy || at.end) return;
     at.busy = true;
-    const r = await call<ReviewPage>(api, `/api/v1/admin/reviews?limit=${BATCH}&queue=${at.queue}&cursor=${at.after}`);
+    const r = await call<ReviewPage>(api, `/api/v1/admin/reviews?limit=${BATCH}&queue=${at.queue}&order=important&skip=${items.length + passed}`);
     if (page.current !== at) return;  // a full load or a queue switch replaced this page meanwhile
     at.busy = false;
     if (!r.ok) { at.end = true; return; }  // try again on the next full load
-    at.after = r.data.items.at(-1)?.id ?? at.after;
     at.end = r.data.next_cursor == null;
     setItems((xs) => {
       const have = new Set(xs.map((x) => x.id));
       return [...xs, ...r.data.items.filter((x) => !have.has(x.id))];
     });
-  }, [api]);
+  }, [api, items.length, passed]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => { if (loaded && items.length <= REFILL_AT) void more(); }, [items.length, loaded, more]);
@@ -202,6 +220,7 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   }, [current?.id]);
 
   const advance = useCallback(() => setItems((xs) => xs.slice(1)), []);
+  const skip = useCallback(() => { advance(); setPassed((n) => n + 1); setMsg(null); }, [advance]);
 
   const toggleRisk = useCallback((id: string) => {
     setRisk((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -300,11 +319,11 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
       setMsg({ ok: true, text: `${current.domain}: ${verb}${extras}${action === "withdraw" ? "" : flags}` });
       if (res.ok) setDecided((xs) => [{ card: current, queue }, ...xs].slice(0, UNDO_DEPTH));
       setDone((d) => d + 1);
-      setCounts((c) => (c ? { ...c, [queue]: Math.max(0, c[queue] - 1) } : c));
+      tally(current.reason, -1);
       picker.current?.blur();
       advance();
     } else setMsg({ ok: false, text: `${res.message} (${res.code})` });
-  }, [advance, api, busy, changed, choice, current, name, note, queue, resolve, risk, secondary, t]);
+  }, [advance, api, busy, changed, choice, current, name, note, queue, resolve, risk, secondary, t, tally]);
 
   /** Take back the newest decision of this session: the domain goes back as it was and its card to the front. */
   const undoLast = useCallback(async () => {
@@ -327,9 +346,9 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
     }
     if (last.queue === queue) setItems((xs) => [last.card, ...xs.filter((x) => x.id !== last.card.id)]);
     setDone((d) => Math.max(0, d - 1));
-    setCounts((c) => (c ? { ...c, [last.queue]: c[last.queue] + 1 } : c));
+    tally(last.card.reason, 1);
     setMsg({ ok: true, text: `${last.card.domain}: ${t("decision taken back", "karar geri alındı")}` });
-  }, [api, busy, decided, queue, t]);
+  }, [api, busy, decided, queue, t, tally]);
 
   const sample = useCallback(async (byCategory = false) => {
     const r = await call<{ created: number }>(api, "/api/v1/admin/reviews/sample",
@@ -349,14 +368,14 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
       if (k === "a") { e.preventDefault(); void decide("approve"); }
       else if (k === "r") { e.preventDefault(); void decide("reject"); }
       else if (k === "w" && changed) { e.preventDefault(); void decide("withdraw"); }
-      else if (k === "n") { e.preventDefault(); advance(); setMsg(null); }
+      else if (k === "n") { e.preventDefault(); skip(); }
       else if (k === "s") { e.preventDefault(); picker.current?.focus(); }
       else if (k === "e") { e.preventDefault(); extraPicker.current?.focus(); }
       else if (k === "z" && current.has_screenshot) { e.preventDefault(); void openZoomForCurrent(); }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [advance, changed, current, decide, decided.length, openZoomForCurrent, undoLast, zoomSrc]);
+  }, [changed, current, decide, decided.length, openZoomForCurrent, skip, undoLast, zoomSrc]);
 
   async function copyDomain(d: string) {
     try { await navigator.clipboard.writeText(d); setCopied(true); setTimeout(() => setCopied(false), 1500); }
@@ -372,17 +391,18 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
       <div className="panel quick-toolbar">
         <div className="row">
           <div className="sub-tabs" role="group" aria-label={t("Queue", "Kuyruk")}>
-            <button type="button" aria-pressed={queue === "categories"} onClick={() => { setQueue("categories"); setMsg(null); }}>
-              {t("Category reviews", "Kategori incelemeleri")}{counts ? ` (${counts.categories})` : ""}
-            </button>
-            <button type="button" aria-pressed={queue === "threats"} onClick={() => { setQueue("threats"); setMsg(null); }}>
-              {t("Threat candidates", "Tehdit adayları")}{counts ? ` (${counts.threats})` : ""}
-            </button>
+            {([["today", t("Today", "Bugün"), counts?.today], ["bulk", t("Bulk confirm", "Toplu onay"), counts?.bulk],
+               ["threats", t("Threat candidates", "Tehdit adayları"), counts?.threats],
+               ["categories", t("Category reviews", "Kategori incelemeleri"), counts?.categories]] as const).map(([k, label, n]) => (
+              <button key={k} type="button" aria-pressed={queue === k} onClick={() => { setQueue(k); setMsg(null); }}>
+                {label}{n != null ? ` (${n})` : ""}
+              </button>))}
           </div>
         </div>
         <div className="quick-status" role="status">
           {msg ? <span className={msg.ok ? "ok" : "error"}>{msg.text}</span>
-            : <span className="muted"><b>{done}</b> {t("decided in this sitting", "karar, bu oturumda")}</span>}
+            : <span className="muted"><b>{done}</b> {t("decided in this sitting", "karar, bu oturumda")}
+                {counts && <> · {t("today", "bugün")} <b>{counts.done_today}</b>/{counts.target}</>}</span>}
           {decided.length > 0 && (
             <button type="button" className="secondary btn-sm" disabled={busy} onClick={() => void undoLast()}
                     title={t(`Take back the decision on ${decided[0].card.domain}`, `${decided[0].card.domain} kararını geri al`)}>
@@ -391,8 +411,13 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
           )}
         </div>
       </div>
-      {!current ? (
-        <div className="panel"><p style={{ margin: 0 }}>{queue === "threats" ? t("No threat candidates waiting. Parked look-alikes are watched automatically and come back here when their page changes.",
+      {queue === "bulk" ? <BulkConfirm api={api} reasonText={(r) => reasonText(t, r)} onChange={() => void count()} />
+      : !current ? (
+        <div className="panel"><p style={{ margin: 0 }}>{queue === "today" ? (counts && counts.threats + counts.categories > 0
+          ? t(`Today's list is done. ${counts.threats + counts.categories} more cards can wait; go on in the other tabs if you like.`,
+              `Bugünün listesi bitti. ${counts.threats + counts.categories} kart daha bekleyebilir; isterseniz diğer sekmelerden sürdürün.`)
+          : t("Nothing waits for you today.", "Bugün sizi bekleyen kart yok."))
+          : queue === "threats" ? t("No threat candidates waiting. Parked look-alikes are watched automatically and come back here when their page changes.",
                                                   "Bekleyen tehdit adayı yok. Park edilmiş taklitler otomatik izlenir, sayfaları değişince buraya geri gelir.")
           : t("Nothing left to review. Add a sample of published AI answers to verify them.", "İncelenecek bir şey kalmadı. Doğrulamak için yayımlanmış YZ cevaplarından örnek ekleyin.")}</p></div>
       ) : (
@@ -518,7 +543,7 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
               {changed && <div className="notice">{t("This site is flagged as a threat, and its page is clearly different from the previous scan. If the dangerous content is gone, withdraw the flag; phishing kits also show harmless pages to some visitors, so keep it when in doubt.",
                                                      "Bu site tehdit olarak işaretli ve sayfası önceki taramadan belirgin biçimde farklı. Tehlikeli içerik kalktıysa işareti kaldırın; oltalama kitleri bazı ziyaretçilere zararsız sayfa da gösterir, emin değilseniz işaret kalsın.")}</div>}
 
-              <details className="risk-box" key={current.id} open={isLookalike(current.reason) || current.reason === "threat_returned" || current.reason === "community_threat" || queue === "threats"}>
+              <details className="risk-box" key={current.id} open={isLookalike(current.reason) || current.reason === "threat_returned" || current.reason === "community_threat" || isThreat(current.reason)}>
                 <summary>
                   <span>{t("Confirm a Security Threat (Only with Evidence)", "Güvenlik Tehdidini Onayla (Yalnızca Kanıtla)")}</span>
                   {risk.length > 0 && <span className="badge danger">{risk.length} {t("selected", "seçili")}</span>}
@@ -579,7 +604,7 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
                 <button className="secondary" disabled={busy} onClick={() => decide("reject")}>
                   {changed ? t("Keep Flag", "İşaret Kalsın") : t("Reject", "Reddet")} <kbd>R</kbd>
                 </button>
-                <button className="secondary" disabled={busy} onClick={() => { advance(); setMsg(null); }}>
+                <button className="secondary" disabled={busy} onClick={skip}>
                   {t("Skip", "Atla")} <kbd>N</kbd>
                 </button>
               </div>
@@ -589,7 +614,10 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
         </div>
       )}
 
-      <div className="quick-foot">
+      {counts != null && counts.waiting > 0 && queue !== "categories" && <p className="muted quick-waiting">
+        {t(`${counts.waiting} look-alike names wait for VirusTotal's second answer. Those with a hit come here, the others are watched.`,
+           `${counts.waiting} benzer isim VirusTotal'ın ikinci cevabını bekliyor. Uyarı çıkan buraya gelir, diğerleri izlenir.`)}</p>}
+      <div className="quick-foot" hidden={queue === "bulk"}>
         <div className="quick-keys muted">
           <span><kbd>A</kbd> {t("approve", "onayla")}</span>
           <span><kbd>S</kbd> {t("category", "kategori")}</span>
@@ -622,6 +650,6 @@ function Quick({ api, initialQueue = "categories" }: { api: string; initialQueue
   );
 }
 
-export default function QuickReview({ api, initialQueue = "categories" }: { api: string; initialQueue?: QueueKind }) {
+export default function QuickReview({ api, initialQueue = "today" }: { api: string; initialQueue?: QueueKind }) {
   return <KeyGate api={api}>{() => <Quick api={api} initialQueue={initialQueue} />}</KeyGate>;
 }

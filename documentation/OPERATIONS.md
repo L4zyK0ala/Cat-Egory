@@ -128,6 +128,7 @@ $DC exec api python -m backend.cli retry-infra-failures --yes
 | `category.classify.community_opinions` | 15 min | the model's opinion on up to 10 pending category submissions, for the moderator |
 | `category.threats.sgb_check` | 1 h | up to 30 threat domains checked against the national SGB/USOM list (internal; `THREATS.md`) |
 | `category.threats.virustotal_check` | 15 min | up to 4 threat domains looked up on VirusTotal; off without `CATEGORY_VIRUSTOTAL_API_KEY` (internal; `THREATS.md`) |
+| `category.maintenance.distill_queue` | 15 min | closes the open reviews a measured rule answers; off without `CATEGORY_QUEUE_DISTILL=true` ("Distilling the queue") |
 | `ct-watch` (service, not Celery) | continuous | certificate names → brand look-alikes → priority-3 scans |
 | `category.maintenance.provider_health` | 5 min | configuration-level AI provider check (no paid call) |
 
@@ -527,6 +528,41 @@ detector), opens the task again and writes `review.undo`. Refused (409) for some
 (`not_yours`), after 24 hours (`too_old`), when anything touched the domain since (`changed_since`: other category
 rows, fields, those threat records, or another review of the domain opened or decided) and for decisions made before
 2026-12-04 (`no_record`). Feeds follow at the next hourly build.
+
+### Distilling the queue
+
+Measured on 2026-12-30 over 15,015 decisions: 3,064 reviews were open, about 455 came a day, and most repeated a question
+that is always answered the same way. `classification/distill.py` sorts the open reviews; with
+`CATEGORY_QUEUE_DISTILL=true` (default off) the worker closes these every 15 minutes:
+
+| Rule | Closed when | People's decisions since 2026-12-07 |
+|---|---|---|
+| `clean_name` | a certificate-log look-alike, but the model claims no threat, our detector found nothing, VirusTotal is clean **also 48 hours later**, the brand is not a word of the host, no free hosting. Category published from 0.90, else the site is watched weekly | 14 of 592 flagged, 11 only "suspicious" |
+| `restricted` | the model says illegal gambling, adult or piracy (≥ 0.50) and saw the page; no threat claim, or only "suspicious" with a clean VirusTotal answer. Category published | 0 of 1,003 categories changed, 9 flagged |
+| `repeat` | a person flagged the site, the re-scan claims a threat again, same main category. The flag stays | 121 of 123 flagged again |
+| `mirror` | parked mirror of a betting family with a betting name and a claim from the name only | 49 of 57 labelled as the rule does |
+| `emptied` | a flagged site's page is now parked. The flag stays | 17 of 18 kept |
+| `unranked` | an unsure answer about a site outside the top 10,000, not .tr, not asked about by visitors. Nothing is published; next scan in 30 days, or a person once three visitors ask on one day | 239 of 2,101 categories changed |
+
+No rule sets a threat flag. Text aimed at classifiers, community reports, detector hits and answers against a person's
+category always stay with a person. A closed review is `skipped` with the note `distilled: <rule>`; each run writes one
+`reviews.distill` audit row with the names. Look first, then act:
+
+```bash
+$DC exec api python -m backend.cli distill-queue                     # dry run: counts by rule
+$DC exec api python -m backend.cli distill-queue --list clean_name   # every name of one rule
+$DC exec api python -m backend.cli distill-queue --yes               # close them now
+```
+
+VirusTotal is asked about waiting look-alikes before it is asked again about old threats
+(`threats/listings.py` `due`): the free quota does not cover a 72-hour cycle of every confirmed threat. A look-alike
+without a second answer after 14 days goes to a person.
+
+What is left is shown in Quick Review: **Today** (`CATEGORY_REVIEW_DAILY_TARGET`, 50 cards a day, the riskiest first, two
+threat candidates to one category review), **Bulk confirm** (kinds people flagged 675 of 682 times: list-named pages
+VirusTotal also knows, concrete threat claims about real pages; twelve to a page with screenshots, each its own undoable
+decision, popular and official sites refused), and the two full queues. `GET /api/v1/admin/review-counts` has the numbers.
+Measure again before widening a rule.
 
 ### Illegal-betting mirrors without review
 

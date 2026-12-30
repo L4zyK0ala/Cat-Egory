@@ -9,7 +9,7 @@ import { AdminGate, type Me } from "./KeyGate";
 import LanguageSwitch from "./LanguageSwitch";
 import { useLocale, useT } from "./LocaleProvider";
 
-type Counts = { reviews_categories: number; reviews_threats: number; moderation_pending: number; usom_pending: number;
+type Counts = { reviews_categories: number; reviews_threats: number; reviews_today: number; moderation_pending: number; usom_pending: number;
   abuse_drafts: number; mobile_waiting: number };
 type Item = { href: string; en: string; tr: string; icon: string; count?: (c: Counts) => number; urgent?: (c: Counts) => boolean;
   short?: [string, string]; words?: string };
@@ -33,7 +33,7 @@ const ICONS = {
 
 const WORK: Item[] = [
   { href: "/admin", en: "Overview", tr: "Genel bakış", icon: ICONS.home, short: ["Overview", "Genel"], words: "scan queue tarama kuyrugu ekle add" },
-  { href: "/admin/reviews", en: "Review", tr: "İnceleme", icon: ICONS.review, count: (c) => c.reviews_categories + c.reviews_threats,
+  { href: "/admin/reviews", en: "Review", tr: "İnceleme", icon: ICONS.review, count: (c) => c.reviews_today,
     urgent: (c) => c.reviews_threats > 0, words: "kategori category tehdit threat" },
   { href: "/admin/moderation", en: "Moderation", tr: "Moderasyon", icon: ICONS.people, count: (c) => c.moderation_pending,
     words: "topluluk community" },

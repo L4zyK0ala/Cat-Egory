@@ -233,6 +233,25 @@ def second_opinion(self, task_id: int) -> str | None:
     return outcome
 
 
+def run_distill(settings: Settings, *, dry_run: bool = False) -> dict[str, list[str]]:
+    """Close the open reviews a measured rule answers (classification/distill.py), or with ``dry_run`` only say which."""
+    from classification import distill
+
+    taxonomy = load_taxonomy(settings.taxonomy_path) if settings.taxonomy_path else default_taxonomy()
+    return distill.run(session_factory(), policy=policy_from(settings), taxonomy=taxonomy,
+                       recheck_days=settings.lookalike_recheck_days, dry_run=dry_run)
+
+
+@celery_app.task(name="category.maintenance.distill_queue", ignore_result=True, soft_time_limit=780, time_limit=840)
+def distill_queue() -> dict[str, int] | None:
+    settings = get_settings()
+    if not settings.queue_distill:
+        return None
+    counts = {rule: len(names) for rule, names in run_distill(settings).items()}
+    log.info("review queue distilled", extra=counts)
+    return counts
+
+
 def scan_result_for_job(session: Session, job_id: str) -> int | None:
     import uuid
 

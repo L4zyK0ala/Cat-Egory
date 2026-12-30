@@ -4,7 +4,8 @@ Most sites look the same a month later, and once the free period of the AI provi
 A scheduled re-scan may keep the domain's current answer when all of this holds; anything else asks the model:
 
 * the scan is a scheduled one (manual, community, import and admin re-scans always ask),
-* the domain is published (classified or verified) and has no active threat record, is not a look-alike candidate,
+* the domain is published (classified or verified) and has no active threat record, is not a look-alike candidate
+  (unless its last review was closed as a harmless name, classification/distill.py),
 * the newest AI answer about the domain is valid, confident (auto-publish level), asked for no person, claims no risk,
   found no injection attempt, gave the domain's current main category and is younger than
   ``reclassify_unchanged_days`` (so prompt and model improvements still reach old answers),
@@ -13,7 +14,8 @@ A scheduled re-scan may keep the domain's current answer when all of this holds;
 A page that was only compared with an older crawler that did not record fingerprints always reaches the model again.
 
 Answers that published nothing are not repeated either (``repeat_wait``): when the model was unsure about a page
-(below ``confidence_human_review``, no risk claimed) or called a watched look-alike plainly parked, a scheduled
+(below ``confidence_human_review``, no risk claimed), called a watched look-alike plainly parked, or the queue's
+rules found a look-alike's name harmless (classification/distill.py ``clean_name``), a scheduled
 re-scan that finds the same page waits instead of asking again. The model gave that answer to that page; asking
 daily only bought the same answer. An unsure page waits longer each time (twice the age of the answer, 3 to 30
 days); a parked look-alike keeps its weekly check, since its page turning into a copy of the brand is what matters,
@@ -51,6 +53,7 @@ def _host(url: str | None) -> str | None:
 def kept_answer(session: Session, scan: ScanResult, job: ScanJob, domain: Domain, *, policy: ConfidencePolicy,
                 every_days: int, now: datetime) -> AIPrediction | None:
     """The AI answer this scan keeps without asking the model, or None when the model has to be asked."""
+    from .distill import cleared_name
     from .engine import lookalike_reason, prediction_has_injection
 
     if every_days <= 0 or job.reason != ScanReason.SCHEDULED or not scan.content_fingerprint:
@@ -67,7 +70,9 @@ def kept_answer(session: Session, scan: ScanResult, job: ScanJob, domain: Domain
         return None
     if not same_page(session.get(ScanResult, last.scan_result_id), scan) or _threatened(session, domain):
         return None
-    if prediction_has_injection(session, last.id) or lookalike_reason(session, domain) is not None:
+    if prediction_has_injection(session, last.id):
+        return None
+    if lookalike_reason(session, domain) is not None and not cleared_name(session, domain):
         return None
     return last
 
@@ -117,6 +122,7 @@ def repeat_wait(session: Session, scan: ScanResult, job: ScanJob, domain: Domain
                 every_days: int, lookalike_recheck_days: int, now: datetime) -> tuple[AIPrediction, int] | None:
     """(the earlier answer, days until the next check) when a scheduled re-scan finds the same page the model was
     unsure about, or called a parked look-alike, last time; None when the model has to be asked."""
+    from .distill import cleared_name
     from .engine import lookalike_reason, parked_check, prediction_has_injection
 
     if every_days <= 0 or job.reason != ScanReason.SCHEDULED or not scan.content_fingerprint:
@@ -130,10 +136,13 @@ def repeat_wait(session: Session, scan: ScanResult, job: ScanJob, domain: Domain
             or prediction_has_injection(session, last.id)):
         return None
     if lookalike_reason(session, domain) is not None:
-        # watched (not sent to a person) because the page was parked: the same page is still parked
-        if domain.classification_status != ClassificationStatus.REANALYZE or parked_check(
-                primary=last.primary_category_id, confidence=float(last.confidence) if last.confidence else None,
-                risk=last.risk_flags, injection=False, policy=policy) not in ("parked", "second_opinion"):
+        # watched (not sent to a person) because the page was parked or the queue's rule found only the name alike
+        # (classification/distill.py): the same page is still that
+        if domain.classification_status != ClassificationStatus.REANALYZE:
+            return None
+        if parked_check(primary=last.primary_category_id, confidence=float(last.confidence) if last.confidence else None,
+                        risk=last.risk_flags, injection=False, policy=policy) not in ("parked", "second_opinion") \
+                and not cleared_name(session, domain):
             return None
         return last, lookalike_recheck_days
     if not unsure(last, policy):

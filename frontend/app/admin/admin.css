@@ -104,6 +104,24 @@ button.admin-find.secondary { display: flex; align-items: center; gap: 9px; widt
 .quick-actions { position: sticky; bottom: 0; display: flex; flex-wrap: wrap; gap: 8px; margin: 14px -20px -18px; padding: 12px 20px 16px;
   background: var(--panel); border-top: 1px solid var(--line); border-radius: 0 0 var(--radius) 0; z-index: 2; }
 .quick-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.quick-foot[hidden] { display: none; }
+.quick-waiting { margin: 0; font-size: 13px; }
+/* bulk confirm: candidates side by side, one button for the page, always in reach */
+.bulk-lead { margin: 4px 2px; max-width: 80ch; font-size: 14.5px; }
+.bulk-status { justify-content: flex-start; } .bulk-status:empty { display: none; }
+.bulk-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; }
+.bulk-card { display: flex; flex-direction: column; gap: 9px; margin: 0; padding: 14px; min-width: 0; }
+.bulk-card.off { opacity: .6; } .bulk-card.off .risk-pills { visibility: hidden; }
+.bulk-pick { display: flex; align-items: flex-start; gap: 9px; font-weight: 700; word-break: break-all; cursor: pointer; }
+.bulk-pick input { flex: none; width: 19px; height: 19px; margin: 1px 0 0; accent-color: var(--red); }
+.bulk-shot { height: 190px; overflow: hidden; border-radius: 12px; background: var(--beige); }
+.bulk-shot > p { display: grid; place-items: center; height: 100%; margin: 0; }
+.bulk-shot img.shot { width: 100%; height: 190px; object-fit: cover; object-position: top; }
+.bulk-title, .bulk-says { margin: 0; font-size: 13px; overflow-wrap: anywhere; }
+.bulk-says { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.bulk-card .risk-pills { margin: 0; } .bulk-card .risk-pill { padding: 3px 9px; font-size: 12px; }
+.bulk-foot { margin-top: auto; }
+.bulk-actions { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0 14px; background: var(--bg); }
 @media (hover: none) { .admin-shell kbd, .quick-keys { display: none; } }
 
 .quick-actions button { padding: 8px 10px; font-size: 14px; }
@@ -275,6 +293,7 @@ button.link { padding: 4px 0; border: 0; background: none; color: var(--red-deep
   .quick-actions { position: fixed; z-index: 25; inset: auto 0 var(--bar); margin: 0; padding: 9px 12px; flex-wrap: nowrap; gap: 6px;
     border-radius: 0; box-shadow: 0 -8px 20px rgba(42, 30, 26, .1); }
   .quick-actions button { flex: 1 1 auto; min-height: 46px; padding: 6px 8px; font-size: 14px; line-height: 1.15; }
+  .bulk-actions { bottom: var(--bar); } .bulk-actions button { flex: 1 1 auto; min-height: 46px; }
 
   .stat { padding: 14px 16px; } .stats { grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
   .stats:has(.with-ring) { grid-template-columns: minmax(0, 1fr); } .stat .spark { display: none; }

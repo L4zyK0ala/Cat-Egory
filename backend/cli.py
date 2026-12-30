@@ -309,6 +309,30 @@ def _lookalike_verdicts(session: Session):
             yield task, pred, lookalike_verdict(session, task, pred, policy)
 
 
+DISTILL_WORDS = {
+    "repeat": "a person flagged it before, same page kind: the flag stays",
+    "restricted": "gambling, adult or piracy: the category is published",
+    "mirror": "parked mirror of a betting family: labelled by the mirror rule",
+    "clean_name": "only the name looks alike, all checks clean: watched, not asked",
+    "emptied": "flagged and now parked or empty: the flag stays",
+    "unranked": "unsure answer about a little-known site: waits, not published",
+    "reopened": "waited, and visitors asked about it: open again",
+    "wait": "waits for VirusTotal's second answer, not shown",
+    "bulk": "for a person, on the bulk screen",
+    "card": "for a person, one by one",
+}
+
+
+def distill_text(result: dict[str, list[str]], *, dry_run: bool, listed: str | None = None) -> str:
+    if listed:
+        return "\n".join(result.get(listed, [])) or f"nothing under {listed!r}; rules: {', '.join(DISTILL_WORDS)}"
+    lines = ["dry run, nothing changed:" if dry_run else "done:"]
+    for rule, names in result.items():
+        shown = f"   e.g. {', '.join(names[:3])}" if names else ""
+        lines.append(f"  {rule:11} {len(names):5}  {DISTILL_WORDS.get(rule, '')}{shown}")
+    return "\n".join(lines)
+
+
 def triage_lookalikes(session: Session, *, dry_run: bool = False) -> tuple[list[str], dict[str, int]]:
     """Close open look-alike reviews whose page the model calls parked with auto-approve confidence and no risk
     beyond the name (the rule new classifications follow, classification.engine.parked_check). The domains stay
@@ -569,6 +593,12 @@ def main(argv: list[str] | None = None) -> int:
                             "(classification.engine.mirror_rule)")
     p.add_argument("--yes", action="store_true", help="really publish them (default is a dry run)")
 
+    p = sub.add_parser("distill-queue",
+                       help="close the open reviews a measured rule answers and show what is left for a person "
+                            "(classification/distill.py); the worker does it every 15 minutes with CATEGORY_QUEUE_DISTILL")
+    p.add_argument("--yes", action="store_true", help="really close them (default is a dry run)")
+    p.add_argument("--list", metavar="RULE", help="dry run: name every domain of one rule")
+
     p = sub.add_parser("sgb-check",
                        help="check threat domains against the national SGB/USOM list now (run in the worker)")
     p.add_argument("--limit", type=int, default=30, help="domains to ask about (default 30, max 200)")
@@ -776,6 +806,11 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{'published' if args.yes else 'dry run: would publish'} {sum(counts.values())} mirrors: "
                       f"AI said illegal-gambling {counts.get('ai', 0)}, parked with a betting name {counts.get('parked', 0)}, "
                       f"behind a decoy {counts.get('decoy', 0)}, published as their decoy {counts.get('decoy_published', 0)}")
+            elif args.command == "distill-queue":
+                from backend.app.classify_tasks import run_distill
+
+                print(distill_text(run_distill(get_settings(), dry_run=not args.yes), dry_run=not args.yes,
+                                   listed=args.list))
             elif args.command == "suggest-robots-blocked":
                 names = suggest_robots_blocked(session, dry_run=not args.yes)
                 verb = "asked about" if args.yes else "dry run: would ask about"

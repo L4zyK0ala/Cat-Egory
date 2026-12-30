@@ -54,6 +54,7 @@ celery_app.conf.update(
         "artifacts-purge": {"task": "category.maintenance.purge_artifacts", "schedule": 3600.0, "options": {"expires": 3000}},
         "scan-schedule": {"task": "category.scan.schedule", "schedule": 300.0},
         "feeds-build": {"task": "category.feeds.build", "schedule": 3600.0},
+        "queue-distill": {"task": "category.maintenance.distill_queue", "schedule": 900.0, "options": {"expires": 800}},
         # every ten minutes on the clock, so a run is easy to find in the logs; it keeps IN_FLIGHT probes going
         "adtech-auto": {"task": "category.maintenance.adtech_auto", "schedule": crontab(minute="*/10"),
                         "options": {"expires": 500}},

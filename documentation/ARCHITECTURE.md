@@ -140,7 +140,9 @@ Sensitive categories (`classification/confidence.py` `SENSITIVE`): adult content
 piracy, alcohol, tobacco, weapons, illegal drugs, violence, hate, banking, finance and government. The 0.80 for the
 rest comes from a calibration against people's decisions (2026-11-20, `backend.cli calibration`;
 `CATEGORY_CONFIDENCE_AUTO_APPROVE_ORDINARY`). Between 0.70 and the threshold a second, different model must agree
-before anything is applied; without one the domain goes to review. Injection signals, risk claims and model-requested review always go to a person, and
+before anything is applied; without one the domain goes to review. Injection signals, risk claims and model-requested review open a review task; measured
+rules may close some of those (`classification/distill.py`, OPERATIONS.md "Distilling the queue"), never one with an
+injection signal and never by flagging a threat. The
 AI never overrides a human or community decision (a disagreement opens a review task).
 
 The thresholds live in configuration (`CATEGORY_CONFIDENCE_*`), not in code paths, and the docs

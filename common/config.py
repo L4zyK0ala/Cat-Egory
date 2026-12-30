@@ -280,6 +280,10 @@ class Settings(BaseSettings):
     ct_mirror_max_per_hour: int = Field(
         default=15, ge=0, description="numbered mirror domains queued per hour at routine priority (0 = off)")
     lookalike_recheck_days: int = Field(default=7, ge=1, description="re-check interval for parked look-alikes")
+    # The review queue (classification/distill.py)
+    queue_distill: bool = Field(default=False, description="close the open reviews a measured rule answers (every 15 "
+                                "minutes); off: every review waits for a person")
+    review_daily_target: int = Field(default=50, ge=1, le=500, description="cards on the reviewer's list for today")
     # cross-check with the national malicious-address list (threats/sgb.py); internal use only
     sgb_check_enabled: bool = True
     sgb_check_batch: int = Field(default=30, ge=1, le=200, description="domains asked per hourly run")

@@ -15,7 +15,7 @@ often not seen such a domain yet. One vendor alone can be a false alarm.
 from __future__ import annotations
 
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from urllib.parse import quote
 
 import httpx
@@ -29,6 +29,9 @@ GUI = "https://www.virustotal.com/gui/domain/{domain}"
 USER_AGENT = "Cat-Egory threat cross-check (internal; https://github.com/L4zyK0ala/Cat-Egory)"
 MAX_ENGINES = 20
 FLAGGING = ("malicious", "suspicious")
+# Vendors list a new phishing page hours or days after its certificate: a look-alike's first answer proves nothing, so it
+# is asked about again once its review is this old (classification/distill.py ``clean_name`` needs that answer).
+SECOND_LOOK = timedelta(hours=48)
 
 
 def summary(payload: dict) -> dict | None:
@@ -70,4 +73,4 @@ def client(api_key: str) -> httpx.Client:
 def check(session: Session, fetch: listings.Fetch, *, limit: int, max_age_hours: int = 72, pause: float = 16.0,
           **kw: Callable | bool) -> dict:
     return listings.check(session, SOURCE, fetch, is_listed=is_listed, limit=limit, max_age_hours=max_age_hours,
-                          pause=pause, **kw)
+                          pause=pause, second_look=SECOND_LOOK, **kw)

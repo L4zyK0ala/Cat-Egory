@@ -34,6 +34,8 @@ type AddResult = {
 type Overview = {
   reviews_categories: number;
   reviews_threats: number;
+  reviews_today: number;
+  reviews_bulk: number;
   moderation_pending: number;
   usom_pending: number;
   usom_unchecked: number;
@@ -52,8 +54,10 @@ function Work({ o }: { o: Overview }) {
   const locale = useLocale();
   const n = (v: number) => v.toLocaleString(intl(locale));
   const jobs: { href: string; count: number; name: string; what: string; urgent?: boolean }[] = [
-    { href: "/admin/reviews?queue=threats", count: o.reviews_threats, urgent: true, name: t("Threat candidates", "Tehdit adayları"),
-      what: t("Look-alikes and pages the model calls dangerous", "Taklitler ve modelin tehlikeli dediği sayfalar") },
+    { href: "/admin/reviews", count: o.reviews_today, urgent: true, name: t("Today's reviews", "Bugünün incelemeleri"),
+      what: t(`The most important of ${n(o.reviews_threats + o.reviews_categories)} open cards`, `Açık ${n(o.reviews_threats + o.reviews_categories)} kartın en önemlileri`) },
+    { href: "/admin/reviews?queue=bulk", count: o.reviews_bulk, name: t("Bulk confirm", "Toplu onay"),
+      what: t("Nearly certain threats, twelve on a page", "Neredeyse kesin tehditler, sayfada on iki tane") },
     { href: "/admin/threats", count: o.usom_pending, urgent: true, name: t("Report to USOM", "USOM'a bildirilecek"),
       what: o.usom_unchecked > 0 ? t(`${n(o.usom_unchecked)} more wait for the list check`, `${n(o.usom_unchecked)} alan adı daha liste kontrolünü bekliyor`)
         : t("Confirmed threats the national list lacks", "Ulusal listede olmayan onaylı tehditler") },
@@ -63,8 +67,6 @@ function Work({ o }: { o: Overview }) {
       what: t("Reports and suggestions from visitors", "Ziyaretçi bildirimleri ve önerileri") },
     { href: "/admin/abuse", count: o.abuse_drafts, name: t("Abuse reports", "Kötüye kullanım bildirimleri"),
       what: t("Drafts ready for you to send", "Göndermenizi bekleyen taslaklar") },
-    { href: "/admin/reviews", count: o.reviews_categories, name: t("Category reviews", "Kategori incelemeleri"),
-      what: t("Answers the model was not sure about", "Modelin emin olamadığı cevaplar") },
   ];
   const waiting = jobs.reduce((a, j) => a + j.count, 0);
   return (

@@ -12,7 +12,6 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from classification.engine import threat_candidate
 from common.config import get_settings
 from common.domains import DomainError, normalize_domain
 from common.timeutil import local_midnight
@@ -37,6 +36,7 @@ from ..security import SCOPES
 from ..services import scans as scan_service
 from ..services.domains import AddResult, add_domains, get_source, queue_scans
 from ..services.imports import ImportFileError, parse_upload
+from .reviews import queue_counts
 
 router = APIRouter(prefix="/api/v1/admin", tags=["admin"], dependencies=[Depends(rate_limit("write"))])
 
@@ -148,6 +148,8 @@ def whoami(principal: Principal = Depends(get_principal)) -> WhoAmI:
 class OverviewOut(BaseModel):
     reviews_categories: int
     reviews_threats: int
+    reviews_today: int = 0
+    reviews_bulk: int = 0
     moderation_pending: int
     usom_pending: int
     usom_unchecked: int
@@ -165,12 +167,7 @@ def overview(principal: Principal = Depends(get_principal), session: Session = D
         raise ApiError(403, "insufficient_scope", "admin or moderator scope required")
     settings = get_settings()
     today_start = local_midnight(datetime.now(UTC), settings.app_utc_offset_hours)
-    reviews_threats = session.scalar(
-        select(func.count(ReviewTask.id)).where(ReviewTask.status == ReviewStatus.OPEN, threat_candidate())
-    ) or 0
-    reviews_categories = session.scalar(
-        select(func.count(ReviewTask.id)).where(ReviewTask.status == ReviewStatus.OPEN, ~threat_candidate())
-    ) or 0
+    reviews = queue_counts(session)
     moderation_pending = session.scalar(
         select(func.count(CommunitySubmission.id)).where(CommunitySubmission.status == ModerationStatus.PENDING)
     ) or 0
@@ -182,8 +179,10 @@ def overview(principal: Principal = Depends(get_principal), session: Session = D
     ) or 0
     usom_counts = usom.queue(session, "pending", limit=1)["counts"]
     return OverviewOut(
-        reviews_categories=reviews_categories,
-        reviews_threats=reviews_threats,
+        reviews_categories=reviews.categories,
+        reviews_threats=reviews.threats,
+        reviews_today=reviews.today,
+        reviews_bulk=reviews.bulk,
         moderation_pending=moderation_pending,
         usom_pending=usom_counts.get("pending", 0),
         usom_unchecked=usom_counts.get("unchecked", 0),

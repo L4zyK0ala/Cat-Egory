@@ -65,6 +65,11 @@ release may contain breaking changes.
   "The site is dangerous (phishing, scam, malware…)".
 
 ### Admin
+- **The review queue is distilled.** Most cards repeated a question people always answer the same way. Six rules, each
+  measured on past decisions, now close those reviews every 15 minutes (`CATEGORY_QUEUE_DISTILL=true`, off by default;
+  `backend.cli distill-queue` shows first what they would do); none of them sets a threat flag. The rest comes as a
+  "Today" list of 50 cards, the riskiest first, and a "Bulk confirm" screen for the kinds people flag 99 % of the time,
+  with screenshots and an undo. VirusTotal is asked a second time about new look-alikes, 48 hours after the first.
 - **A new frame for the admin panel.** Wide screens get a sidebar and use their whole width; phones get a bar at the
   bottom (the wrapped row of ten links took a third of the screen) with the other pages behind "Menu". Both show live
   counts of the work that waits, updated after each decision. **Ctrl/⌘ K** goes to any page, opens a domain's page or

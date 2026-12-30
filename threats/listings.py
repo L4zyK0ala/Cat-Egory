@@ -25,9 +25,12 @@ log = logging.getLogger("category.threats.listings")
 Fetch = Callable[[str], list[dict]]
 
 
-def due(session: Session, source: str, *, max_age_hours: int, limit: int) -> list[Domain]:
+def due(session: Session, source: str, *, max_age_hours: int, limit: int,
+        second_look: timedelta | None = None) -> list[Domain]:
     """Domains worth asking about: an active domain-scoped threat record (any source) or an open
-    threat-candidate review; not checked by ``source`` within ``max_age_hours``. Never checked first."""
+    threat-candidate review; not checked by ``source`` within ``max_age_hours``. Never checked first, then, with
+    ``second_look``, look-alikes whose review is that old and whose answer is not (classification/distill.py waits for
+    it: behind thousands of confirmed threats their turn would come weeks later)."""
     has_threat = exists(select(ThreatIntelligence.id).where(ThreatIntelligence.domain_id == Domain.id,
                                                            ThreatIntelligence.is_active, domain_scoped()))
     candidate = exists(select(ReviewTask.id).where(ReviewTask.domain_id == Domain.id,
@@ -35,11 +38,19 @@ def due(session: Session, source: str, *, max_age_hours: int, limit: int) -> lis
     stale = datetime.now(UTC) - timedelta(hours=max_age_hours)
     checked = (select(ExternalListing.domain_id, ExternalListing.checked_at)
                .where(ExternalListing.source == source).subquery())
+    wanted = [checked.c.checked_at.is_(None), checked.c.checked_at < stale]
+    order = [checked.c.checked_at.is_not(None)]  # never checked first
+    if second_look is not None:
+        again = exists(select(ReviewTask.id).where(
+            ReviewTask.domain_id == Domain.id, ReviewTask.status == ReviewStatus.OPEN,
+            ReviewTask.reason == "brand_lookalike", ReviewTask.created_at <= datetime.now(UTC) - second_look,
+            checked.c.checked_at < ReviewTask.created_at + second_look))
+        wanted.append(again)
+        order.append(again.desc())
     return list(session.scalars(
         select(Domain).outerjoin(checked, checked.c.domain_id == Domain.id)
-        .where(Domain.is_active, or_(has_threat, candidate),
-               or_(checked.c.checked_at.is_(None), checked.c.checked_at < stale))
-        .order_by(checked.c.checked_at.asc().nulls_first(), Domain.id).limit(limit)))
+        .where(Domain.is_active, or_(has_threat, candidate), or_(*wanted))
+        .order_by(*order, checked.c.checked_at, Domain.id).limit(limit)))
 
 
 def save(session: Session, source: str, domain_id: int, *, listed: bool, matches: list[dict]) -> None:
@@ -58,12 +69,14 @@ def latest(session: Session, source: str, domain_ids: set[int]) -> dict[int, Ext
 
 
 def check(session: Session, source: str, fetch: Fetch, *, is_listed: Callable[[list[dict]], bool], limit: int,
-          max_age_hours: int, pause: float, sleep: Callable[[float], None] = time.sleep, commit_each: bool = False,
+          max_age_hours: int, pause: float, second_look: timedelta | None = None,
+          sleep: Callable[[float], None] = time.sleep, commit_each: bool = False,
           progress: Callable[[str, list[dict]], None] | None = None) -> dict:
     """Ask about due domains. Stops at the first network or API error, a used-up quota included (the rest waits
     for the next run). ``commit_each``: write every answer at once (nothing is held while waiting for the API)."""
     counts = {"checked": 0, "listed": 0, "errors": 0}
-    domains = [(d.id, d.normalized_domain) for d in due(session, source, max_age_hours=max_age_hours, limit=limit)]
+    domains = [(d.id, d.normalized_domain) for d in due(session, source, max_age_hours=max_age_hours, limit=limit,
+                                                              second_look=second_look)]
     if commit_each:
         session.commit()
     for i, (domain_id, name) in enumerate(domains):

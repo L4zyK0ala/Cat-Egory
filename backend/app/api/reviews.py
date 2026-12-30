@@ -10,7 +10,7 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.orm import Session
 
 from ai_providers.registry import available
-from classification import calibration
+from classification import calibration, distill
 from classification.confidence import SENSITIVE
 from classification.engine import (
     BRAND_WATCH_SOURCE,
@@ -23,6 +23,7 @@ from classification.engine import (
 from classification.taxonomy import default_taxonomy
 from common.config import get_settings
 from common.domains import DomainError, normalize_domain
+from common.timeutil import local_midnight
 from database.models import (
     AIPrediction,
     AssignmentOrigin,
@@ -121,6 +122,8 @@ class ReviewOut(BaseModel):
                                         "(candidates only, threats/feeds.py); internal")
     detector: DetectorOut | None = Field(default=None, description="our page-proof detector's newest verdict")
     related_threats: list[dict] = Field(default_factory=list, description="confirmed threats sharing content/IP/NS")
+    suggested_risk: list[str] = Field(default_factory=list, description="bulk queue only: the threat types the "
+                                      "bulk screen starts with (a suggestion; the reviewer confirms)")
     community_reports: list[str] = Field(default_factory=list, description=(
         "what visitors wrote in the reports a moderator sent to threat review (newest first, plain text): for the "
         "reviewer only, never shown to the model"))
@@ -210,14 +213,85 @@ def _detector(session: Session, domain_id: int) -> DetectorOut | None:
     return DetectorOut(rule=row.rule, positive=row.positive, signals=row.signals, created_at=row.created_at) if row else None
 
 
-@router.get("/reviews", response_model=ReviewPage, summary="Review queue (oldest first)")
+def _distilled(session: Session) -> dict[str, list[distill.Card]]:
+    from ..classify_tasks import policy_from
+
+    settings = get_settings()
+    return distill.sort_queue(session, policy_from(settings), distill=settings.queue_distill)
+
+
+def cards_done_today(session: Session) -> int:
+    """Reviews decided one by one today (Türkiye time): what counts towards the daily list."""
+    settings = get_settings()
+    return session.scalar(select(func.count()).select_from(ReviewTask).where(
+        ReviewTask.status == ReviewStatus.DONE,
+        ReviewTask.decided_at >= local_midnight(datetime.now(UTC), settings.app_utc_offset_hours),
+        func.coalesce(ReviewTask.decision_note, "") != distill.BULK_NOTE)) or 0
+
+
+class QueueCounts(BaseModel):
+    today: int = Field(description="cards left on today's list")
+    target: int = Field(description="cards a day (CATEGORY_REVIEW_DAILY_TARGET)")
+    done_today: int
+    categories: int
+    threats: int
+    bulk: int = Field(description="candidates to confirm on the bulk screen")
+    waiting: int = Field(description="look-alikes waiting for VirusTotal's second answer (not shown)")
+    settling: int = Field(description="answered by a rule, closed within minutes")
+
+
+@router.get("/review-counts", response_model=QueueCounts, summary="How the open reviews divide")
+def review_counts(_: Principal = Depends(require("reviews:write")), session: Session = Depends(get_session)) -> QueueCounts:
+    return queue_counts(session)
+
+
+def queue_counts(session: Session) -> QueueCounts:
+    groups, target, done = _distilled(session), get_settings().review_daily_target, cards_done_today(session)
+    cards = groups["card"]
+    threats = sum(c.threat for c in cards)
+    return QueueCounts(today=min(len(cards), max(0, target - done)), target=target, done_today=done,
+                       categories=len(cards) - threats, threats=threats, bulk=len(groups["bulk"]),
+                       waiting=len(groups["wait"]), settling=sum(len(groups[r]) for r in distill.SETTLED))
+
+
+def _sorted_page(session: Session, queue: str, limit: int, skip: int) -> ReviewPage:
+    groups = _distilled(session)
+    if queue == "bulk":
+        cards = distill.ordered(groups["bulk"])
+    elif queue == "today":
+        cards = distill.mixed(groups["card"])[:max(0, get_settings().review_daily_target - cards_done_today(session))]
+    else:
+        cards = distill.ordered([c for c in groups["card"] if queue == "all" or c.threat == (queue == "threats")])
+    page = cards[skip:skip + limit]
+    tasks = {t.id: t for t in session.scalars(select(ReviewTask).where(ReviewTask.id.in_([c.task_id for c in page])))}
+    related = RelatedIndex(session) if page else None
+    items = []
+    for c in page:
+        out = _review_out(session, tasks[c.task_id], related)
+        out.suggested_risk = distill.suggested_risk(c) if queue == "bulk" else []
+        items.append(out)
+    return ReviewPage(items=items, next_cursor=skip + limit if len(cards) > skip + limit else None)
+
+
+@router.get("/reviews", response_model=ReviewPage, summary="Review queue")
 def list_reviews(status: Literal["open", "done", "skipped"] = "open", limit: int = Query(20, ge=1, le=100),
                  cursor: int | None = None,
-                 queue: Literal["all", "categories", "threats"] = Query(
+                 queue: Literal["all", "categories", "threats", "today", "bulk"] = Query(
                      "all", description="categories = which category is right; threats = look-alike and "
-                                        "threat-claim candidates (is this dangerous?)"),
+                                        "threat-claim candidates (is this dangerous?); today = the most important of "
+                                        "both, as many as are left of the day's target; bulk = candidates of the "
+                                        "kinds people nearly always flag"),
+                 order: Literal["oldest", "important"] = Query(
+                     "oldest", description="important: the riskiest first, without the bulk queue and without what a "
+                                           "rule answers (classification/distill.py); page with skip, not cursor. "
+                                           "Always so for today and bulk"),
+                 skip: int = Query(0, ge=0, le=20_000, description="order=important: cards to pass over"),
                  _: Principal = Depends(require("reviews:write")),
                  session: Session = Depends(get_session)) -> ReviewPage:
+    if queue in ("today", "bulk") or order == "important":
+        if status != "open":
+            raise ApiError(422, "validation_error", "only open reviews can be sorted by importance")
+        return _sorted_page(session, queue, limit, skip)
     stmt = select(ReviewTask).where(ReviewTask.status == status).order_by(ReviewTask.id).limit(limit + 1)
     if queue != "all":
         stmt = stmt.where(threat_candidate() if queue == "threats" else ~threat_candidate())
@@ -297,6 +371,53 @@ def get_review(task_id: int, _: Principal = Depends(require("reviews:write")),
 def decide_review(task_id: int, body: DecisionIn, request: Request,
                   principal: Principal = Depends(require("reviews:write")),
                   session: Session = Depends(get_session)) -> ReviewOut:
+    task = _decide(session, task_id, body, principal, getattr(request.state, "request_id", None))
+    session.commit()
+    return _review_out(session, task)
+
+
+class BulkItem(BaseModel):
+    id: int
+    risk: list[str] = Field(min_length=1, max_length=8, description="the threat types the reviewer confirms")
+
+
+class BulkIn(BaseModel):
+    items: list[BulkItem] = Field(min_length=1, max_length=100)
+
+
+class BulkRefused(BaseModel):
+    id: int
+    code: str
+    message: str
+
+
+class BulkOut(BaseModel):
+    confirmed: list[int]
+    refused: list[BulkRefused] = Field(description="left open: decided meanwhile, or a popular or official site, "
+                                                   "which is only ever flagged from its own card")
+
+
+@router.post("/reviews/bulk-confirm", response_model=BulkOut, summary="Confirm several threat candidates at once")
+def bulk_confirm(body: BulkIn, request: Request, principal: Principal = Depends(require("reviews:write")),
+                 session: Session = Depends(get_session)) -> BulkOut:
+    """The same decision as "approve" with threat types on each card, one record per site, so each can be taken back
+    on its own."""
+    done, refused = [], []
+    for item in body.items:
+        decision = DecisionIn(action="approve", risk=item.risk, note=distill.BULK_NOTE)
+        try:
+            with session.begin_nested():
+                _decide(session, item.id, decision, principal, getattr(request.state, "request_id", None))
+        except ApiError as exc:
+            refused.append(BulkRefused(id=item.id, code=exc.code, message=exc.message))
+        else:
+            done.append(item.id)
+    session.commit()
+    return BulkOut(confirmed=done, refused=refused)
+
+
+def _decide(session: Session, task_id: int, body: DecisionIn, principal: Principal, request_id: str | None) -> ReviewTask:
+    """One decision in the caller's transaction (not committed)."""
     task = session.get(ReviewTask, task_id, with_for_update=True)
     if task is None:
         raise ApiError(404, "not_found", "review task not found")
@@ -361,9 +482,8 @@ def decide_review(task_id: int, body: DecisionIn, request: Request,
                  before=before, after={"action": body.action, "primary": primary, "secondary": secondary,
                                        "risk": body.risk, "task_id": task.id, "withdrawn": withdrawn,
                                        "undo": change.finish(session, domain, task.ai_prediction_id)},
-                 principal=principal, request_id=getattr(request.state, "request_id", None))
-    session.commit()
-    return _review_out(session, task)
+                 principal=principal, request_id=request_id)
+    return task
 
 
 @router.post("/reviews/{task_id}/undo", response_model=ReviewOut,
