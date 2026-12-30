@@ -5,6 +5,7 @@ import logging
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import cache
 
 import httpx
 import redis
@@ -196,23 +197,27 @@ def read_reports() -> dict | None:
         return None
     with session_factory()() as session, session.begin():
         new = reports.collect(session, lambda url: download(url, limit=reports.MAX_FEED_BYTES), now=datetime.now(UTC))
-    provider = get_provider(settings=settings.model_copy(update={  # a long article takes more thought than a home page
+    longer = settings.model_copy(update={  # a long article takes more thought than a home page
         "evren_max_output_tokens": reports.MAX_OUTPUT, "openai_max_output_tokens": reports.MAX_OUTPUT,
-        "evren_deadline_seconds": 420.0}))
+        "evren_deadline_seconds": 420.0})
+    provider = get_provider(settings=longer)
     if provider.name == "mock" or quota_paused(settings):
         return {"new": new, "read": 0, "learned": 0}
+    ask = provider_ask(provider)
+    if provider.name == "evren":
+        ask = reports.patient(ask, provider_ask(get_provider(settings=longer.model_copy(update={"evren_thinking": False}))))
+    get = cache(lambda url: download(url, limit=4 * 1024 * 1024))  # several articles point to one repository
     began = time.monotonic()
     with session_factory()() as session:
         ids = [r.id for r in reports.waiting(session, settings.threat_reports_per_run)]
     read = learned = 0
     for report_id in ids:  # each on its own: a slow model must not cost what the others taught us
-        if time.monotonic() - began > 900:
+        if time.monotonic() - began > 600:
             break  # the rest waits for the next run: the task's own limit must not end a reading in the middle
         with session_factory()() as session, session.begin():
             report = session.get(ThreatReport, report_id, with_for_update=True)
             if report is not None and report.status == "new":
-                learned += reports.read(session, report, _article, provider_ask(provider),
-                                        lambda url: download(url, limit=4 * 1024 * 1024))
+                learned += reports.read(session, report, _article, ask, get)
                 read += report.status in ("read", "other")
     log.info("research read", extra={"new": new, "read": read, "learned": learned})
     return {"new": new, "read": read, "learned": learned}

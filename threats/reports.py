@@ -61,6 +61,8 @@ MAX_FILE_BYTES = 1024 * 1024
 MAX_OUTPUT = 10_000                # tokens; the model thinks before it answers and 3,000 ended in the middle of it
 MARK = "learned-"                  # sightings of a learned trace carry this and its number
 MAX_ATTEMPTS = 3
+MAX_WAIT = timedelta(days=3)      # for a file host that answers "too many requests", which is no failed attempt
+BUSY = ("HTTP 403", "HTTP 429")    # GitHub gives an address without an account 60 answers an hour, then 403
 MAX_COMMON = 20                    # a host this many scanned sites load is no attacker's
 MAX_RESCANS = 50
 PLATFORMS = ("ios", "android", "web")
@@ -327,6 +329,22 @@ def indicator_files(html: str, owners: tuple[str, ...], get: Callable[[str], byt
     return out
 
 
+def patient(ask: Ask, plainly: Ask) -> Ask:
+    """``ask``, and ``plainly`` (the same model without thinking first) when the thinking used up the whole answer: over
+    a list of hundreds of names it can go on for ever."""
+    def both(system: str, user: str) -> Completion:
+        first = ask(system, user)
+        if first.finish_reason != "length":
+            return first
+        second = plainly(system, user)
+        for name in ("input_tokens", "output_tokens", "cached_input_tokens"):  # both count towards the day's budget
+            setattr(second, name, (getattr(first, name) or 0) + (getattr(second, name) or 0))
+        return second
+
+    both.provider = getattr(ask, "provider", None)  # type: ignore[attr-defined]
+    return both
+
+
 def judge(title: str, text: str, ask: Ask, files: list[HostList] | None = None) -> tuple[dict, Completion]:
     """What the model makes of the article, cut down to what the article itself supports."""
     short, lists = condense(text)
@@ -433,6 +451,10 @@ def collect(session: Session, get: Callable[[str], bytes], *, now: datetime) -> 
     return added
 
 
+class Later(Exception):
+    """The files cannot be had now, through no fault of the article."""
+
+
 def _files(report: ThreatReport, html: str, get: Callable[[str], bytes] | None) -> list[HostList]:
     owners = next((f.github for f in feeds() if f.id == report.feed), ())
     if get is None or not owners:
@@ -440,6 +462,8 @@ def _files(report: ThreatReport, html: str, get: Callable[[str], bytes] | None) 
     try:
         return indicator_files(html, owners, get)
     except Exception as exc:  # noqa: BLE001 - tried again with the article; at last the article alone has to do
+        if any(b in str(exc) for b in BUSY) and datetime.now(UTC) - report.created_at < MAX_WAIT:
+            raise Later(f"indicator files: {exc}"[:250]) from exc
         if report.attempts < MAX_ATTEMPTS:
             raise ValueError(f"indicator files: {type(exc).__name__}: {exc}"[:250]) from exc
         log.warning("indicator files not read", extra={"url": report.url, "error": f"{type(exc).__name__}: {exc}"[:200]})
@@ -456,6 +480,9 @@ def read(session: Session, report: ThreatReport, fetch: Fetch, ask: Ask, get: Ca
         if len(text) < 300:
             raise ValueError("no article text")
         got, done = judge(report.title, text, ask, _files(report, html, get))
+    except Later as exc:
+        report.attempts, report.error = report.attempts - 1, f"waiting: {exc}"
+        return 0
     except (ProviderError, OSError, ValueError, TypeError) as exc:
         report.error = f"{type(exc).__name__}: {exc}"[:300]
         report.status = "failed" if report.attempts >= MAX_ATTEMPTS else "new"

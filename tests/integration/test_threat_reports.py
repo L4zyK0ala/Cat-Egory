@@ -13,6 +13,7 @@ from ai_providers.schemas import Completion
 from backend.app.scan_tasks import store_result
 from common.config import get_settings
 from database.models import DataSource, Domain, LearnedTrace, MobileSighting, ScanJob, ThirdPartyHost, ThreatReport
+from integrations.engine import SourceError
 from tests.integration.test_scan_pipeline import ZONE, S, add, run_precheck, success_result
 from threats import mobile, reports
 
@@ -112,6 +113,9 @@ def test_a_publishers_file_brings_hundreds_of_names(engine, clean, monkeypatch):
     def down(url):
         raise OSError("down")
 
+    def refuses(url):
+        raise SourceError("http_status", "feed answered HTTP 403")
+
     began = time.perf_counter()
     with Session(engine) as s, s.begin():
         site(s, "magaza.com.tr", "x.evil-0.net")
@@ -121,11 +125,15 @@ def test_a_publishers_file_brings_hundreds_of_names(engine, clean, monkeypatch):
         ask = model(delivery=[], lists=["F1"])
         assert reports.read(s, report, lambda url: page, ask, down) == 0
         assert report.status == "new" and report.error.startswith("ValueError: indicator files: OSError")
+        assert reports.read(s, report, lambda url: page, ask, refuses) == 0        # too many requests: no failed attempt
+        assert (report.status, report.attempts) == ("new", 1) and report.error.startswith("waiting: indicator files")
         assert reports.read(s, report, lambda url: page, ask, get) == 500
         assert s.scalar(select(LearnedTrace.refused).where(LearnedTrace.host == "google.com"))
         assert reports.matches(s, {"x.evil-0.net"}) and len(s.scalars(select(ScanJob)).all()) == 1
         report.status, report.attempts = "new", 2                                 # at last the article alone has to do
         assert reports.read(s, report, lambda url: page, ask, down) == 500 and report.status == "read"
+        report.status, report.attempts, report.created_at = "new", 2, NOW - timedelta(days=4)
+        assert reports.read(s, report, lambda url: page, ask, refuses) == 500 and report.status == "read"
     assert time.perf_counter() - began < 30
 
 

@@ -17,6 +17,7 @@ from threats.reports import (
     marked_hosts,
     only_host,
     parse_feed,
+    patient,
     plain,
 )
 
@@ -168,3 +169,14 @@ def test_the_table_at_the_end_of_a_long_article_is_read_with_its_words():
 def test_an_answer_cut_short_is_an_error_not_an_empty_answer():
     with pytest.raises(ValueError, match="cut short after 3000"):
         judge("Kit", "x", lambda s, u: Completion(text="", model="m", output_tokens=3000, finish_reason="length"))
+
+
+def test_a_model_that_thinks_for_ever_is_asked_to_answer_plainly():
+    def thinks(system, user):
+        return Completion(text="", model="m", input_tokens=100, output_tokens=10_000, finish_reason="length")
+
+    thinks.provider = "evren"
+    ask = patient(thinks, says({"about": True, "delivery": ["evil.net"]}))
+    got, done = judge("Kit", "evil[.]net", ask)
+    assert got["hosts"] == ["evil.net"] and (done.input_tokens, done.output_tokens, ask.provider) == (110, 10_005, "evren")
+    assert patient(says({"about": True}), thinks)("s", "{}").output_tokens == 5   # a finished answer is not asked again
