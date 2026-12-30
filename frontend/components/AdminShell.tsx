@@ -10,7 +10,7 @@ import LanguageSwitch from "./LanguageSwitch";
 import { useLocale, useT } from "./LocaleProvider";
 
 type Counts = { reviews_categories: number; reviews_threats: number; reviews_today: number; moderation_pending: number; usom_pending: number;
-  abuse_drafts: number; mobile_waiting: number };
+  mobile_waiting: number };
 type Item = { href: string; en: string; tr: string; icon: string; count?: (c: Counts) => number; urgent?: (c: Counts) => boolean;
   short?: [string, string]; words?: string };
 
@@ -20,7 +20,6 @@ const ICONS = {
   review: "M4 5h16v11H9l-5 4zM8.5 10.5l2.5 2.5 4.5-4.5",
   people: "M9 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6M3.5 19c.4-3.3 2.6-5 5.5-5s5.1 1.7 5.5 5M16 5.5a3 3 0 0 1 0 5.3M17 14.3c2 .5 3.2 2.1 3.5 4.7",
   shield: "M12 4l7 2.5v5c0 4.2-2.7 7.2-7 8.5-4.3-1.3-7-4.3-7-8.5v-5zM12 9v3.5M12 15.5v.01",
-  mail: "M4 6h16v12H4zM4 7l8 6 8-6",
   phone: "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1M11 18h2",
   trend: "M4 18h16M5 15l4-5 4 3 6-7M15 6h4v4",
   hosts: "M12 7a2 2 0 1 0 0-4 2 2 0 0 0 0 4M5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4M19 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4M12 7v5M12 12l-6 5M12 12l6 5",
@@ -38,7 +37,6 @@ const WORK: Item[] = [
   { href: "/admin/moderation", en: "Moderation", tr: "Moderasyon", icon: ICONS.people, count: (c) => c.moderation_pending,
     words: "topluluk community" },
   { href: "/admin/threats", en: "Threats", tr: "Tehditler", icon: ICONS.shield, count: (c) => c.usom_pending, urgent: () => true, words: "usom kampanya campaign" },
-  { href: "/admin/abuse", en: "Abuse reports", tr: "Kötüye kullanım", icon: ICONS.mail, count: (c) => c.abuse_drafts, words: "rdap registrar" },
   { href: "/admin/mobile", en: "Mobile threats", tr: "Mobil tehditler", icon: ICONS.phone, count: (c) => c.mobile_waiting, urgent: () => true, words: "iphone ios android exploit kit apk telefon" },
 ];
 const MEASURE: Item[] = [

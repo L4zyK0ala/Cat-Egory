@@ -224,35 +224,6 @@ Settings (worker; the admin API gets the sender and recipient only, never the ke
 (e.g. `Cat-Egory <ihbar@cat-egory.org>`, its domain verified in Resend), `CATEGORY_RESEND_API_KEY`,
 `CATEGORY_USOM_MAIL_TO` (default `ihbar@siberguvenlik.gov.tr`), `CATEGORY_USOM_MAIL_REPLY_TO`.
 
-## Abuse reports
-
-**Paused (2026-11-19):** `CATEGORY_ABUSE_DRAFTS_ENABLED` now defaults to `false` and the admin menu no longer
-links `/admin/abuse` (the page and API still exist). Set the variable to `true` to prepare drafts again.
-
-`threats/abuse.py` prepares abuse-report drafts every hour (`category.threats.abuse_drafts`). Nothing is ever
-sent by Cat-Egory: a person reads the draft on `/admin/abuse`, opens it in their own mail program (a `mailto:`
-link), sends it, and marks it **I Sent It**. Each change is audited (`abuse.sent`, `abuse.dismissed`).
-
-- **Which domains:** an active domain-scoped threat of our own, either a reviewer's or one Octryx proved on the
-  page. The type must be phishing, scam, fraud, malware, malicious downloads or command-and-control. A
-  look-alike name alone is not enough, and third-party list hits are never the basis of a report. Each domain
-  gets one round of drafts per `abuse_report_repeat_days` (30).
-- **Recipients:** abuse addresses come from public RDAP records. The servers are taken from IANA's bootstrap files
-  and queried over HTTPS only.
-  - The **registrar** contact is the registrar entity's `abuse` contact in the domain's record.
-  - The **hosting network** contact comes from the record of the IP the site was last served from.
-  - Some TLDs, `.tr` among them, publish no RDAP. Private IPs are skipped. When no address is found, a
-    `no_contact` row reminds the reviewer to use the provider's web form.
-  - Cloudflare, Google and AWS prefer their own forms; the panel links the form next to the draft.
-- **Content:** only what we saw ourselves: the domain and address (defanged), IP, threat types, when it was
-  confirmed, how (a person, or Octryx's page evidence), and the public domain page. USOM/SGB and VirusTotal
-  results never go into a report.
-- **Follow-up:** each row shows whether the site is still flagged. When a reported site is taken down, the
-  lifecycle above expires the flag after 14 days.
-
-Settings: `CATEGORY_ABUSE_DRAFTS_ENABLED`, `CATEGORY_ABUSE_DRAFTS_BATCH` (10 domains per run),
-`CATEGORY_PUBLIC_SITE_URL`.
-
 ## Roadmap
 
 **Step 1 (done, 2026-11-09):** URL-scoped records; public visibility rule in one place; admin API; disputes
@@ -271,8 +242,8 @@ and reports through the community form; exact-link lookup in the UI.
 - Spam-trap mailboxes collecting phishing links.
 
 **Step 4: acting on findings.**
-- Abuse reports to registrar and hosting provider, USOM, Google Safe Browsing, Netcraft (each needs the
-  user's approval of the wording and channel first).
+- Reports to Google Safe Browsing and Netcraft (each needs the operator's approval of the wording and channel first).
+  Abuse-report drafts to registrars and hosting networks were tried and removed on 2026-12-30: they were not used.
 - Published false-positive rate and time-to-withdraw.
 
 **Step 5: wider distribution.**

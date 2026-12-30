@@ -39,7 +39,6 @@ type Overview = {
   moderation_pending: number;
   usom_pending: number;
   usom_unchecked: number;
-  abuse_drafts: number;
   mobile_waiting: number;
   decided_today: number;
   scans: Record<string, number>;
@@ -65,8 +64,6 @@ function Work({ o }: { o: Overview }) {
       what: t("Broken-into sites whose owner has to hear of it", "Sahibine haber verilecek ele geçirilmiş siteler") },
     { href: "/admin/moderation", count: o.moderation_pending, name: t("Moderation", "Moderasyon"),
       what: t("Reports and suggestions from visitors", "Ziyaretçi bildirimleri ve önerileri") },
-    { href: "/admin/abuse", count: o.abuse_drafts, name: t("Abuse reports", "Kötüye kullanım bildirimleri"),
-      what: t("Drafts ready for you to send", "Göndermenizi bekleyen taslaklar") },
   ];
   const waiting = jobs.reduce((a, j) => a + j.count, 0);
   return (

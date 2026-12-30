@@ -1019,9 +1019,8 @@ class DetectorVerdict(Base):
 
 
 class AbuseReport(Base):
-    """A prepared abuse report about one of our confirmed threats, for one recipient: the registrar's or the hosting
-    network's abuse contact, as their public RDAP records give it (threats/abuse.py). Nothing sends it: a person
-    reads it, sends it from their own mail program and marks it ``sent``. ``no_contact`` = no address was found."""
+    """Prepared abuse reports about confirmed threats, for a registrar or hosting network. No longer written or read: the
+    feature was not used and was removed on 2026-12-30. The table keeps the old rows."""
 
     __tablename__ = "abuse_reports"
 

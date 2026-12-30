@@ -13,7 +13,7 @@ import redis
 from common.config import get_settings
 from database.models import ThreatReport
 from database.session import session_factory
-from threats import abuse, octryx, sgb, usom, virustotal
+from threats import octryx, sgb, usom, virustotal
 
 from . import audit
 from .worker import celery_app
@@ -128,26 +128,6 @@ def usom_mail(mail_id: int) -> str:
     """Send one USOM report e-mail a person queued from the panel (the API container has no internet)."""
     with httpx.Client(timeout=20, follow_redirects=False) as http, session_factory()() as session:
         return usom.deliver(session, mail_id, http, get_settings())
-
-
-def run_abuse_drafts(limit: int | None = None) -> dict:
-    """Find abuse contacts (RDAP) and write report drafts. Nothing is sent: a person does that from the panel."""
-    settings = get_settings()
-
-    def run() -> dict:
-        with abuse.client() as http, session_factory()() as session:
-            return abuse.draft_due(session, abuse.Rdap(abuse.http_fetch(http)),
-                                   limit=limit or settings.abuse_drafts_batch,
-                                   repeat_days=settings.abuse_report_repeat_days, site_url=settings.public_site_url)
-
-    counts = _exclusive("abuse-drafts", run)
-    log.info("abuse drafts", extra=counts)
-    return counts
-
-
-@celery_app.task(name="category.threats.abuse_drafts", ignore_result=True, soft_time_limit=240, time_limit=300)
-def abuse_drafts() -> dict | None:
-    return run_abuse_drafts() if get_settings().abuse_drafts_enabled else None
 
 
 @celery_app.task(name="category.threats.mobile_spreading", ignore_result=True, soft_time_limit=600, time_limit=660)

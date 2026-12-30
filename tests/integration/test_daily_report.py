@@ -6,7 +6,6 @@ from sqlalchemy import select
 from backend.app import report_tasks
 from common.config import get_settings
 from database.models import (
-    AbuseReport,
     AIPrediction,
     AssignmentOrigin,
     ClassificationStatus,
@@ -89,7 +88,6 @@ def test_the_summary_counts_yesterday_in_turkiye_time(clean, session, monkeypatc
     s.add_all([ThreatIntelligence(domain_id=gone.id, threat_type=ThreatType.PHISHING, source_id=source, first_seen=YESTERDAY),
                ThreatIntelligence(domain_id=casino.id, threat_type=ThreatType.SCAM, source_id=source, first_seen=EARLIER,
                                   is_active=False, deactivated_at=YESTERDAY)])
-    s.add(AbuseReport(domain_id=gone.id, kind="registrar", subject="s", body="b"))
     s.add(FeedRelease(feed="all.csv", version="2026.11.15.8", license="CC-BY-4.0", taxonomy_version="2.0.0",
                       record_count=2, sha256="0" * 64, object_key="k", generated_at=NOW - timedelta(hours=1)))
     s.flush()
@@ -108,7 +106,6 @@ def test_the_summary_counts_yesterday_in_turkiye_time(clean, session, monkeypatc
                      "• Dün açılan 1, karara bağlanan 1",
                      "• En çok: model emin değil 2, marka taklidi 1",
                      "• Etkin: 1 (dün +1 yeni, −1 kaldırıldı)",
-                     "• Gönderilmeyi bekleyen kötüye kullanım taslağı: 1",
                      "• Son liste derlemesi: 08:00 (sürüm 2026.11.15.8)",
                      "• Yedek: 6 saat önce ✓",
                      "• Sunucu dışı yedek: kurulmadı"):

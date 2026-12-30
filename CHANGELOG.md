@@ -82,9 +82,9 @@ release may contain breaking changes.
   days of scans and categories; Trends starts with its chart and folds names one visitor asked for once; Lazer Pointer
   shows the three steps towards flagging by itself and its table against people's decisions; Yaş Mama is in four parts
   instead of one page of tables.
-- Abuse reports: a filter for sites that are still up, and drafts about sites that are gone can be closed together.
+- The abuse-report drafts are gone (tab, API, hourly job and settings): they were not used. Reporting to USOM is unchanged.
 - On a phone the review buttons stay in reach at the bottom and the next card starts at its top; the tables of scans,
-  threats, abuse reports and outside hosts become cards. On a wide screen the letter to USOM stands beside the list.
+  threats and outside hosts become cards. On a wide screen the letter to USOM stands beside the list.
 - A moderation card points at one action instead of three. The long explanations on each page are folded away. The sign-in
   happens once, and an expired one is noticed at the next click.
 - Dark theme: the tabs and the model's category chips had dark text on a dark ground.

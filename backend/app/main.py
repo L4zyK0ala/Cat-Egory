@@ -32,7 +32,6 @@ from database.session import get_engine
 
 from . import errors
 from .api import (
-    abuse,
     admin,
     adtech,
     changes,
@@ -203,7 +202,6 @@ def create_app() -> FastAPI:
         app.include_router(reviews.router)
         app.include_router(community.moderation)
         app.include_router(threats.router)
-        app.include_router(abuse.router)
         app.include_router(mobile.router)
         app.include_router(trends.router)
         app.include_router(adtech.router)

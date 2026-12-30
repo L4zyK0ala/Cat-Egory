@@ -19,7 +19,6 @@ from classification.engine import threat_candidate
 from common.config import get_settings
 from common.timeutil import local_midnight
 from database.models import (
-    AbuseReport,
     AIPrediction,
     ClassificationStatus,
     CommunitySubmission,
@@ -153,7 +152,6 @@ def build(session: Session, now: datetime, heartbeats: dict[str, float] | None =
     threats_new = count(select(func.count()).select_from(ThreatIntelligence).where(in_day(ThreatIntelligence.first_seen)))
     threats_gone = count(select(func.count()).select_from(ThreatIntelligence)
                          .where(in_day(ThreatIntelligence.deactivated_at)))
-    drafts = count(select(func.count()).select_from(AbuseReport).where(AbuseReport.status == "draft"))
     community = (count(select(func.count()).select_from(CommunitySubmission)
                        .where(CommunitySubmission.status == ModerationStatus.PENDING))
                  + count(select(func.count()).select_from(FalsePositiveReport)
@@ -197,7 +195,6 @@ def build(session: Session, now: datetime, heartbeats: dict[str, float] | None =
     lines.append("")
     lines += ["🛡 Tehditler",
               f"• Etkin: {num(threats_active)} (dün +{num(threats_new)} yeni, −{num(threats_gone)} kaldırıldı)",
-              f"• Gönderilmeyi bekleyen kötüye kullanım taslağı: {num(drafts)}",
               f"• Topluluktan bekleyen bildirim: {num(community)}"]
     if opinion:
         lines.append(f"   ↳ model görüşü: katılıyor {num(opinion.get('agree', 0))}, kısmen {num(opinion.get('partly', 0))}, "

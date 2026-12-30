@@ -16,7 +16,6 @@ from common.config import get_settings
 from common.domains import DomainError, normalize_domain
 from common.timeutil import local_midnight
 from database.models import (
-    AbuseReport,
     CommunitySubmission,
     Domain,
     JobStatus,
@@ -153,7 +152,6 @@ class OverviewOut(BaseModel):
     moderation_pending: int
     usom_pending: int
     usom_unchecked: int
-    abuse_drafts: int
     mobile_waiting: int
     decided_today: int
     scans: dict[str, int]
@@ -171,9 +169,6 @@ def overview(principal: Principal = Depends(get_principal), session: Session = D
     moderation_pending = session.scalar(
         select(func.count(CommunitySubmission.id)).where(CommunitySubmission.status == ModerationStatus.PENDING)
     ) or 0
-    abuse_drafts = session.scalar(
-        select(func.count(AbuseReport.id)).where(AbuseReport.status == "draft")
-    ) or 0
     decided_today = session.scalar(
         select(func.count(ReviewTask.id)).where(ReviewTask.status == ReviewStatus.DONE, ReviewTask.decided_at >= today_start)
     ) or 0
@@ -186,7 +181,6 @@ def overview(principal: Principal = Depends(get_principal), session: Session = D
         moderation_pending=moderation_pending,
         usom_pending=usom_counts.get("pending", 0),
         usom_unchecked=usom_counts.get("unchecked", 0),
-        abuse_drafts=abuse_drafts,
         mobile_waiting=mobile.waiting(session),
         decided_today=decided_today,
         scans=scan_service.status_counts(session),

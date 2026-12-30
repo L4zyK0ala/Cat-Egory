@@ -188,7 +188,7 @@ button.admin-find.secondary { display: flex; align-items: center; gap: 9px; widt
 .facts-list div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); }
 .facts-list dt { color: var(--muted); } .facts-list dd { margin: 0; font-weight: 700; font-variant-numeric: tabular-nums; }
 
-/* ---------- Lazer Pointer, Yaş Mama, abuse */
+/* ---------- Lazer Pointer, Yaş Mama */
 .gate { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 24px 40px; }
 .gate-state { flex: 1 1 340px; } .gate-state h2 { margin: 10px 0 12px; font-size: 1.4rem; }
 .gate-state ol { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 10px; }
@@ -207,7 +207,6 @@ button.admin-find.secondary { display: flex; align-items: center; gap: 9px; widt
 .graduates { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 16px 32px; }
 .graduates > div:first-child { flex: 1 1 320px; } .graduates h2 { margin: 0 0 6px; font-size: 1.25rem; } .graduates p { margin: 0 0 12px; }
 .big-n { display: grid; justify-items: end; max-width: 24ch; text-align: right; font-size: 13px; } .big-n b { color: var(--red); font: 700 2.2rem/1.1 var(--serif); }
-.gone { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 14px; } .gone > div { flex: 1 1 320px; display: grid; }
 
 /* ---------- outside hosts: how it decides, what it did, then the names */
 .auto-note { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 20px 40px; align-items: center; }

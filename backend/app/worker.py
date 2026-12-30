@@ -68,7 +68,6 @@ celery_app.conf.update(
         "octryx-sync": {"task": "category.threats.octryx_sync", "schedule": 3600.0, "options": {"expires": 3000}},
         "virustotal-check": {"task": "category.threats.virustotal_check", "schedule": 900.0,
                              "options": {"expires": 800}},
-        "abuse-drafts": {"task": "category.threats.abuse_drafts", "schedule": 3600.0, "options": {"expires": 3000}},
         # outside names that spread over unrelated sites (threats/mobile.py): 05:40 in Türkiye, a quiet hour
         "mobile-spreading": {"task": "category.threats.mobile_spreading",
                              "schedule": crontab(minute=40, hour=(5 - settings.app_utc_offset_hours) % 24),

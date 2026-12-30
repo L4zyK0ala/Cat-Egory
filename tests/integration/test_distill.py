@@ -9,7 +9,7 @@ from classification import distill
 from classification.confidence import DEFAULT_POLICY
 from classification.engine import REVIEW_SOURCE, apply_categories, open_review, record_threats
 from classification.taxonomy import default_taxonomy
-from common.config import get_settings
+from common.config import Settings, get_settings
 from database.models import (
     AssignmentOrigin,
     AuditLog,
@@ -30,6 +30,13 @@ from database.models import (
 from tests.integration.test_classification import Scripted, current, domain, make_scan, run
 
 UNSURE = {"confidence": 0.6, "secondary_categories": []}
+
+
+@pytest.fixture(autouse=True)
+def rules_off(engine, monkeypatch):
+    """The default, whatever a local .env says; a test turns the rules on itself."""
+    monkeypatch.setattr(get_settings(), "queue_distill", False)
+    monkeypatch.setattr(get_settings(), "review_daily_target", 50)
 
 
 def add_source(engine, name, slug, rank=None):
@@ -292,6 +299,7 @@ def test_the_task_is_off_by_default(engine, clean, monkeypatch):
 
     review(engine, "slotkral.example.net", primary_category="illegal-gambling")
     monkeypatch.setattr(classify_tasks, "session_factory", lambda: sessionmaker(engine, expire_on_commit=False))
+    assert Settings(_env_file=None).queue_distill is False
     assert classify_tasks.distill_queue() is None and task(engine, "slotkral.example.net")[0] == "open"
     monkeypatch.setattr(get_settings(), "queue_distill", True)
     assert classify_tasks.distill_queue()["restricted"] == 1

@@ -964,7 +964,7 @@ while it lasts, plus a message when it ends. Messages are in Turkish: each rule'
 
 **Daily summary.** With the same two settings, the main worker sends one Turkish message a day at 09:00 Türkiye time:
 yesterday's newly categorised sites, scans, AI answers and tokens against the cap, the
-review queue, threats added and removed, abuse drafts and community reports waiting (with what the model makes of
+review queue, threats added and removed, community reports waiting (with what the model makes of
 them, and how many suggested domains intake accepted), the newest feed build, the
 age of the backups, and what the CVE watch and the nightly patch found (below). It only reads the database and
 Redis. Preview it, or send it now:
