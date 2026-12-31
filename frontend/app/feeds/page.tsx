@@ -5,6 +5,7 @@ import type { Category, Feed } from "@/lib/types";
 import { CatChase } from "@/components/CatScene";
 import CustomFeedBuilder from "@/components/CustomFeedBuilder";
 import FeedBrowser, { type FeedList } from "@/components/FeedBrowser";
+import ProfileTable from "@/components/ProfileTable";
 import { categoryDescription, categoryName, formatWhen, intl } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
 
@@ -40,20 +41,13 @@ export default async function Feeds() {
              formats: files.map((f) => ({ format: f.name.split(".").pop()!, url: `${base}${f.url}` })) };
   };
 
+  // the four profiles, from the smallest effect on a network to the largest; ``fits``: who it is for
   const profiles = [
-    list("profile-security", t("Security", "Güvenlik"),
-         t("Every confirmed threat: phishing, malware, scams. A safe start for any network.",
-           "Onaylanmış bütün tehditler: oltalama, zararlı yazılım, dolandırıcılık. Her ağ için güvenli bir başlangıç.")),
-    list("profile-family", t("Family", "Aile"),
-         t("All threats plus adult content, gambling, drugs, violence, weapons, hate and proxies.",
-           "Bütün tehditler artı yetişkin içerik, kumar, uyuşturucu, şiddet, silah, nefret ve proxy siteleri.")),
-    list("profile-dns", t("DNS Filter", "DNS filtresi"),
-         t("Ads and trackers seen on Türkiye's sites, plus every confirmed threat. Two AI models have to agree on each entry and no site may break without it; every entry is tested again monthly.",
-           "Türkiye'deki sitelerde görülen reklam ve izleyiciler, artı onaylanmış bütün tehditler. Her kayıtta iki yapay zekâ modelinin aynı fikirde olması ve onsuz hiçbir sitenin bozulmaması gerekir; her kayıt her ay yeniden denenir.")),
-    list("profile-business", t("Business", "İş yeri"),
-         t("All threats plus adult content, gambling, drugs, violence, weapons, hate, piracy and proxies: for company networks.",
-           "Bütün tehditler artı yetişkin içerik, kumar, uyuşturucu, şiddet, silah, nefret, korsan içerik ve proxy siteleri: şirket ağları için.")),
-  ].filter((x): x is FeedList => !!x);
+    ["profile-security", t("Security", "Güvenlik"), t("any network", "her ağ için")],
+    ["profile-dns", t("DNS filter", "DNS filtresi"), t("fewer ads at home", "evde daha az reklam")],
+    ["profile-family", t("Family", "Aile"), t("homes with children, schools", "çocuklu ev, okul")],
+    ["profile-business", t("Business", "İş yeri"), t("company networks", "şirket ağı")],
+  ].flatMap(([id, label, fits]) => { const x = list(id, label, ""); return x ? [{ ...x, fits }] : []; });
 
   const name = (c: Category) => categoryName(locale, c.id, c.name);
   const desc = (c: Category) => categoryDescription(locale, c.id, c.description);
@@ -72,7 +66,10 @@ export default async function Feeds() {
          t("Analytics, tracking pixels and marketing tags Türkiye's sites load.",
            "Türkiye'deki sitelerin yüklediği analitik, izleme pikselleri ve pazarlama etiketleri.")),
   ].filter((x): x is FeedList => !!x);
-  const groups = [...(adtech.length ? [{ id: "adtech", name: t("Ads and trackers", "Reklam ve izleyiciler"), lists: adtech }] : []),
+  const groups = [{ id: "threats", name: t("Security threats", "Güvenlik tehditleri"), lists: threats },
+                  ...(adtech.length ? [{ id: "adtech", name: t("Ads and trackers", "Reklam ve izleyiciler"), lists: adtech,
+                    note: t("Two AI models have to agree on every name and no test site may break without it.", "Her adda iki yapay zekâ modelinin aynı fikirde olması ve onsuz hiçbir deneme sitesinin bozulmaması gerekir."),
+                    more: { href: "/feeds/adtech", label: t("Every name and its evidence →", "Her ad ve kanıtı →") } }] : []),
                   ...cats.filter((c) => c.kind === "content" && c.is_group).map((g) => ({
     id: g.id, name: name(g),
     lists: cats.filter((c) => c.parent_id === g.id && !c.is_group).map((c) => list(c.id, name(c), desc(c)))
@@ -91,30 +88,30 @@ export default async function Feeds() {
   const newest = (feeds ?? []).reduce<Feed | null>((a, f) => (!a || f.generated_at > a.generated_at ? f : a), null);
   return (
     <>
-      <h1>{t("Feeds", "Listeler")}</h1>
-      <p className="lead feeds-lead">{t("Ready-made block and allow lists for routers, DNS filters and proxies, rebuilt every hour. Pick a profile, or a single category below.",
-                                         "Router, DNS filtresi ve proxy'ler için hazır engelleme ve izin listeleri. Saatte bir yenilenir. Bir profil seçin ya da aşağıdan tek bir kategori alın.")}</p>
+      <h1>{t("Which list fits you?", "Hangi liste size uyar?")}</h1>
+      <p className="lead feeds-lead">{t("All of them are free and rebuilt every hour, for routers, DNS filters, firewalls and browsers.",
+                                         "Hepsi ücretsiz ve saatte bir yenilenir. Router, DNS filtresi, güvenlik duvarı ve tarayıcıda kullanılır.")}</p>
       <CatChase />
       {feeds === null ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
         : feeds.length === 0 ? <div className="notice">{t("No feeds have been built yet.", "Henüz liste oluşturulmadı.")}</div> : (<>
+          {profiles.length > 0 && <ProfileTable profiles={profiles} locale={locale} t={t} />}
+
+          <h2>{t("One list at a time", "Tek tek listeler")}</h2>
+          <FeedBrowser groups={groups} allThreats={security ? { url: `${base}${security.url}`, records: security.records } : null} />
           <dl className="fmt-legend">
             <div><dt>TXT</dt><dd>{t("one domain per line", "her satırda bir alan adı")}</dd></div>
             <div><dt>HOSTS</dt><dd>{t("hosts file, Pi-hole", "hosts dosyası, Pi-hole")}</dd></div>
             <div><dt>RPZ</dt><dd>BIND, Unbound, PowerDNS</dd></div>
             <div><dt>ADBLOCK</dt><dd>{t("AdGuard Home, uBlock (covers subdomains)", "AdGuard Home, uBlock (alt alan adları dahil)")}</dd></div>
           </dl>
-          <FeedBrowser profiles={profiles} threats={threats} groups={groups}
-                       allThreats={security ? { url: `${base}${security.url}`, records: security.records } : null} />
+
           <CustomFeedBuilder
             base={base}
             categories={cats.filter((c) => c.kind === "content" && !c.is_group).map((c) => ({ id: c.id, name: c.name }))}
             adtech={adtech.length > 0}
           />
-          {adtech.length > 0 && (
-            <p className="muted">{t("Why is a name on the ad or tracker list? See ", "Bir ad neden reklam ya da izleyici listesinde? ")}
-              <Link href="/feeds/adtech">{t("every entry and its evidence", "her kaydı ve kanıtını görün")}</Link>.</p>)}
 
-          <h2>{t("All Data", "Tüm veri")}</h2>
+          <h2>{t("The whole data", "Bütün veri")}</h2>
           <div className="feed-data">
             {data.map((d) => (
               <a key={d.file} className="panel feed-file" href={d.url}>
@@ -137,12 +134,9 @@ export default async function Feeds() {
 
           <p className="muted feeds-foot">
             {newest && <>{t("Version", "Sürüm")} <span className="mono">{newest.version}</span> · {t("built", "oluşturma")} {formatWhen(locale, newest.generated_at)}. </>}
-            {t("Content lists are CC BY 4.0 (credit \"Cat-egory contributors\"); threat lists and the threat dataset are public domain (CC0). Lists use each site's main category. Follow trends on ",
-               "İçerik listeleri CC BY 4.0'dır (\"Cat-egory contributors\" diye kaynak gösterin). Tehdit listeleri ve tehdit veri seti kamu malıdır (CC0). Listeler her sitenin ana kategorisini kullanır. Eğilimleri ")}
-            <Link href="/radar">{t("Threat Radar", "Tehdit radarı")}</Link>{t(", changes on ", " sayfasından, değişiklikleri ")}
-            <Link href="/changes">{t("the changes page", "Değişiklikler sayfasından")}</Link>{t(", or set up a firewall/router on ", " izleyin ya da güvenlik duvarı/router kurulumu için ")}
-            <Link href="/integrations">{t("Integrations", "Entegrasyonlar")}</Link>{t(" and ", " ile ")}
-            <Link href="/business">{t("For Companies", "Kurumsal")}</Link>{t(".", " sayfalarına bakın.")}
+            {t("Lists use each site's main category. What moved since yesterday is on ", "Listeler her sitenin ana kategorisini kullanır. Son eklenen ve çıkanlar ")}
+            <Link href="/changes">{t("the changes page", "Değişiklikler sayfasında")}</Link>{t(", company DNS servers are on ", ", şirket DNS sunucuları ")}
+            <Link href="/business">{t("For companies", "Kurumsal sayfasında")}</Link>.
           </p>
         </>)}
     </>

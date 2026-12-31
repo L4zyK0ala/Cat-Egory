@@ -394,6 +394,13 @@ def listed_names(session: Session, *, exact: bool = False) -> dict[str, list[str
             for feed, (_, kinds) in FEEDS.items()}
 
 
+def blocked_by(session: Session, registrable: str, names: list[str]) -> bool:
+    """Is one of ``names`` (a host and the names above it) on the ad or tracker list?"""
+    rows = [h for h in session.scalars(select(AdtechHost).where(AdtechHost.registrable == registrable,
+                                                                AdtechHost.status == "listed")) if published(h)]
+    return bool(rows) and any(n in names for listed in blocks(session, rows).values() for n in listed)
+
+
 def public_rows(session: Session) -> list[AdtechHost]:
     """Every published name with the evidence it was listed on (the public "why is this blocked" table)."""
     return [h for h in session.scalars(select(AdtechHost).where(AdtechHost.status == "listed").order_by(AdtechHost.name))

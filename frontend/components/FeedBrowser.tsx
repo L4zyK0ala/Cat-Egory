@@ -5,7 +5,7 @@ import { useLocale, useT } from "./LocaleProvider";
 
 export type FeedList = { id: string; name: string; description: string; records: number; license: string;
                          formats: { format: string; url: string }[] };
-type Group = { id: string; name: string; lists: FeedList[] };
+type Group = { id: string; name: string; lists: FeedList[]; note?: string; more?: { href: string; label: string } };
 
 /** The format links of one list: small chips instead of four table rows. */
 function Formats({ list }: { list: FeedList }) {
@@ -33,80 +33,48 @@ function Row({ list }: { list: FeedList }) {
   );
 }
 
-/** Profiles first, then threats, then content categories folded by group, with a filter box. Empty lists are
- *  hidden until asked for, so the page stays short. */
-export default function FeedBrowser({ profiles, threats, groups, allThreats }: {
-  profiles: FeedList[]; threats: FeedList[]; groups: Group[]; allThreats: { url: string; records: number } | null;
-}) {
+/** Every single list, folded by group, with a filter box. Empty lists are hidden until asked for. */
+export default function FeedBrowser({ groups, allThreats }: { groups: Group[]; allThreats: { url: string; records: number } | null }) {
   const t = useT();
   const locale = useLocale();
   const [query, setQuery] = useState("");
   const [showEmpty, setShowEmpty] = useState(false);
   const q = query.trim().toLocaleLowerCase(intl(locale));
-  const { shownThreats, shownGroups } = useMemo(() => {
+  const shownGroups = useMemo(() => {
     const lower = (s: string) => s.toLocaleLowerCase(intl(locale));
-    const all = [...threats, ...groups.flatMap((g) => g.lists)].filter((l) => showEmpty || l.records > 0);
+    const all = groups.flatMap((g) => g.lists).filter((l) => showEmpty || l.records > 0);
     // Names first: "kumar" should find Gambling, not every description that says "not gambling". Descriptions
     // only when no name matches (e.g. "bahis" finds Gambling through its description).
     const byName = all.filter((l) => !q || lower(`${l.name} ${l.id}`).includes(q));
     const hits = new Set((byName.length || !q ? byName : all.filter((l) => lower(l.description).includes(q))).map((l) => l.id));
-    return {
-      shownThreats: threats.filter((l) => hits.has(l.id)),
-      shownGroups: groups.map((g) => ({ ...g, shown: g.lists.filter((l) => hits.has(l.id)) })).filter((g) => g.shown.length),
-    };
-  }, [threats, groups, q, showEmpty, locale]);
-  const empty = [...threats, ...groups.flatMap((g) => g.lists)].filter((l) => l.records === 0).length;
+    return groups.map((g) => ({ ...g, shown: g.lists.filter((l) => hits.has(l.id)) })).filter((g) => g.shown.length);
+  }, [groups, q, showEmpty, locale]);
+  const empty = groups.flatMap((g) => g.lists).filter((l) => l.records === 0).length;
 
   return (
     <div className="feed-browser">
-      <h2>{t("Ready-Made Profiles", "Hazır profiller")}</h2>
-      <div className="feed-profiles">
-        {profiles.map((p) => (
-          <div key={p.id} className="panel feed-profile">
-            <div className="row"><b>{p.name}</b><span className="badge">{p.license}</span></div>
-            <p className="muted">{p.description}</p>
-            <div className="row feed-profile-foot">
-              <span className="feed-count">{p.records.toLocaleString(intl(locale))} <small>{t("sites", "site")}</small></span>
-              <Formats list={p} />
-            </div>
-          </div>
-        ))}
-      </div>
-
       <div className="feed-filter row">
         <input type="search" value={query} onChange={(e) => setQuery(e.target.value)}
-               placeholder={t("Find a category, e.g. gambling", "Kategori bulun, ör. kumar")} aria-label={t("Find a category", "Kategori bulun")} />
+               placeholder={t("Find a list, e.g. gambling", "Liste bulun, ör. kumar")} aria-label={t("Find a list", "Liste bulun")} />
         {empty > 0 && (
           <label className="muted"><input type="checkbox" checked={showEmpty} onChange={(e) => setShowEmpty(e.target.checked)} />{" "}
             {t(`Show ${empty} empty lists`, `${empty} boş listeyi de göster`)}</label>
         )}
       </div>
-
-      {(shownThreats.length > 0 || !q) && (<>
-        <h2>{t("Security Threats", "Güvenlik tehditleri")}</h2>
-        <div className="panel">
-          {allThreats && !q && (
-            <p className="feed-all">{t("Everything at once as a DNS zone:", "Hepsi tek bir DNS bölgesi olarak:")}{" "}
-              <a className="fmt" href={allThreats.url}>security.rpz</a>{" "}
-              <span className="muted">{allThreats.records.toLocaleString(intl(locale))} {t("sites", "site")}</span></p>
-          )}
-          {allThreats && !q && <p className="muted" style={{ fontSize: 13, marginTop: 0 }}>
-            {t("One site can carry several threat types, so the lists below add up to more than this. Only threats confirmed for the whole domain go into these lists. A single dangerous page on an otherwise fine site does not, so other pages and statistics can show more.",
-               "Bir site birden çok tehdit türünde olabilir. Bu yüzden aşağıdaki listelerin toplamı bu sayıdan büyüktür. Listelere yalnızca alan adının tamamı için onaylanan tehditler girer. Zararsız bir sitedeki tek bir tehlikeli sayfa girmez, bu yüzden diğer sayfalar ve istatistikler daha fazla gösterebilir.")}</p>}
-          <ul className="feed-rows">{shownThreats.map((l) => <Row key={l.id} list={l} />)}</ul>
-        </div>
-      </>)}
-
-      <h2>{t("Content Categories", "İçerik kategorileri")}</h2>
       {shownGroups.length === 0 ? <div className="notice">{t("No list matches.", "Eşleşen liste yok.")}</div> : shownGroups.map((g) => {
-        const total = g.shown.reduce((n, l) => n + l.records, 0);
+        const total = g.id === "threats" && allThreats && !q ? allThreats.records : g.shown.reduce((n, l) => n + l.records, 0);
         return (
-          <details key={g.id} className="panel feed-group" open={!!q}>
+          <details key={g.id} className="panel feed-group" open={!!q || undefined}>
             <summary>
               <b>{g.name}</b>
               <span className="muted">{t(`${g.shown.length} lists · ${total.toLocaleString("en-GB")} sites`,
                                          `${g.shown.length} liste · ${total.toLocaleString("tr-TR")} site`)}</span>
             </summary>
+            {g.id === "threats" && allThreats && !q && <p className="muted small">
+              {t("All of them as one DNS zone: ", "Hepsi tek bir DNS bölgesi olarak: ")}<a className="fmt" href={allThreats.url}>security.rpz</a>{" "}
+              {t("A site can carry several kinds of threat, so the lists add up to more than the total. A single dangerous page on an otherwise fine site is not in them.",
+                 "Bir sitede birden çok tehdit türü olabilir, bu yüzden listelerin toplamı genel toplamdan büyüktür. Zararsız bir sitedeki tek bir tehlikeli sayfa listelere girmez.")}</p>}
+            {g.note && <p className="muted small">{g.note}{g.more && <> <a href={g.more.href}>{g.more.label}</a></>}</p>}
             <ul className="feed-rows">{g.shown.map((l) => <Row key={l.id} list={l} />)}</ul>
           </details>
         );

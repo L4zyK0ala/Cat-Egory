@@ -1,0 +1,49 @@
+/* The page of one site (app/domain/[domain]/page.tsx). */
+.domain .search { margin-top: 0; }
+.domain-head { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: center; margin-top: 1.25rem; }
+.domain-name { font-size: clamp(1.7rem, 4.4vw, 2.5rem); overflow-wrap: anywhere; margin: 0; }
+h1.domain-name:not(.domain-head *) { margin-top: 1.25rem; }
+
+.danger-card { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 1.5rem; align-items: center; margin: 1rem 0; padding: 1.25rem 1.5rem;
+  background: #B52C23; color: #FFF6EE; border-radius: 1rem; }
+.danger-card strong { display: block; font: 700 1.7rem/1.2 var(--serif); }
+.danger-card p { margin: .25rem 0 0; } .danger-card ul { margin: .625rem 0 0; padding-left: 1.125rem; } .danger-card li { margin: .125rem 0; }
+.danger-card a { color: #FFF6EE; text-decoration: underline; }
+.danger-card .who { margin-top: .75rem; font-size: max(12px, .875rem); color: #FBD9D3; }
+.guard-cat { width: 7.5rem; }
+
+.verdict { display: grid; grid-template-columns: 1fr 1fr; padding: 0; margin-top: 1rem; overflow: hidden; }
+.verdict > section { padding: 1.375rem 1.5rem; } .verdict > section + section { border-left: 1px solid var(--line); }
+.domain h2 { margin: 0 0 .75rem; font-size: 1.3rem; }
+.verdict p { margin: .75rem 0 0; }
+.verdict .main-category { margin: 0; font: 700 1.9rem/1.2 var(--serif); }
+.verdict .main-category a { color: var(--red); }
+.blocked-by { list-style: none; margin: 0; padding: 0; }
+.blocked-by li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.blocked-by a { color: var(--text); }
+.blocked-by .blocks { color: var(--red-deep); } .blocked-by .opens { color: var(--ok); font-weight: 700; }
+
+.domain-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5rem; margin-top: 2.25rem; }
+.story { list-style: none; margin: 0; padding: 0 0 0 1.25rem; border-left: 3px solid var(--sand); }
+.story li { position: relative; padding-bottom: .875rem; }
+.story li::before { content: ""; position: absolute; left: calc(-1.25rem - 1.5px - .375rem); top: .375rem; width: .75rem; height: .75rem; border-radius: 50%;
+  background: var(--muted); border: 3px solid var(--bg); box-sizing: border-box; transform: scale(1.35); }
+.story li.flag::before { background: var(--red); }
+.story time { display: block; color: var(--muted); font-size: max(12px, .85rem); }
+.facts-list { margin-top: .5rem; } .facts-list table { margin-top: .5rem; }
+
+/* the report form: what is wrong first, the words after */
+.report-kinds { display: grid; gap: .5rem; margin: 0; padding: 0; border: 0; }
+.report-kinds label { display: flex; gap: .625rem; align-items: center; min-height: 2.75rem; padding: .375rem .875rem; border: 1px solid var(--line); border-radius: .75rem;
+  background: var(--panel); font-weight: 600; cursor: pointer; }
+.report-kinds label:hover { border-color: var(--red); }
+.report-kinds label:has(input:checked) { border-color: var(--red); background: var(--red-soft); }
+.report-kinds input { accent-color: var(--red); }
+.report-more { margin-top: .875rem; }
+.report-more input[type=text] { width: 100%; }
+
+@media (max-width: 859px) {
+  .verdict, .domain-foot { grid-template-columns: 1fr; }
+  .verdict > section + section { border-left: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 560px) { .danger-card { grid-template-columns: 1fr; gap: .75rem; } .guard-cat { width: 5.5rem; } }

@@ -14,7 +14,7 @@ const PRESETS: { id: string; en: string; tr: string; security: boolean; cats: st
     tr: "Okul / Eğitim",
     security: true,
     cats: ["adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
-           "hate-and-discrimination", "proxy-services", "piracy", "gaming", "social-media"],
+           "hate-and-discrimination", "proxy-services", "piracy", "gaming", "social-networking"],
   },
   {
     id: "sme",
@@ -26,11 +26,11 @@ const PRESETS: { id: string; en: string; tr: string; security: boolean; cats: st
   },
   {
     id: "family-plus",
-    en: "Family + Social Media",
-    tr: "Aile + Sosyal Medya",
+    en: "Family + social networks",
+    tr: "Aile + sosyal ağlar",
     security: true,
     cats: ["adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
-           "hate-and-discrimination", "proxy-services", "social-media", "dating"],
+           "hate-and-discrimination", "proxy-services", "social-networking"],
   },
   {
     id: "security-only",
@@ -77,13 +77,13 @@ export default function CustomFeedBuilder({ base, categories, adtech = false }:
   const canBuild = security || selected.length > 0 || (adtech && (ads || trackers));
 
   return (
-    <section id="custom-builder" className="panel stack" style={{ marginTop: 24 }}>
+    <section id="custom-builder" className="panel stack" >
       <div className="section-head">
         <div>
-          <h2 style={{ margin: 0 }}>{t("Custom Profile Builder", "Özel liste / profil oluşturucu")}</h2>
+          <h2 style={{ margin: 0 }}>{t("Build your own list", "Kendi listenizi kurun")}</h2>
           <p className="muted" style={{ margin: "4px 0 0", fontSize: 14 }}>
-            {t("Combine any categories into one deterministic URL for BIND, Unbound, Pi-hole, AdGuard, FortiGate or Palo Alto.",
-               "İstediğiniz kategorileri birleştirip BIND, Unbound, Pi-hole, AdGuard, FortiGate veya Palo Alto için tek bir sabit URL oluşturun.")}
+            {t("Pick any categories and get one address. It stays the same, its content is renewed by itself.",
+               "İstediğiniz kategorileri seçin, tek adres alın. Adres değişmez, içeriği kendiliğinden yenilenir.")}
           </p>
         </div>
         <div className="sub-tabs" role="group" aria-label={t("Format", "Biçim")}>

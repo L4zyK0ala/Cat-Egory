@@ -34,6 +34,7 @@ from database.models import (
 )
 from database.publication import publishable
 from database.session import get_session
+from feeds.builder import profiles_blocking
 from threats import mobile
 from threats.records import domain_scoped, listed, public, url_scoped
 
@@ -106,6 +107,9 @@ class DomainOut(BaseModel):
     # the site itself is no threat, but its home page shows a published trace of a kit that attacks phones; the day its
     # owner was told (threats/mobile.py). Set only after a person decided so.
     phone_attack_trace_since: datetime | None = None
+    # the ready-made lists that block the site (feeds/builder.py ``profiles_blocking``), [] when none does
+    blocked_by: list[str] = Field(default_factory=list, description="ready-made lists that block this site, e.g. "
+                                                                    "profile-security; only in answers about one domain or URL")
 
 
 class UrlOut(BaseModel):
@@ -202,8 +206,9 @@ def domain_view(session: Session, row: Domain) -> tuple[DomainOut, str]:
         risk=risk, classification_status=str(row.classification_status), first_seen=row.first_seen,
         last_updated=row.updated_at, last_scanned=row.last_scanned, data_source=primary_source,
         taxonomy_version=_current_version(session), phone_attack_trace_since=mobile.warning(session, row.id),
+        blocked_by=profiles_blocking(session, row, adtech=get_settings().adtech_lists),
     )
-    return out, f"{tag}|m{out.phone_attack_trace_since}"
+    return out, f"{tag}|m{out.phone_attack_trace_since}|b{','.join(out.blocked_by)}"
 
 
 def _risk(threats: list[tuple[ThreatIntelligence, str]]) -> RiskOut:

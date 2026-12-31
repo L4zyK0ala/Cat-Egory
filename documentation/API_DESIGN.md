@@ -87,11 +87,15 @@ The OpenAPI document is generated from code at `/api/v1/openapi.json`; Swagger U
   "data_source": "cat-egory-ai",
   "taxonomy_version": "1.0.0",
   "license": "CC-BY-4.0",
-  "attribution": "Cat-egory contributors"
+  "attribution": "Cat-egory contributors",
+  "blocked_by": []
 }
 ```
 
 Notes
+
+- `blocked_by` names the ready-made lists that block the site (`profile-security`, `profile-family`, `profile-business`,
+  `profile-dns`), by the rules the files are built with; the files are up to an hour older.
 
 - `categories[].id` are taxonomy slugs, never free text. The prompt's example `"Technology"` maps to the
   slug `information-technology`.

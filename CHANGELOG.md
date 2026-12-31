@@ -15,6 +15,15 @@ release may contain breaking changes.
   the admin panel, unchanged on phones. Text stays at 12 px or more.
 - Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the
   per-visitor limit at Cloudflare. It is 9 now.
+- **The page of one site** says what kind of site it is and which of the four ready-made lists block it, tells its history as
+  a timeline and asks what is wrong before it shows a form. A dangerous site opens with a full red warning, and its
+  category is no longer shown as "confirmed": the subject of a fake page does not make it a real one.
+- **The lists page** compares the four profiles in one table. Single lists are folded by group, and the format, licence and
+  setup stand beside them.
+- **Why is this name blocked?** The evidence for the ad and tracker lists was 24,000 pixels of table. It can be searched (a
+  host such as `stats.g.doubleclick.net` finds its rule), filtered and opened in pieces.
+- The list builder's "Family + social networks" and "School" templates named categories that do not exist and left social
+  networks out.
 - Outdated text: unsure answers go to a person only for well-known, .tr or asked-about sites; most suggested sites join the
   queue without a moderator; the setup page lists the DNS filter.
 
@@ -31,6 +40,10 @@ release may contain breaking changes.
 - A review card says when only two VirusTotal vendors (CRDF, Gridinsoft) flag a site: weak evidence on its own. Of 790
   proven threats 94 % were flagged by others too, while 586 of our flags had only those two behind them. 73 unsupported
   flags of December were withdrawn.
+
+### API
+- `GET /api/v1/domain/{domain}` (and `/url`) has `blocked_by`: the ready-made lists that block the site, by the rules the
+  files are built with.
 
 ### Operations
 - The tests no longer read a local `.env`: switches turned on for the live instance made four of them fail.

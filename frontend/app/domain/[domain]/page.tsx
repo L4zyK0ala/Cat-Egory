@@ -3,13 +3,15 @@ import Link from "@/components/SiteLink";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { api, ApiError, UNCACHED, publicApiUrl } from "@/lib/api";
-import type { Category, DomainInfo, HistoryItem, Risk, UrlLookup } from "@/lib/types";
+import type { Category, DomainInfo, Feed, HistoryItem, Risk, Stats, UrlLookup } from "@/lib/types";
 import SearchBox from "@/components/SearchBox";
 import ReportForm from "@/components/ReportForm";
 import { CatPlayground } from "@/components/CatScene";
-import { categoryName, formatWhen, type Locale, type T } from "@/lib/i18n";
+import CostumedCat from "@/components/CostumedCat";
+import { categoryDescription, categoryName, formatWhen, type Locale, type T } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
 import { siteUrl } from "@/lib/site";
+import "./domain.css";
 
 export const dynamic = "force-dynamic";
 
@@ -21,10 +23,6 @@ const RISK_EN: Record<string, string> = {
   malware: "Malware", phishing: "Phishing", scam: "Scam", fraud: "Fraud", command_and_control: "Command & control",
   malicious_downloads: "Malicious downloads", suspicious: "Suspicious", lookalike_domain: "Look-alike domain",
 };
-
-function when(locale: Locale, value: string | null) {
-  return formatWhen(locale, value);
-}
 
 /** Who stands behind a label, in words: the slug of a data source, or an origin when the source is unknown. */
 function sourceLabel(t: T, source: string | null, origin?: string): string {
@@ -71,28 +69,79 @@ function ThreatWarning({ t, locale, risks, link, sources }: {
   const backing = sources.filter((s) => kinds.has(s.type)).sort((a, b) => a.first_seen.localeCompare(b.first_seen));
   const who = [...new Set(backing.map((s) => sourceLabel(t, s.source)))].join(" · ");
   return (
-    <div className="threat-warning" role="alert">
-      <svg className="icon" aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 4 2.5 20h19L12 4Z" /><path d="M12 10v4M12 17h.01" /></svg>
+    <div className="danger-card" role="alert">
+      <svg className="guard-cat" viewBox="0 0 200 215" aria-hidden="true"><CostumedCat id="guard-cat" wear="soc" x={100} y={206} /></svg>
       <div>
-      <strong>{t("Dangerous", "Tehlikeli")}: {labels.toLocaleLowerCase(locale === "tr" ? "tr-TR" : "en-GB")}</strong>
-      <p><b>{link ? t("Do not open this link.", "Bu bağlantıyı açmayın.") : t("Do not visit this site.", "Bu siteye girmeyin.")}</b>{" "}
-        {link ? t(`This link is confirmed as: ${labels}.`, `Bu bağlantı şu olarak onaylandı: ${labels}.`)
-               : t(`This site is confirmed as: ${labels}.`, `Bu site şu olarak onaylandı: ${labels}.`)}{" "}
-        {t("Do not enter a password, card number, ID number or verification code there, and do not download anything from it.",
-           "Orada şifre, kart numarası, kimlik numarası ya da doğrulama kodu girmeyin. Oradan bir şey indirmeyin.")}</p>
-      <p>{t("If you already did: change that password, and the same password everywhere else you use it; if you gave card or bank details, call your bank now.",
-            "Girdiyseniz: o şifreyi ve aynı şifreyi kullandığınız diğer hesaplardaki şifreleri hemen değiştirin. Kart ya da banka bilgisi verdiyseniz bankanızı hemen arayın.")}
-        {files && <>{" "}{t("If you downloaded a file, do not open it, and scan the device with security software.",
-                            "Bir dosya indirdiyseniz açmayın ve cihazı bir güvenlik yazılımıyla tarayın.")}</>}</p>
-      <p className="muted">{t("You can report it to the national cyber security centre through the İhbar Formu on ",
-                              "Ulusal siber güvenlik merkezine (USOM) bildirmek için ")}
-        <a href="https://siberguvenlik.gov.tr" target="_blank" rel="noopener noreferrer">siberguvenlik.gov.tr</a>
-        {t(".", " üzerindeki İhbar Formu'nu kullanabilirsiniz.")}</p>
-      {backing.length > 0 && <p className="stamp-line">{who} · {formatWhen(locale, backing[0].first_seen, false)}</p>}
+        <strong>{link ? t("Do not open this link.", "Bu bağlantıyı açmayın.") : t("Do not visit this site.", "Bu siteye girmeyin.")}</strong>
+        <p>{link ? t(`Confirmed as: ${labels}.`, `Onaylanan tehdit: ${labels}.`) : t(`This site is confirmed as: ${labels}.`, `Bu sitede onaylanan tehdit: ${labels}.`)}</p>
+        <ul>
+          <li>{t("Do not enter a password, card number, ID number or verification code there, and download nothing.",
+                 "Orada şifre, kart numarası, kimlik numarası ya da doğrulama kodu girmeyin, bir şey indirmeyin.")}</li>
+          <li>{t("If you already did, change that password everywhere you use it. If you gave card or bank details, call your bank now.",
+                 "Girdiyseniz o şifreyi kullandığınız her yerde değiştirin. Kart ya da banka bilgisi verdiyseniz bankanızı hemen arayın.")}</li>
+          {files && <li>{t("If you downloaded a file, do not open it, and scan the device with security software.",
+                           "Bir dosya indirdiyseniz açmayın ve cihazı bir güvenlik yazılımıyla tarayın.")}</li>}
+          <li>{t("Report it to the national cyber security centre (USOM) on ", "Ulusal siber güvenlik merkezine (USOM) bildirin: ")}
+            <a href="https://siberguvenlik.gov.tr" target="_blank" rel="noopener noreferrer">siberguvenlik.gov.tr</a>{t(".", ", İhbar Formu.")}</li>
+        </ul>
+        {backing.length > 0 && <p className="who">{who} · {formatWhen(locale, backing[0].first_seen, false)}</p>}
       </div>
     </div>
   );
+}
+
+const PROFILES: [string, string, string][] = [["profile-security", "Security", "Güvenlik"], ["profile-dns", "DNS filter", "DNS filtresi"],
+  ["profile-family", "Family", "Aile"], ["profile-business", "Business", "İş yeri"]];
+
+type Event = { at: string; texts: string[]; flag?: boolean };
+const STORY_SHOWN = 6;  // the rest folds away
+
+function Story({ events, locale }: { events: Event[]; locale: Locale }) {
+  return (
+    <ol className="story">
+      {events.map((e) => (
+        <li key={e.at} className={e.flag ? "flag" : undefined}><time dateTime={e.at}>{formatWhen(locale, e.at)}</time>
+          {e.texts.map((text) => <div key={text}>{text}</div>)}</li>))}
+    </ol>
+  );
+}
+
+/** The site's story, newest first: categories given and taken, threat flags, the first time we saw it. What happened within
+ *  a minute is one entry, a replaced main category one change, and a side category taken and given again no change. */
+function story(t: T, locale: Locale, info: DomainInfo, history: HistoryItem[], names: Record<string, string>): Event[] {
+  const near = (a: string, b: string | null) => b !== null && Math.abs(Date.parse(a) - Date.parse(b)) < 60_000;
+  const by = (h: HistoryItem) => originLabel(t, h.origin);
+  const name = (h: HistoryItem) => names[h.category] ?? h.category;
+  const events: { at: string; text: string; flag?: boolean; main?: boolean }[] = [];
+  const again = (h: HistoryItem, gone: boolean) => !h.primary && history.some((o) => o !== h && !o.primary && o.category === h.category
+    && (gone ? near(o.valid_from, h.valid_to) : near(h.valid_from, o.valid_to)));
+  for (const h of history) {
+    const before = h.primary ? history.find((o) => o !== h && o.primary && near(h.valid_from, o.valid_to) && o.valid_from < h.valid_from) : undefined;
+    if (!again(h, false)) events.push({ at: h.valid_from, main: h.primary, text: before
+      ? (before.category === h.category ? t(`${name(h)} confirmed again (${by(h)})`, `${name(h)} yeniden doğrulandı (${by(h)})`)
+        : t(`Main category changed: ${name(before)} → ${name(h)} (${by(h)})`, `Ana kategori değişti: ${name(before)} → ${name(h)} (${by(h)})`))
+      : h.primary ? t(`Main category: ${name(h)} (${by(h)})`, `Ana kategori: ${name(h)} (${by(h)})`)
+        : t(`Also: ${name(h)} (${by(h)})`, `Yan kategori: ${name(h)} (${by(h)})`) });
+    if (h.valid_to && !again(h, true) && !(h.primary && history.some((o) => o !== h && o.primary && near(o.valid_from, h.valid_to))))
+      events.push({ at: h.valid_to, text: t(`Removed: ${name(h)}`, `Kaldırıldı: ${name(h)}`) });
+  }
+  const kinds = new Map<string, string[]>();
+  for (const f of info.risk.sources) kinds.set(f.first_seen.slice(0, 16), [...(kinds.get(f.first_seen.slice(0, 16)) ?? []), f.type]);
+  for (const [, types] of kinds) {
+    const first = info.risk.sources.find((x) => x.type === types[0])!;
+    const list = [...new Set(types)].map((k) => categoryName(locale, k, RISK_EN[k.replaceAll("-", "_")] ?? k)).join(", ");
+    events.push({ at: first.first_seen, flag: true, text: t(`Flagged as a threat: ${list}`, `Tehdit olarak işaretlendi: ${list}`) });
+  }
+  events.push({ at: info.first_seen, text: t("Seen for the first time", "İlk kez görüldü") });
+  const out: Event[] = [];
+  for (const e of events.sort((a, b) => b.at.localeCompare(a.at))) {
+    const last = out.at(-1);
+    if (last && near(e.at, last.at)) {
+      last.texts[e.main ? "unshift" : "push"](e.text);
+      last.flag ||= e.flag;
+    } else out.push({ at: e.at, texts: [e.text], flag: e.flag });
+  }
+  return out;
 }
 
 function originLabel(t: T, origin: string) {
@@ -193,7 +242,7 @@ export default async function DomainPage({ params, searchParams }: {
     return (
       <>
         <SearchBox initial={name} />
-        <h1>{name}</h1>
+        <h1 className="domain-name">{name}</h1>
         <div className={`notice ${error?.status === 404 ? "" : "error"}`}>
           {error?.status === 404 ? <>{t("This domain is not in the database yet. Sites are not scanned on the spot: ",
                                       "Bu alan adı henüz veri tabanında yok. Siteler anında taranmaz: ")}
@@ -206,9 +255,11 @@ export default async function DomainPage({ params, searchParams }: {
       </>
     );
   }
-  const [history, taxonomy] = await Promise.all([
+  const [history, taxonomy, stats, feeds] = await Promise.all([
     api<{ history: HistoryItem[] }>(`/api/v1/history/${encodeURIComponent(info.domain)}`, UNCACHED).catch(() => ({ history: [] })),
     api<{ items: Category[] }>("/api/v1/categories", 3600).catch(() => ({ items: [] as Category[] })),
+    api<Stats>("/api/v1/stats", 30).catch(() => null),
+    api<Feed[]>("/api/v1/feeds", 300).catch(() => [] as Feed[]),
   ]);
   const names = Object.fromEntries(taxonomy.items.map((c) => [c.id, categoryName(locale, c.id, c.name)]));
   const risks = flagged(locale, info.risk);
@@ -220,88 +271,103 @@ export default async function DomainPage({ params, searchParams }: {
   // our own domain and its API: Kostüm and friends play round the page (an easter egg; the admin UI has no site URL)
   const site = (siteUrl()?.hostname ?? "cat-egory.org").replace(/^www\./, "");
   const home = info.domain === site || info.domain === `api.${site}`;
+  const about = taxonomy.items.find((c) => c.id === main?.id);
+  const others = info.categories.filter((c) => c !== main);
+  const same = stats?.category_distribution.find((d) => d.category === main?.id)?.domains ?? 0;
+  const profiles = PROFILES.filter(([id]) => feeds.some((f) => f.name === `${id}.txt`));
+  const blocked = new Set(info.blocked_by ?? []);
+  const pct = (v: number) => (locale === "tr" ? `%${Math.round(v * 100)}` : `${Math.round(v * 100)}%`);
+  const danger = risks.length > 0 || linkRisks.length > 0;
+  const events = story(t, locale, info, history.history, names);
   return (
-    <>
+    <div className="domain">
       {home && <CatPlayground />}
       <SearchBox initial={info.display_domain} />
-      <div className="row"><h1>{info.display_domain}</h1>
-        <span className={`badge ${info.classification_status}`}>{statusLabel(t, info.classification_status)}</span></div>
+      <div className="domain-head"><h1 className="domain-name">{info.display_domain}</h1>
+        {info.classification_status !== "classified" && info.classification_status !== "verified" &&
+          <span className={`badge ${info.classification_status}`}>{statusLabel(t, info.classification_status)}</span>}</div>
       {home && <p className="cat-name home-note">{t("Home sweet home.", "Burası bizim evimiz.")}</p>}
       {info.display_domain !== info.domain && <div className="mono muted">{info.domain}</div>}
-      {(risks.length > 0 || linkRisks.length > 0) &&
+      {danger &&
         <ThreatWarning t={t} locale={locale} risks={linkRisks.length ? linkRisks : risks} link={linkRisks.length > 0}
                        sources={linkRisks.length && lookup ? lookup.url_risk.sources : info.risk.sources} />}
       {info.phone_attack_trace_since && (
         <div className="notice phone-trace" role="note">
           <b>{t("We saw a trace of an attack on phones on this site's home page.", "Bu sitenin ana sayfasında telefonlara yönelik bir saldırının izini gördük.")}</b>{" "}
           {t(`Code was probably added without the owner's knowledge. We told them on ${formatWhen(locale, info.phone_attack_trace_since, false)}, and the trace is still there. Do not open the site on a phone that is not updated. The site is not on our block lists; this note goes away once the trace is gone.`,
-             `Koda büyük olasılıkla sahibinin bilgisi dışında ekleme yapılmış. Kendilerine ${formatWhen(locale, info.phone_attack_trace_since, false)} tarihinde haber verdik, iz hâlâ duruyor. Güncel olmayan bir telefonla siteyi açmayın. Site engelleme listelerimizde değil; iz kalkınca bu uyarı da kalkar.`)}
+             `Koda büyük olasılıkla sahibinin bilgisi dışında ekleme yapılmış. Kendilerine ${formatWhen(locale, info.phone_attack_trace_since, false)} tarihinde haber verdik, iz hâlâ duruyor. Güncel olmayan bir telefonla siteyi açmayın. Site engelleme listelerimizde değil. İz kalkınca bu uyarı da kalkar.`)}
         </div>)}
       {viaParent && <div className="notice">{t(`${name} is not listed itself; showing its registrable domain ${info.domain}.`,
                                              `${name} kendisi listede yok. Kayıtlı üst alan adı ${info.domain} gösteriliyor.`)}</div>}
       {lookup && (
         <div className={`notice ${linkRisks.length ? "error" : ""}`}>
-          <div className="mono" style={{ overflowWrap: "anywhere", fontSize: 13 }}>{lookup.normalized_url}</div>
+          <div className="mono" style={{ overflowWrap: "anywhere" }}>{lookup.normalized_url}</div>
           {linkRisks.length ? <>{t("This exact link is confirmed as:", "Bu bağlantı şu olarak onaylandı:")}{" "}
             {linkRisks.map(([k, label]) => <span key={k} className="badge danger" style={{ marginRight: 6 }}>{label}</span>)}</>
             : t("No confirmed threat report for this exact link. The site's own result is below.",
                 "Bu bağlantı için onaylanmış bir tehdit kaydı yok. Sitenin kendi sonucu aşağıda.")}
         </div>
       )}
-      <div className="grid2" style={{ marginTop: 16 }}>
-        <section className="panel">
-          <h2 style={{ marginTop: 0 }}>{t("Categories", "Kategoriler")}</h2>
-          {info.categories.length === 0 ? <p className="muted">{t("Not classified yet.", "Henüz sınıflandırılmadı.")}</p> : info.categories.map((c) => (
-            <span key={c.id} className={`chip ${c.primary ? "primary" : ""}`} title={`${t("origin", "kaynak")}: ${c.origin}`}>
-              <Link href={`/categories/${c.id}`}>{categoryName(locale, c.id, c.name)}</Link>{c.confidence != null && ` · ${locale === "tr" ? "%" : ""}${(c.confidence * 100).toFixed(0)}${locale === "tr" ? "" : "%"}`}
-            </span>
-          ))}
-          {main && <Stamp t={t} locale={locale} since={mainSince}
-                          label={sourceLabel(t, info.data_source, main.origin)}
-                          person={info.data_source === "cat-egory-review" || main.origin === "human"} />}
-          {info.categories.some((c) => c.confidence != null) &&
-            <p className="muted" style={{ fontSize: 13 }}>{t("Percentages are model confidence, not measured accuracy.",
-                                                              "Yüzdeler model güvenidir, ölçülmüş doğruluk değildir.")}</p>}
-          <h2>{t("Security", "Güvenlik")}</h2>
-          {risks.length === 0 ? <p className="muted">{t("No confirmed threat on this domain. Only a reviewer, Octryx page proof or our page detector sets a threat flag. An AI claim does not.",
-                                                        "Bu alan adında onaylanmış bir tehdit yok. Tehdit işaretini yalnızca bir inceleyici, Octryx sayfa kanıtı ya da sayfa dedektörümüz koyar. Yapay zekânın iddiası koymaz.")}</p> :
-            risks.map(([k, label]) => <span key={k} className="badge danger" style={{ marginRight: 6 }}>{label}</span>)}
+
+      <div className="panel verdict">
+        <section>
+          <h2>{danger ? t("What does it look like?", "Kendini ne gibi gösteriyor?") : t("What kind of site?", "Ne tür bir site?")}</h2>
+          {!main && others.length === 0 ? <p className="muted">{t("Not classified yet.", "Henüz sınıflandırılmadı.")}</p> : (<>
+            {main && <p className="main-category"><Link href={`/categories/${main.id}`}>{categoryName(locale, main.id, main.name)}</Link></p>}
+            {main && !danger && <Stamp t={t} locale={locale} since={mainSince}
+                            label={sourceLabel(t, info.data_source, main.origin) + (main.confidence != null && main.origin === "ai" ? t(`, ${pct(main.confidence)} sure`, `, ${pct(main.confidence)} emin`) : "")}
+                            person={info.data_source === "cat-egory-review" || main.origin === "human"} />}
+            {main && danger ? <p className="muted">{t("The subject of its page, or the kind of site it copies. It does not mean that the site is real or safe.",
+                                                    "Sayfanın konusu ya da taklit ettiği site türü. Sitenin gerçek ya da güvenli olduğu anlamına gelmez.")}</p>
+              : about && <p className="muted">{categoryDescription(locale, about.id, about.description)}</p>}
+            {others.length > 0 && <p>{t("Also: ", "Ayrıca: ")}{others.map((c, i) => <span key={c.id}>{i > 0 && ", "}<Link href={`/categories/${c.id}`}>{categoryName(locale, c.id, c.name)}</Link></span>)}</p>}
+            {main && same > 0 && !danger && <p><Link href={`/categories/${main.id}`}>{t(`${same.toLocaleString("en-GB")} sites on the same shelf →`, `Aynı rafta ${same.toLocaleString("tr-TR")} site →`)}</Link></p>}
+          </>)}
+        </section>
+        <section>
+          <h2>{t("Which of our lists block it?", "Hangi listelerimiz engeller?")}</h2>
+          <ul className="blocked-by">
+            {profiles.map(([id, en, tr]) => (
+              <li key={id}><Link href="/feeds">{t(en, tr)}</Link>
+                {blocked.has(id) ? <b className="blocks">{t("Blocks it", "Engeller")}</b> : <span className="opens">{t("Opens", "Açılır")}</span>}</li>))}
+          </ul>
+          {risks.length === 0 && <p className="muted">{t("No confirmed threat on this domain. A threat flag takes a person or proof found on the page, an AI claim is not enough.",
+                                                         "Bu alan adında onaylanmış bir tehdit yok. Tehdit işareti için bir kişi ya da sayfada bulunan kanıt gerekir, yapay zekânın iddiası yetmez.")}</p>}
           {info.risk.reported_urls > 0 && (
-            <p className="notice" style={{ fontSize: 13 }}>
+            <p className="notice">
               {locale === "tr"
-                ? `Bu sitede ${info.risk.reported_urls === 1 ? "bir sayfa" : `${info.risk.reported_urls} sayfa`} tehdit olarak onaylandı. Sitenin kendisi işaretli değil; bu genelde sitenin hacklendiği anlamına gelir. O sayfayı denetlemek için tam bağlantıyı arama kutusuna yapıştırın.`
+                ? `Bu sitede ${info.risk.reported_urls === 1 ? "bir sayfa" : `${info.risk.reported_urls} sayfa`} tehdit olarak onaylandı. Sitenin kendisi işaretli değil, bu genelde sitenin hacklendiği anlamına gelir. O sayfayı denetlemek için tam bağlantıyı arama kutusuna yapıştırın.`
                 : `${info.risk.reported_urls === 1 ? "One page" : `${info.risk.reported_urls} pages`} on this site ${info.risk.reported_urls === 1 ? "is" : "are"} confirmed as a threat. The site itself is not flagged; this usually means it was hacked. Paste a full link into the search box to check that page.`}
             </p>
           )}
         </section>
-        <section className="panel">
-          <table><tbody>
-            <tr><th>{t("Registrable domain", "Kayıtlı alan adı")}</th><td className="mono">{info.registrable_domain}</td></tr>
-            <tr><th>{t("First seen", "İlk görülme")}</th><td>{when(locale, info.first_seen)}</td></tr>
-            <tr><th>{t("Last scanned", "Son tarama")}</th><td>{when(locale, info.last_scanned)}</td></tr>
-            <tr><th>{t("Last updated", "Son güncelleme")}</th><td>{when(locale, info.last_updated)}</td></tr>
-            <tr><th>{t("Taxonomy", "Taksonomi")}</th><td>{info.taxonomy_version}</td></tr>
-            <tr><th>{t("Licence", "Lisans")}</th><td>{info.license} · {info.attribution}</td></tr>
-          </tbody></table>
+      </div>
+
+      <div className="domain-foot">
+        <section>
+          <h2>{t("History", "Geçmiş")}</h2>
+          <Story events={events.slice(0, STORY_SHOWN)} locale={locale} />
+          {events.length > STORY_SHOWN && (
+            <details className="facts-list"><summary>{t(`${events.length - STORY_SHOWN} older entries`, `Daha eski ${events.length - STORY_SHOWN} kayıt`)}</summary>
+              <Story events={events.slice(STORY_SHOWN)} locale={locale} /></details>)}
+          <details className="facts-list">
+            <summary>{t("Technical details", "Teknik ayrıntılar")}</summary>
+            <table><tbody>
+              <tr><th>{t("Registrable domain", "Kayıtlı alan adı")}</th><td className="mono">{info.registrable_domain}</td></tr>
+              <tr><th>{t("Last scanned", "Son tarama")}</th><td>{formatWhen(locale, info.last_scanned)}</td></tr>
+              <tr><th>{t("Last updated", "Son güncelleme")}</th><td>{formatWhen(locale, info.last_updated)}</td></tr>
+              <tr><th>{t("Taxonomy", "Taksonomi")}</th><td>{info.taxonomy_version}</td></tr>
+              <tr><th>{t("Licence", "Lisans")}</th><td>{info.license} · {info.attribution}</td></tr>
+            </tbody></table>
+          </details>
+        </section>
+        <section>
+          <h2>{t("Is Something Wrong?", "Bir yanlışlık mı var?")}</h2>
+          <ReportForm api={publicApiUrl()} domain={info.domain} current={info.categories.map((c) => c.id)}
+                      categories={pick("content")} risks={pick("risk")}
+                      currentRisks={[...new Set(info.risk.sources.map((s) => s.type))]} />
         </section>
       </div>
-      <h2>{t("History", "Geçmiş")}</h2>
-      <div className="panel">
-        {history.history.length === 0 ? <p className="muted">{t("No category changes recorded.", "Kayıtlı kategori değişikliği yok.")}</p> : (
-          <table className="history-table">
-            <thead><tr><th>{t("Category", "Kategori")}</th><th>{t("Role", "Rol")}</th><th>{t("Origin", "Kaynak")}</th>
-              <th>{t("From", "Başlangıç")}</th><th>{t("Until", "Bitiş")}</th></tr></thead>
-            <tbody>{history.history.map((h, i) => (
-              <tr key={i}><td>{names[h.category] ?? h.category}</td><td>{h.primary ? t("primary", "ana") : t("secondary", "yan")}</td>
-                <td>{originLabel(t, h.origin)}</td><td className="when">{when(locale, h.valid_from)}</td><td className="when">{h.valid_to ? when(locale, h.valid_to) : t("current", "güncel")}</td></tr>
-            ))}</tbody>
-          </table>
-        )}
-      </div>
-      <h2>{t("Is Something Wrong?", "Bir yanlışlık mı var?")}</h2>
-      <ReportForm api={publicApiUrl()} domain={info.domain} current={info.categories.map((c) => c.id)}
-                  categories={pick("content")} risks={pick("risk")}
-                  currentRisks={[...new Set(info.risk.sources.map((s) => s.type))]} />
-    </>
+    </div>
   );
 }

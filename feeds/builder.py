@@ -135,6 +135,28 @@ def threat_members(session: Session) -> dict[str, list[str]]:
     return members
 
 
+def profiles_blocking(session: Session, domain: Domain, *, adtech: bool = False) -> list[str]:
+    """The ready-made profiles that block this one site, by the same rules as the files (AdGuard and RPZ: a listed name
+    covers its subdomains). The files are up to an hour older."""
+    labels, top = domain.normalized_domain.split("."), domain.registrable_domain.count(".") + 1
+    names = [".".join(labels[i:]) for i in range(len(labels) - top + 1)] or [domain.normalized_domain]
+    threat = session.scalar(
+        select(ThreatIntelligence.id).join(Domain, Domain.id == ThreatIntelligence.domain_id)
+        .join(DataSource, DataSource.id == ThreatIntelligence.source_id)
+        .where(Domain.normalized_domain.in_(names), ThreatIntelligence.is_active, Domain.is_active, publishable(),
+               DataSource.slug.in_(THREAT_SOURCES), domain_scoped()).limit(1)) is not None
+    content = set(session.scalars(
+        select(DomainCategory.category_id).join(Domain, Domain.id == DomainCategory.domain_id)
+        .where(Domain.normalized_domain.in_(names), DomainCategory.valid_to.is_(None), DomainCategory.is_primary, listed())))
+    out = [name for name, (_, categories) in PROFILES.items() if threat or content & set(categories)]
+    if adtech:
+        from backend.app.adtech import DNS_PROFILE, blocked_by
+
+        if threat or blocked_by(session, domain.registrable_domain, names):
+            out.append(DNS_PROFILE[0])
+    return out
+
+
 DATASET_COLUMNS = ["domain", "threat_type", "status", "first_seen", "last_seen", "ended_at", "ended_reason",
                    "confirmed_by"]
 
