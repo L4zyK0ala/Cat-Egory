@@ -135,8 +135,8 @@ export default async function Feeds() {
           <p className="muted feeds-foot">
             {newest && <>{t("Version", "Sürüm")} <span className="mono">{newest.version}</span> · {t("built", "oluşturma")} {formatWhen(locale, newest.generated_at)}. </>}
             {t("Lists use each site's main category. What moved since yesterday is on ", "Listeler her sitenin ana kategorisini kullanır. Son eklenen ve çıkanlar ")}
-            <Link href="/changes">{t("the changes page", "Değişiklikler sayfasında")}</Link>{t(", company DNS servers are on ", ", şirket DNS sunucuları ")}
-            <Link href="/business">{t("For companies", "Kurumsal sayfasında")}</Link>.
+            <Link href="/changes">{t("the changes page", "Değişiklikler sayfasında")}</Link>{t(", steps for company DNS servers are on ", ", şirket DNS sunucuları ")}
+            <Link href="/setup/office">{t("the setup page", "Kurulum sayfasında")}</Link>.
           </p>
         </>)}
     </>

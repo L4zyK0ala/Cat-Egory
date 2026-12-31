@@ -12,6 +12,11 @@ const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
   reactStrictMode: true,
+  // the three setup pages became one on 2026-12-31 (components/OldAnchors.tsx takes care of the "#fortigate" in old links)
+  async redirects() {
+    return [["/integrations", "/setup"], ["/setup/home", "/setup"], ["/business", "/setup/office"], ["/developers", "/setup/dev"]]
+      .map(([source, destination]) => ({ source, destination, permanent: true }));
+  },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];
   },

@@ -9,7 +9,7 @@ export const NEWS: News[] = [
   { date: "2026-12-31", href: "/radar#mobile", link: ["Open the radar", "Radara git"],
     en: ["Attacks on phones", "The radar now covers attack code planted in ordinary websites."],
     tr: ["Telefonlara yönelik saldırılar", "Radar artık sıradan sitelere yerleştirilen saldırı kodlarını da gösteriyor."] },
-  { date: "2026-12-09", href: "/integrations#browser", link: ["Get the extension", "Eklentiyi al"],
+  { date: "2026-12-09", href: "/setup#browser", link: ["Get the extension", "Eklentiyi al"],
     en: ["Guard 0.3.2", "The extension speaks English too, and “back to safety” returns to the last safe page."],
     tr: ["Guard 0.3.2", "Eklenti İngilizce de konuşuyor. “Geri dön” düğmesi son güvenli sayfaya götürüyor."] },
 ];

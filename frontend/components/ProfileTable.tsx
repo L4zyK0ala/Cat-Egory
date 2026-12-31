@@ -33,7 +33,7 @@ export default function ProfileTable({ profiles, locale, t }: { profiles: (FeedL
         </tbody>
       </table>
       <p className="compare-foot">
-        <Link className="button" href="/integrations">{t("Set one up", "Birini kurun")}</Link>
+        <Link className="button" href="/setup">{t("Set one up", "Birini kurun")}</Link>
         <span className="muted">{t("Security and DNS filter are public domain (CC0). Family and Business are CC BY 4.0: credit “Cat-egory contributors”.",
                                  "Güvenlik ve DNS filtresi kamu malıdır (CC0). Aile ve İş yeri CC BY 4.0: “Cat-egory contributors” diye kaynak gösterin.")}</span>
       </p>

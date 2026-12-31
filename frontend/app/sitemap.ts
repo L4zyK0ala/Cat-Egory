@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 type Dump = { domains: { domain: string; status: string; last_updated: string | null }[] };
 type ThreatDump = { threats: { domain: string; status: string; last_seen: string | null }[] };
 
-const PAGES = ["", "/categories", "/radar", "/feeds", "/integrations", "/business", "/accuracy", "/developers", "/lookup",
+const PAGES = ["", "/categories", "/radar", "/feeds", "/setup", "/setup/admin", "/setup/office", "/setup/soc", "/setup/isp", "/setup/dev", "/accuracy", "/lookup",
                "/changes", "/submit", "/about", "/privacy", "/contact"];
 const CACHE_TTL_MS = 15 * 60 * 1000;
 let cached: { at: number; entries: MetadataRoute.Sitemap } | null = null;

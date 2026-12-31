@@ -81,7 +81,7 @@ export default async function ChangesPage() {
               "Bir liste filtresi, elindeki sürümden bu yana yalnız değişeni uygulayabilir: + ile başlayan satırlar eklendi, - ile başlayanlar çıkarıldı.")}</p>
         <CopyText value={`${base}/api/v1/feeds/profile-security.txt/diff?from=2026.11.01.1`} />
         <p className="muted">{t("The version you have is in the X-Feed-Version header and at the top of every list. See ", "Elinizdeki sürüm X-Feed-Version başlığında ve her listenin başında yazar. Ayrıntılar: ")}
-          <Link href="/developers">API</Link> · <Link href="/feeds">{t("Feeds", "Listeler")}</Link></p>
+          <Link href="/setup/dev">API</Link> · <Link href="/feeds">{t("Feeds", "Listeler")}</Link></p>
       </div>
     </div>
   );

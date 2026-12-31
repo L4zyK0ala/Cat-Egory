@@ -15,6 +15,11 @@ release may contain breaking changes.
   the admin panel, unchanged on phones. Text stays at 12 px or more.
 - Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the
   per-visitor limit at Cloudflare. It is 9 now.
+- **One setup page.** `/setup` replaces the router, company and developer pages. The visitor picks who they are from a
+  clothes rail, Mr Kostüm puts the clothes on, and only the steps that fit are shown, for the list they choose. New: a
+  recipe that matches a DNS log with the threat list, and an invitation for internet providers. Every guide says whether
+  it ran in our lab or follows the vendor's documentation. Old addresses, `#fortigate` and the like included, lead to the
+  right place.
 - **The page of one site** says what kind of site it is and which of the four ready-made lists block it, tells its history as
   a timeline and asks what is wrong before it shows a form. A dangerous site opens with a full red warning, and its
   category is no longer shown as "confirmed": the subject of a fake page does not make it a real one.

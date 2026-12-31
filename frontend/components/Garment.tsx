@@ -26,13 +26,13 @@ const clothes: Record<Outfit, ReactNode> = {
     <path d="M50 78l-8 9 8 9M70 78l8 9-8 9M63 74l-6 26" fill="none" stroke={W} strokeWidth="4" {...join} /></>,
 };
 
-/** Decorative: the link around it carries the name. */
-export default function Garment({ wear }: { wear: Outfit }) {
+/** Decorative: the link around it carries the name. ``empty``: the hanger alone, the cat is wearing it. */
+export default function Garment({ wear, empty = false }: { wear: Outfit; empty?: boolean }) {
   return (
     <svg viewBox="0 0 120 148" aria-hidden="true">
       <path className="hook" fill="none" stroke={K} strokeWidth="4" strokeLinecap="round" d="M60 34V24c0-4 7-5 7-11a7 7 0 0 0-14-1" />
       <path {...O} fill="#C9A27A" d="M60 32 26 50h68z" />
-      {clothes[wear]}
+      {!empty && clothes[wear]}
     </svg>
   );
 }

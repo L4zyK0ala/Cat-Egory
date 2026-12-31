@@ -51,7 +51,7 @@ FEED_NAME_RE = re.compile(r"^[a-z0-9-]+\.(txt|hosts|rpz|adblock|csv|json)$")
 MEDIA_TYPES = {"txt": "text/plain; charset=utf-8", "hosts": "text/plain; charset=utf-8",
                "rpz": "text/dns; charset=utf-8", "adblock": "text/plain; charset=utf-8",
                "csv": "text/csv; charset=utf-8", "json": "application/json"}
-# Ready-made lists for routers and DNS filters (the /integrations page). Every profile also blocks all threats.
+# Ready-made lists for routers and DNS filters (the /setup page). Every profile also blocks all threats.
 # Family focuses on child and household safety; Business adds piracy for workplace compliance policies.
 FAMILY_CATEGORIES = ("adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons",
                      "hate-and-discrimination", "proxy-services")

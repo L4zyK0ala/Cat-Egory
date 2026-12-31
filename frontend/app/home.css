@@ -1,9 +1,9 @@
 /* The home page (app/page.tsx, components/HomeScenes.tsx): full-width bands, one picture in each. */
 main:has(.home) { max-width: none; padding: 0; }
 main:has(.home) + footer { margin-top: 0; }
-.home { --ink: #2A1E1A; --string: #2A1E1A; --sea: #BFD0CD; --shore: #F1E3CC; --wood: #A9774C; --wood-back: #7D5535; --wood-board: #C39263; }
+.home { --ink: #2A1E1A; --sea: #BFD0CD; --shore: #F1E3CC; --wood: #A9774C; --wood-back: #7D5535; --wood-board: #C39263; }
 @media (prefers-color-scheme: dark) {
-  .home { --string: #CDB9A6; --sea: #24393A; --shore: #2B221C; --wood: #6B4A30; --wood-back: #3B281B; --wood-board: #83603F; }
+  .home { --sea: #24393A; --shore: #2B221C; --wood: #6B4A30; --wood-back: #3B281B; --wood-board: #83603F; }
 }
 .home .wrap { max-width: 70rem; margin: 0 auto; padding-left: 1rem; padding-right: 1rem; }
 @media (min-width: 720px) { .home .wrap { padding-left: 1.75rem; padding-right: 1.75rem; } }
@@ -38,16 +38,6 @@ main:has(.home) + footer { margin-top: 0; }
 
 /* the clothes rail */
 .rail-band { background: var(--beige); }
-.clothes-rail { position: relative; list-style: none; margin: 0; padding: .5rem 0 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: .5rem; }
-.clothes-rail::before { content: ""; position: absolute; inset: 0 0 auto; height: .6875rem; background: var(--wood); border: 2.5px solid var(--ink); border-radius: .3125rem; }
-.clothes-rail a { display: block; height: 100%; padding: 0 .375rem .625rem; color: var(--text); text-align: center; border-radius: .75rem; }
-.clothes-rail a:hover { text-decoration: none; }
-.clothes-rail svg { display: block; width: min(6.25rem, 78%); margin: 0 auto .375rem; transform-origin: 50% 0; transition: transform .25s ease; }
-.clothes-rail a:hover svg { transform: rotate(4deg); }
-.clothes-rail .hook { stroke: var(--string); }
-.clothes-rail b { display: block; font: 700 1.1rem/1.25 var(--serif); }
-.clothes-rail a:hover b { color: var(--red); }
-.clothes-rail small { display: block; margin-top: 2px; font-size: max(12px, .85rem); line-height: 1.4; color: var(--muted); }
 .guard-row { display: flex; flex-wrap: wrap; gap: 1rem 2rem; align-items: center; margin-top: 1.5rem; }
 .guard-row > div { flex: 1 1 20rem; } .guard-row p { margin: 0; } .guard-row h3 { margin-bottom: 3px; }
 .stores { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -93,10 +83,7 @@ main:has(.home) + footer { margin-top: 0; }
 @media (max-width: 640px) {
   .home .facts p { flex-direction: column; gap: 0; } .home .facts .muted { margin-left: 0; }
   .case-back { grid-template-columns: 1fr 1fr; } .case-back li:nth-child(n+9) { display: none; }
-  .clothes-rail { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 1rem; }
-  .clothes-rail li { grid-column: span 2; } .clothes-rail li:nth-child(n+4) { grid-column: span 3; }
-  .clothes-rail li:nth-child(n+4) svg { width: 5.25rem; }
   .hooks.wide { display: none; } .hooks.narrow { display: block; }
   .news li { grid-template-columns: 1fr; }
 }
-@media (prefers-reduced-motion: reduce) { .bay .page, .clothes-rail svg { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bay .page { transition: none; } }

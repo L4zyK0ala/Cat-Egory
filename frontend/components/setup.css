@@ -1,0 +1,49 @@
+/* /setup (components/Setup.tsx) */
+.setup h1 em { color: var(--red); }
+.setup .lead { color: var(--muted); margin: 0 0 1.5rem; }
+.stage { border: 1px solid var(--line); border-radius: 1rem; overflow: hidden; background: var(--beige); }
+.stage nav { padding: 1.125rem 1.25rem 0; }
+.stage .clothes-rail a { padding-bottom: .5rem; }
+.stage .clothes-rail b { font-size: 1rem; }
+.stage .clothes-rail a[aria-current] b { color: var(--red); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+.setup-scene { display: block; width: 100%; height: auto; }
+.setup-scene .floor { fill: var(--sand); }
+.setup-scene text { font: 600 15px var(--sans); fill: var(--text); }
+.setup-scene .cable { fill: none; stroke: #8A7363; stroke-width: 5; stroke-linecap: round; }
+.setup-scene .dot { offset-rotate: 0deg; animation: travel 5s linear infinite; }
+.setup-scene .good { fill: #2F7D4F; offset-path: path("M250 246H716C770 246 780 104 846 104"); }
+.setup-scene .bad { fill: #C8352B; offset-path: path("M250 246H664"); animation-duration: 3.4s; animation-delay: 1s; }
+@keyframes travel { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .setup-scene .dot { animation: none; offset-distance: 55%; } }
+/* by night the wall behind the scene stays light enough for the dark outlines */
+@media (prefers-color-scheme: dark) { .stage { background: #6A5346; } .setup-scene .floor { fill: #524035; } .stage .clothes-rail a { color: #FBF6EE; } .stage .clothes-rail .hook { stroke: #2A1E1A; }
+  .stage .clothes-rail a[aria-current] b, .stage .clothes-rail a:hover b { color: #FFC9C0; } .setup-scene .cable { stroke: #C9B49C; } }
+.role { margin: 0; padding: .875rem 1.5rem 1rem; background: var(--panel); border-top: 1px solid var(--line); display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; align-items: baseline; }
+.role b { font: italic 700 1.2rem/1.3 var(--serif); } .role span { flex: 1 1 24rem; color: var(--muted); }
+
+.setup-work { display: grid; grid-template-columns: minmax(0, 17rem) minmax(0, 1fr); gap: 2.75rem; margin-top: 2.25rem; align-items: start; }
+.setup-menu { position: sticky; top: 5rem; }
+.setup-work h2 { margin: 0 0 .625rem; font-size: 1.25rem; }
+.setup-menu ul { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
+.setup-menu a { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 .75rem; align-items: baseline; padding: .625rem .25rem; border-bottom: 1px solid var(--line); color: var(--text); }
+.setup-menu a:hover { background: var(--beige); text-decoration: none; } .setup-menu small { color: var(--muted); font-size: max(12px, .85rem); }
+.pick-list { padding-bottom: 1.5rem; border-bottom: 1px solid var(--line); } .pick-list p { margin: .75rem 0 0; }
+.list-pills { display: flex; flex-wrap: wrap; gap: .5rem; }
+.list-pills a { border: 1px solid var(--line); border-radius: 999px; padding: .4375rem 1.125rem; font-weight: 600; background: var(--panel); color: var(--text); }
+.list-pills a:hover { border-color: var(--red); text-decoration: none; }
+.list-pills a[aria-current] { background: var(--red); border-color: var(--red); color: #fff; }
+@media (prefers-color-scheme: dark) { .list-pills a[aria-current] { color: #1B1412; } }
+.guide { padding: 1.5rem 0; border-bottom: 1px solid var(--line); scroll-margin-top: 4.5rem; }
+.guide:first-child { padding-top: 0; }
+.setup-work > * { min-width: 0; }
+.code-block { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; background: var(--beige); border-radius: .75rem; }
+.code-block pre { margin: 0; padding: .75rem .875rem; overflow-x: auto; line-height: 1.55; }
+.code-block button { margin: .4375rem; padding: .125rem .75rem; font-size: max(12px, .8rem); background: var(--panel); }
+.guide > h2 .badge { font: 600 max(12px, .8rem)/1.4 var(--sans); vertical-align: middle; margin-left: .375rem; }
+.guide h4 { margin: 1.25rem 0 0; font: 700 1.05rem/1.3 var(--serif); }
+.guide p { margin-bottom: 0; } .guide ol { margin: 0; padding-left: 1.375rem; } .guide ol li { padding: .1875rem 0; } .guide li::marker { color: var(--red); font-weight: 700; }
+.setup-foot { margin-top: 1.25rem; }
+@media (max-width: 859px) {
+  .setup-work { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; } .setup-menu { position: static; }
+  .stage { overflow: hidden; } .setup-scene { width: 190%; margin-left: -48%; } .setup-scene text { font-size: 23px; }
+}

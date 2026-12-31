@@ -1,7 +1,7 @@
 # Cat-Egory lists in company DNS servers
 
 Tools and container image for running Cat-Egory block lists inside company DNS servers (see the live
-[For Companies](https://cat-egory.org/business) guide). Lists are downloaded and evaluated locally; DNS queries
+[Setup for large organisations](https://cat-egory.org/setup/office) guide). Lists are downloaded and evaluated locally; DNS queries
 never leave your network.
 
 ## `updater/cat-egory-dns-update`

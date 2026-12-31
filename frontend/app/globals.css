@@ -644,10 +644,6 @@ details summary { cursor: pointer; font-size: max(12px, .875rem); }
 .about pre { background: var(--beige); padding: .75rem .875rem; border-radius: .625rem; overflow-x: auto; font-size: max(12px, .8125rem); }
 .about ol { margin: 0; padding-left: 1.25rem; } .about ol li + li { margin-top: .5rem; }
 .about h2[id] { scroll-margin-top: 5.25rem; }
-.jump-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin: .875rem 0 .375rem; }
-.jump-nav a { display: inline-block; padding: .3125rem .75rem; border-radius: 999px; background: var(--beige);
-  border: 1px solid var(--line); color: var(--text); font-size: max(12px, .8125rem); font-weight: 600; }
-.jump-nav a:hover { background: var(--red-soft); border-color: var(--red); color: var(--red-deep); text-decoration: none; }
 .more-stats { margin-top: .875rem; }
 .more-stats summary { color: var(--muted); font-weight: 600; list-style: none; display: inline-flex; align-items: center; gap: .375rem; }
 .more-stats summary::-webkit-details-marker { display: none; }
@@ -740,6 +736,25 @@ details summary { cursor: pointer; font-size: max(12px, .875rem); }
 .infographic-card figcaption { justify-content: space-between; margin-top: .5rem; font-size: max(12px, .875rem); }
 .infographic-text { width: 100%; font: max(12px, .875rem)/1.5 var(--sans); padding: .75rem; border-radius: .75rem; border: 1px solid var(--line);
   background: var(--panel); color: var(--text); box-sizing: border-box; }
+
+/* the clothes rail (home page and /setup) */
+:root { --string: #2A1E1A; }
+@media (prefers-color-scheme: dark) { :root { --string: #CDB9A6; } }
+.clothes-rail { position: relative; list-style: none; margin: 0; padding: .5rem 0 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .5rem; }
+.clothes-rail::before { content: ""; position: absolute; inset: 0 0 auto; height: .6875rem; background: #A9774C; border: 2.5px solid #2A1E1A; border-radius: .3125rem; }
+.clothes-rail a { display: block; height: 100%; padding: 0 .375rem .625rem; color: var(--text); text-align: center; border-radius: .75rem; }
+.clothes-rail a:hover { text-decoration: none; }
+.clothes-rail svg { display: block; width: min(6.25rem, 78%); margin: 0 auto .375rem; transform-origin: 50% 0; transition: transform .25s ease; }
+.clothes-rail a:hover svg { transform: rotate(4deg); }
+.clothes-rail .hook { stroke: var(--string); }
+.clothes-rail b { display: block; font: 700 1.1rem/1.25 var(--serif); }
+.clothes-rail a:hover b { color: var(--red); }
+.clothes-rail small { display: block; margin-top: 2px; font-size: max(12px, .85rem); line-height: 1.4; color: var(--muted); }
+@media (max-width: 640px) {
+  .clothes-rail { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 1.25rem; }
+  .clothes-rail li:nth-child(4)::before { content: ""; position: absolute; left: 0; right: 0; margin-top: -.5rem; height: .6875rem; background: #A9774C; border: 2.5px solid #2A1E1A; border-radius: .3125rem; }
+}
+@media (prefers-reduced-motion: reduce) { .clothes-rail svg { transition: none; } }
 
 /* the four ready-made profiles side by side (components/ProfileTable.tsx) */
 .compare-wrap { padding: 0; overflow: hidden; }

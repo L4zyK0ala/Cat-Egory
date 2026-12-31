@@ -441,7 +441,7 @@ export default async function RadarPage({
           <p className="small">
             <a href={mispUrl}>{t("Open manifest.json", "manifest.json dosyasını aç")}</a>
             {" · "}
-            <Link href="/business">{t("Firewall & SIEM guides", "Güvenlik duvarı ve SIEM rehberleri")}</Link>
+            <Link href="/setup/soc">{t("MISP and SIEM setup", "MISP ve SIEM kurulumu")}</Link>
           </p>
         </div>
       </div>

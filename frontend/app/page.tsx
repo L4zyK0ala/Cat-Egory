@@ -99,11 +99,12 @@ export default async function Home() {
         <div className="head"><h2>{t("Where will you use it?", "Nerede kullanacaksınız?")}</h2>
           <p className="muted">{t("Pick the clothes that fit you, the steps follow.", "Size uyan kıyafeti seçin, adımlar ona göre gelir.")}</p></div>
         <Rail items={[
-          { wear: "home", href: "/integrations", name: t("At home", "Evde"), note: "AdGuard Home, Pi-hole, OpenWrt" },
-          { wear: "admin", href: "/business#fortigate", name: t("System administrator", "Sistem yöneticisi"), note: t("firewalls and proxies", "güvenlik duvarı ve proxy") },
-          { wear: "office", href: "/business", name: t("Large organisation", "Büyük kurum"), note: "BIND, Unbound, Windows DNS" },
-          { wear: "soc", href: "/business#soc", name: t("SOC team", "SOC ekibi"), note: "MISP, RSS, CSV" },
-          { wear: "dev", href: "/developers", name: t("Developer", "Geliştirici"), note: t("API and the whole data", "API ve bütün veri") },
+          { wear: "home", href: "/setup", name: t("At home", "Evde"), note: "AdGuard Home, Pi-hole, OpenWrt" },
+          { wear: "admin", href: "/setup/admin", name: t("System administrator", "Sistem yöneticisi"), note: t("firewalls and proxies", "güvenlik duvarı ve proxy") },
+          { wear: "office", href: "/setup/office", name: t("Large organisation", "Büyük kurum"), note: "BIND, Unbound, Windows DNS" },
+          { wear: "soc", href: "/setup/soc", name: t("SOC team", "SOC ekibi"), note: "MISP, RSS, CSV" },
+          { wear: "isp", href: "/setup/isp", name: t("Internet provider", "İnternet sağlayıcı"), note: t("for subscribers who ask", "isteyen abone için") },
+          { wear: "dev", href: "/setup/dev", name: t("Developer", "Geliştirici"), note: t("API and the whole data", "API ve bütün veri") },
         ]} />
         <div className="panel guard-row">
           <div><h3>{t("Only your browser?", "Yalnız tarayıcınız için mi?")}</h3>

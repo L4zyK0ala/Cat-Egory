@@ -89,7 +89,7 @@ export default function BulkLookup({ api }: { api: string }) {
             }} /></label>
         </div>
         <p className="muted" style={{ fontSize: 13 }}>{t(`Up to ${MAX} names. Nothing you enter is stored or scanned.`, `En fazla ${MAX} ad. Girdiğiniz hiçbir şey kaydedilmez ya da taranmaz.`)}{" "}
-          <Link href="/developers">{t("For larger or automatic checks, use the API →", "Daha büyük ya da otomatik sorgular için API →")}</Link></p>
+          <Link href="/setup/dev">{t("For larger or automatic checks, use the API →", "Daha büyük ya da otomatik sorgular için API →")}</Link></p>
         {msg && <div className="notice" role="status">{msg}</div>}
       </div>
       {items && (

@@ -41,15 +41,15 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const adminUi = process.env.UI_ADMIN === "true";
   const { locale, t } = await getT();
   const links = [
-    { href: "/integrations", label: t("Setup", "Kurulum") }, { href: "/feeds", label: t("Lists", "Listeler") },
+    { href: "/setup", label: t("Setup", "Kurulum") }, { href: "/feeds", label: t("Lists", "Listeler") },
     { href: "/radar", label: t("Radar", "Radar") }, { href: "/categories", label: t("Categories", "Kategoriler") },
     { href: "/accuracy", label: t("Accuracy", "Doğruluk") }, { href: "/about", label: t("About", "Hakkında") },
   ];
   const footer: { title: string; links: { href: string; label: string }[] }[] = [
     { title: t("Use it", "Kullanın"), links: [
-      { href: "/integrations", label: t("Router and DNS setup", "Router ve DNS kurulumu") }, { href: "/business", label: t("For companies", "Kurumsal") },
-      { href: "/integrations#browser", label: t("Browser extension", "Tarayıcı eklentisi") }, { href: "/lookup", label: t("Bulk lookup", "Toplu sorgu") },
-      { href: "/developers", label: "API" }] },
+      { href: "/setup", label: t("Setup at home", "Evde kurulum") }, { href: "/setup/office", label: t("For companies", "Kurumsal") },
+      { href: "/setup#browser", label: t("Browser extension", "Tarayıcı eklentisi") }, { href: "/lookup", label: t("Bulk lookup", "Toplu sorgu") },
+      { href: "/setup/dev", label: "API" }] },
     { title: t("Explore", "Keşfedin"), links: [
       { href: "/radar", label: t("Threat radar", "Tehdit radarı") }, { href: "/categories", label: t("Categories", "Kategoriler") },
       { href: "/feeds", label: t("All lists", "Bütün listeler") }, { href: "/feeds/adtech", label: t("Ads and trackers", "Reklam ve izleyiciler") },
