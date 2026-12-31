@@ -1,142 +1,107 @@
-# Development Roadmap
+# Roadmap
 
-Each phase ends with working, tested and documented output. A phase is "done" only when its exit
-criteria pass in CI.
+Rewritten on 31 December 2026. The earlier version described how the platform was built and had stopped being true.
 
-## Phase 1 — Architecture ✅ (2026-11-07)
+**Where this goes.** Cat-Egory can already do a lot. The next work is about others being able to depend on it: a school, a
+company or an internet provider that puts a list into its resolver has to know that the list will still be there tomorrow,
+that it really came from us, and what happens when we are wrong. New features wait unless they serve that.
 
-| Deliverable | Where |
+Steps are done in this order. A step is finished when its *done when* line is true, not on a date.
+
+## Where it stands
+
+| | Today |
 |---|---|
-| System architecture, security model, licensing model | `documentation/ARCHITECTURE.md` |
-| ER diagram + DB integrity rules | `documentation/ER_DIAGRAM.md` |
-| SQLAlchemy models (23 tables) + Alembic migration `0001` + idempotent seed | `database/` |
-| API design (v1) + first endpoints (`/categories`, health, metrics) | `documentation/API_DESIGN.md`, `backend/` |
-| Docker Compose: Postgres, Redis, S3 store, API, worker, beat, migrate, Prometheus, Grafana | `deployment/` |
-| AI provider interface, EVREN adapter, mock provider, hardened prompt, output schema | `ai_providers/` |
-| Versioned taxonomy (1.0.0), confidence policy, answer validation | `classification/` |
-| Domain/URL normalisation | `common/domains.py` |
-| Tests: 101 unit + 14 integration (real Postgres) | `tests/` |
+| Public site and API | Live on one machine through Cloudflare Tunnel. A maintenance page covers the site when the machine is off, but not the API or the lists |
+| Lists | Rebuilt every hour. Every download is served by that one machine: Cloudflare does not keep a copy |
+| List integrity | SHA-256 as the ETag and an entry count, checked by [`cat-egory-dns-update`](../dns/README.md). Finds a cut-off download, does not prove who made the list |
+| Backups | Every night to a second disk, encrypted to another provider, a restore test. The key for the remote copy is on the same machine |
+| Containers | Each image is scanned by Trivy in CI and every day on the running stack, with a nightly patch for fixable findings |
+| Release images | `cat-egory-dns` for amd64 and arm64 with build provenance |
+| API contract | `/api/v1`, with a promise to keep it for 12 months after a `/v2` ([API_DESIGN.md](API_DESIGN.md)). The project still calls itself alpha |
 
-Exit criteria met: migrations upgrade/downgrade cleanly and match models; all tests green; compose
-file validates. First `docker compose up` on 2026-11-07: all 9 services started, migration + seed
-succeeded, `/readyz` (DB + Redis) ok, `/api/v1/categories` served 73 categories, Prometheus scraping the
-API, Grafana healthy.
+## 1. Trust
 
-## Phase 2 — Core platform ✅ (2026-11-07)
+What a security team would ask before it lets the lists into its network.
 
-| Deliverable | Where |
-|---|---|
-| Users + roles (`admin`, `moderator`, `contributor`), Argon2id passwords, CLI | `backend/cli.py`, `backend/app/security.py` |
-| API keys: `cat_<prefix>_<secret>`, SHA-256 at rest, scopes ∩ role, expiry, revocation, last-used | `backend/app/deps.py` |
-| Redis rate limiting (per key / per hashed IP), uniform error envelope, request IDs | `backend/app/deps.py`, `backend/app/errors.py` |
-| Domain add (JSON) and file import (CSV/TSV/TXT/hosts/JSON/XLSX), per-row errors, dedupe, provenance | `backend/app/services/` |
-| Scan jobs in the DB (one open job per domain, enforced by a unique partial index), list/cancel/stats | migration `0002`, `backend/app/api/admin.py` |
-| Audit log for every write (one summary row per bulk import, with file SHA-256) | `backend/app/audit.py` |
-| `GET /api/v1/domain/{domain}` with ETag/304 | `backend/app/api/v1.py` |
-| Tests: 165 total (123 unit, 42 integration) | `tests/` |
+- [ ] **A backup the server cannot delete.** Whoever takes over the server today can also delete the remote copy
+  ([OPERATIONS.md](OPERATIONS.md)). A copy of the database has to go somewhere the server may write to but not erase or
+  overwrite for a set time.
+- [ ] **The lists away from our machine.** After each build the lists are also published as plain files on a host that does not
+  need our machine, and the updater falls back to it.
+- [ ] **Signed lists.** A signature made with a key of its own, checked by the updater and the DNS image, with a written way to
+  replace the key.
+- [ ] **An active scan of the running site.** A ZAP baseline scan against a test stack in CI. The HTTP security tests that exist
+  check our own expectations, not what an attacker would try.
+- [ ] **Published service figures.** Age of each list, how often it could not be fetched, and how long a wrong block took to
+  correct, measured and shown on the accuracy page.
+- [ ] **What will not change.** One page that names the stable parts (API v1, list names and formats, category IDs), how a
+  change is announced and how long the old way keeps working.
+- [ ] **Licences settled.** The legal review of [DATA_LICENSE.md](../DATA_LICENSE.md) and the sources still marked
+  `unverified` in `integrations/sources.yaml`.
+- [ ] **If the project stops.** It is one person's work. Dated copies of the open data in a public archive, so that anyone can
+  carry on from them.
 
-Exit criteria met: 10 000 domains imported from one file in ≈ 2.5 s (target < 1 min); duplicates merged;
-every write audit-logged; auth, scope, revocation, expiry and rate-limit tests green.
+*Done when* the lists can be fetched and verified while our machine is switched off, a restore from the undeletable copy has
+been tried, and version 1.0 is out without the word alpha.
 
-Design note: scans are only *rows* in `scan_jobs` for now. Phase 3 adds a dispatcher that moves queued jobs
-to the crawler queue (DB = source of truth, no lost or phantom messages). Password login came on 2026-11-09 as short-lived
-sign-in keys sent in a header: no cookies, so no CSRF surface.
+## 2. Count before blocking
 
-## Phase 3 — Crawler ✅ (2026-11-07, sandbox verified)
+An organisation should see what a list would do in its own network before it blocks anything.
 
-| Deliverable | Where |
-|---|---|
-| SSRF guard: all IPv4/IPv6 special ranges, embedded IPv4 (mapped, NAT64, 6to4, Teredo), URL checks | `crawler/ssrf.py` |
-| Egress proxy container: connect-time resolution + checks, IP pinning, port allow-list, byte/time caps, one request per plain-HTTP connection, signed refusals | `crawler/egress_proxy.py` |
-| Crawler container on an internal network (no internet, no Postgres, no DB credentials) | `deployment/` |
-| Playwright capture: redirect chain, status, headers, TLS details, title/meta/OG/lang, visible text, HTML, screenshot; downloads refused, QUIC/WebRTC-UDP off, loopback forced through proxy | `crawler/browser.py` |
-| robots.txt per RFC 9309 (honest `CategoryBot` token) | `crawler/robots.py` |
-| Pipeline: dispatch (DB → queue, capacity-limited) → DNS + SSRF pre-check → crawl → persist; retries; stale-job reaper | `backend/app/scan_tasks.py` |
-| Artefacts in the S3 store (private, retention date) | `crawler/storage.py` |
-| Tests: 262 total, incl. 6 real-Chromium end-to-end tests through the proxy | `tests/` |
+- [ ] **A count-only mode** in the `cat-egory-dns` image and recipes for BIND, Unbound and PowerDNS: names on the list are
+  counted and answered as usual.
+- [ ] **Totals as metrics** (Prometheus): questions, hits by list and by category, age of the list, failed updates. No client
+  address and no log of who asked for what.
+- [ ] **A ready Grafana dashboard** in the repository. Many networks already have a monitoring screen and need no other.
+- [ ] **A report for a period**: what would have been blocked, the names hit most, and which of them look wrong.
 
-Verified in tests: internal hosts, metadata IP, IP literals, `localhost` and DNS-rebinding answers are refused
-for page loads, redirects and sub-resources; a site cannot fake a proxy refusal; robots.txt is obeyed.
-Live check on the Docker stack (2026-11-07): `example.com`, `bücher.de` (→ `www.buecher.de`) and
-`wikipedia.org` (→ `www.wikipedia.org`) crawled through the egress proxy; redirect chains, TLS details,
-titles, text and screenshots stored. `crawler.selftest`: no direct internet from the crawler, proxy refuses
-the metadata IP, allows public sites.
+*Done when* the image has counted for 30 days in a real network and the report could be read without our help.
 
-> **Security condition — closed 2026-11-07:** Chromium's own sandbox did not start in the container at first
-> (Ubuntu `apparmor_restrict_unprivileged_userns=1` + Docker's default seccomp). The crawler now ships with a
-> seccomp profile and an AppArmor profile that allow exactly the user-namespace calls Chromium needs, without
-> granting any capability; `crawler.selftest` on the stack reports "chromium sandbox : OK". The no-sandbox mode
-> remains only as an explicit opt-in (`docker-compose.nosandbox.yml`).
+## 3. A pilot
 
-## Phase 4 — AI classification ✅ (2026-11-07; live with EVREN on the Docker stack since 2026-11-08)
+- [ ] One organisation or internet provider runs the count-only month, then decides.
+- [ ] Wrong blocks from the pilot are corrected, and the time that took is written down.
+- [ ] What they looked at, and what they asked for, decides the next step.
 
-- `classify` task after every successful crawl: stored scan → provider input (text, HTML, screenshot) →
-  prediction + evidence (`classification/engine.py`, `backend/app/classify_tasks.py`).
-- Decision rules: ≥ 0.90 applied; 0.70–0.89 needs a second model that agrees (`CATEGORY_EVREN_SECOND_MODEL`),
-  otherwise review; 0.50–0.69 review; < 0.50 re-analyse. Injection signals, risk claims and model-requested
-  review always go to a person. AI never overrides a human or community decision. History is kept.
-- Review API + UI: approve / set / reject, confirm threats (→ `threat_intelligence`, source `cat-egory-review`),
-  screenshot viewer, provider status, calibration report (accuracy per confidence band from reviews).
-- Tests: 18 integration tests with a scripted provider covering every band and rule.
-- Live on 2026-11-08 with `qwen3.8-flash-next`: wikipedia.org, example.com, bücher.de classified and published;
-  timeout / in-flight retry behaviour of the gateway verified. Quality is measured on 36 known sites with
-  `python -m classification.evaluation` (results pending).
-- **Open:** a project-specific EVREN key and answers to the terms-of-use questions (`EVREN_INTEGRATION.md`).
+*Done when* somebody else depends on a list in daily use and says so.
 
-## Phase 5 — Public database ✅ (2026-11-07; running on the Docker stack, first real feeds 2026-11-08)
+## 4. An operator's panel
 
-- Public API: domain, URL (falls back to registrable domain), history, category listings (keyset), stats.
-- Privacy rule: domains known only from a private import are never listed, counted by name or put in feeds,
-  and answer 404 to anonymous lookups (`database/publication.py`).
-- Feeds: TXT, hosts, RPZ per content and threat category, `all.csv`, `all.json`, `rpz` (= all threats); licence
-  headers; versioned releases only when content changes; served with ETag (`feeds/builder.py`). RPZ files are
-  validated with dnspython's zone parser in tests.
-- Source integration engine with an explicit licence-approval step, SSRF-safe downloads, provenance,
-  delisting; threat data from non-redistributable sources is never exposed (`integrations/`).
-- Next.js UI (`frontend/`): dashboard, domain explorer, categories, feeds, suggest, admin console (add/import,
-  queue, rescan/cancel, provider status), review queue with screenshots, moderation. Checked end to end in
-  Chromium against a local API (desktop + 390 px mobile).
+For internet providers and large networks that run the lists themselves. It comes after the pilot because nobody has asked for
+its screens yet.
 
-## Phase 6 — Community ✅ (2026-11-07)
+- **Runs in the operator's network**, as an image of its own from this repository. It shares nothing with our admin console and
+  sends nothing to us.
+- **Shows totals**: state and age of the lists on each resolver, hits by category, names blocked most, the local allow list, a
+  monthly report.
+- **Knows no subscribers.** No addresses, no names, no "who visited what", and no setting that turns it on. Rare names are left
+  out of the totals, because one visit can point to one person.
+- **Reports a wrong block** to us only when the operator presses the button, and sends the site's name alone.
 
-- Reports (false positive/negative, correction, verification) with evidence URLs, anonymous or with a key;
-  new-domain suggestions; votes; moderation queue ordered by score; accept/reject/spam; audit log.
-- Abuse controls: write rate limit per hashed IP, one open report per reporter and domain, `disputed` only
-  after `CATEGORY_DISPUTE_THRESHOLD` (3) distinct reporters, nothing public changes before a moderator acts.
+*Done when* the pilot uses it instead of asking us.
 
-## Phase 7 — Production 🟡 partly done (2026-11-07)
+## Not planned
 
-Done: HTTP security test suite (headers, error envelope, hostile input, key handling, CORS); `pip-audit` and
-`npm audit` clean; DB-derived Prometheus metrics, Grafana dashboard and alert rules; backup/restore scripts
-(dump/restore round trip tested); load measurements; `OPERATIONS.md`.
+- **Several machines for the platform itself.** One machine carries the crawling and the API well. What must not depend on it is
+  the lists, and step 1 takes care of that. This changes when measured load says so.
+- **Deep packet inspection or opening TLS.** The lists work on names.
+- **Collecting DNS queries** from those who use the lists.
+- **Putting the admin console on the internet.** It stays behind the VPN.
 
-Done later: Chromium sandbox profiles (verified on the stack); adaptive re-scan scheduling (risk, change,
-verification and reachability decide the interval; `category.scan.schedule` queues due domains).
+## What has been built
 
-Done later (2026-11-08): Certificate-transparency brand watch (certstream + ct-watch, look-alike matching,
-forced human review), public/admin split, scheduler heartbeats and alerts, discovery under a daily budget.
+Comments in the code still name the phases of November 2026:
 
-Done later (2026-11-09): Threats module, step 1 (`THREATS.md`): URL-scoped threat records that never flag
-a whole site, one public-visibility rule, admin threats API with evidence notes, threat disputes/reports via
-the community form, exact-link lookup in the UI.
-
-Done later (2026-11-09): nightly backups with copies to a second disk and a USB stick, restore test, Telegram
-alerts through Alertmanager, Cloudflare Tunnel and VPN-only admin prepared, privacy notice, retention purge.
-
-Open: going live through the tunnel, a backup copy away from the house, horizontal scaling, ZAP/container scans.
-
-## Acceptance criteria mapping
-
-| # | Criterion | Phase |
+| Phase | Subject | Finished |
 |---|---|---|
-| 1 | Compose brings all services up | 1 ✅ (2026-11-07) |
-| 2 | Add a domain | 2 ✅ |
-| 3–5 | Real browser visit, screenshot, HTML/text | 3 ✅ |
-| 6 | Classification via EVREN or mock | 4 ✅ (EVREN live 2026-11-08) |
-| 7 | Results in Postgres | 3–4 ✅ |
-| 8 | Search in web UI | 5 ✅ |
-| 9 | Category via public API | 5 ✅ |
-| 10 | JSON/CSV/TXT/RPZ | 5 ✅ |
-| 11 | Community report | 6 ✅ |
-| 12 | Security + automated tests | ✅ 330+ tests, CI on GitHub Actions; sandbox verified |
-| 13 | Pluggable providers & sources | ✅ |
+| 1 | Architecture, database, API design, provider interface, taxonomy | 7 November |
+| 2 | Accounts, API keys, rate limits, imports, audit log | 7 November |
+| 3 | Sandboxed crawler behind an SSRF-safe proxy | 7 November |
+| 4 | AI classification and human review | 8 November |
+| 5 | Public API, block lists, website | 8 November |
+| 6 | Community reports, suggestions, moderation | 7 November |
+| 7 | Production: public site, monitoring, backups and their remote copy, restore drill | 11 December |
+
+Everything since is in the [changelog](../CHANGELOG.md) by release, from 0.1.0 (16 November) to 0.7.0 (31 December). The threat
+module has a list of its own in [THREATS.md](THREATS.md#roadmap).

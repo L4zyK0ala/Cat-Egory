@@ -67,6 +67,11 @@ release may contain breaking changes.
 ### Operations
 - The tests no longer read a local `.env`: switches turned on for the live instance made four of them fail.
 
+### Project
+- **The roadmap is rewritten.** It still listed the public site, the remote backup and the container scans as open. The next
+  steps are about being dependable: a backup the server cannot delete, lists that do not need our machine, signed lists,
+  1.0, then a count-only month, a pilot and a panel that operators run themselves.
+
 ## [0.7.0] – 2026-12-31
 
 ### Feeds
