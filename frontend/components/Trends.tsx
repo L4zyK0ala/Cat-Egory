@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { useCallback, useEffect, useState } from "react";
 import { call } from "@/lib/client";
 import KeyGate from "./KeyGate";

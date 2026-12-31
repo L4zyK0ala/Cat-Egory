@@ -19,7 +19,8 @@ false-positive reports, new domains).
 
 ## Versions and releases
 
-Every change gets a line under `## [Unreleased]` in `CHANGELOG.md`, in the same commit. A release raises the
+Every change gets a line under `## [Unreleased]` in `CHANGELOG.md`, in the same commit. Something new for
+visitors also gets an entry in `frontend/lib/news.ts` (the home page shows the newest three). A release raises the
 version by what that section contains ([Semantic Versioning](https://semver.org/)):
 
 | Raise | When | Example |

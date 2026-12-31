@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { CatCheck } from "@/components/CatScene";
+import ScanLog from "@/components/ScanLog";
 import { api } from "@/lib/api";
 import { categoryName, formatWhen, intl, type Locale } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
-import type { Category } from "@/lib/types";
+import type { Category, Stats } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -33,6 +34,7 @@ export default async function AccuracyPage() {
   const { locale, t } = await getT();
   let data: Accuracy | null = null;
   let names: Record<string, string> = {};
+  const stats = await api<Stats>("/api/v1/stats", 30).catch(() => null);
   try {
     const [a, c] = await Promise.all([api<Accuracy>("/api/v1/accuracy", 300), api<{ items: Category[] }>("/api/v1/categories", 3600)]);
     data = a;
@@ -107,11 +109,11 @@ export default async function AccuracyPage() {
       <h2>{t("Threat Flags", "Tehdit işaretleri")}</h2>
       <div className="panel stack">
         <div className="tiles">
-          <div className="panel tile"><div className="label">{t("Active flags", "Aktif işaret")}</div><div className="value">{th.active}</div>
+          <div className="panel tile"><div className="label">{t("Active flags", "Aktif işaret")}</div><div className="value">{th.active.toLocaleString(intl(locale))}</div>
             <div className="muted" style={{ fontSize: 13 }}>{t("each threat type counted", "her tehdit türü ayrı sayılır")}</div></div>
-          <div className="panel tile"><div className="label">{t("Taken back", "Geri çekilen")}</div><div className="value">{th.withdrawn}</div>
+          <div className="panel tile"><div className="label">{t("Taken back", "Geri çekilen")}</div><div className="value">{th.withdrawn.toLocaleString(intl(locale))}</div>
             <div className="muted" style={{ fontSize: 13 }}>{t(`${pct(locale, th.withdrawn_share)} of all flags`, `tüm işaretlere oranı ${pct(locale, th.withdrawn_share)}`)}</div></div>
-          <div className="panel tile"><div className="label">{t("Expired (site gone)", "Süresi dolan (site kapandı)")}</div><div className="value">{th.expired}</div></div>
+          <div className="panel tile"><div className="label">{t("Expired (site gone)", "Süresi dolan (site kapandı)")}</div><div className="value">{th.expired.toLocaleString(intl(locale))}</div></div>
           <div className="panel tile"><div className="label">{t("Median time to take back", "Geri çekme süresi (ortanca)")}</div>
             <div className="value">{th.median_hours_to_withdraw == null ? "–" : th.median_hours_to_withdraw < 48
               ? t(`${th.median_hours_to_withdraw.toFixed(0)} h`, `${th.median_hours_to_withdraw.toFixed(0)} sa`)
@@ -145,6 +147,8 @@ export default async function AccuracyPage() {
         <p className="muted" style={{ fontSize: 13 }}>{t("Published domains by who set their main content category (news, shopping, gambling…), not threat flags (above). Content categories also make up the family and business lists; sensitive ones publish from the AI at 0.90 confidence or more, or at 0.70–0.90 when a second model agrees; otherwise a person decides.",
                                                          "Yayımlanan alan adları, ana içerik kategorisini (haber, alışveriş, kumar…) kimin belirlediğine göre. Tehdit işaretleri değil (yukarıda). İçerik kategorileri aile ve iş listelerini de oluşturur. Hassas olanlar yapay zekâdan 0,90 ve üzeri güvenle ya da 0,70–0,90 arasında ikinci bir model aynı fikirdeyse yayımlanır. Yoksa bir kişi karar verir.")}</p>
       </div>
+
+      {stats && <ScanLog stats={stats} locale={locale} t={t} />}
 
       <p className="muted" style={{ fontSize: 13 }}>{t("Updated", "Güncelleme:")} {formatWhen(locale, data.generated_at)} (GMT+3)</p>
     </div>

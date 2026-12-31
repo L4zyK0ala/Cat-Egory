@@ -11,8 +11,8 @@ export const dynamic = "force-dynamic";
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
   return { alternates: { canonical: "/submit" }, title: t("Suggest a site", "Site öner"),
-           description: t("Suggest a website and, if you like, its category; a moderator checks it before it is scanned.",
-                          "Bir web sitesini ve isterseniz kategorisini önerin. Site taranmadan önce bir moderatör inceler.") };
+           description: t("Suggest a website and, if you like, its category. We scan it and give it a category.",
+                          "Bir web sitesini ve isterseniz kategorisini önerin. Siteyi tarar, kategorisini veririz.") };
 }
 
 export default async function Submit({ searchParams }: { searchParams: Promise<{ domain?: string }> }) {
@@ -24,8 +24,8 @@ export default async function Submit({ searchParams }: { searchParams: Promise<{
       <div className="page-head">
         <div>
           <h1>{t("Suggest a Site", "Site öner")}</h1>
-          <p className="muted">{t("Suggestions are reviewed by a moderator before the site is scanned and classified.",
-                                  "Öneriler, site taranıp sınıflandırılmadan önce bir moderatör tarafından incelenir.")}</p>
+          <p className="muted">{t("Most suggestions join the scan queue on their own, within daily limits. A moderator looks at the rest and at every category you propose.",
+                                  "Önerilerin çoğu günlük sınırlar içinde kendiliğinden tarama sırasına girer. Kalanına ve önerdiğiniz kategorilere bir moderatör bakar.")}</p>
         </div>
         <CatSit />
       </div>

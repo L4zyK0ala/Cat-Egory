@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import LanguageSwitch from "@/components/LanguageSwitch";
 import MainNav from "@/components/MainNav";
 import GitHubStar, { REPO_URL } from "@/components/GitHubStar";
@@ -7,6 +7,7 @@ import MobileMenu from "@/components/MobileMenu";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { getT } from "@/lib/locale";
 import { siteUrl } from "@/lib/site";
+import pkg from "@/package.json";
 import "./globals.css";
 
 // Read at request time: the same image runs as the public site and, with UI_ADMIN=true, as the admin UI.
@@ -40,17 +41,26 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const adminUi = process.env.UI_ADMIN === "true";
   const { locale, t } = await getT();
   const links = [
-    { href: "/", label: t("Home", "Ana sayfa") }, { href: "/categories", label: t("Categories", "Kategoriler") },
-    { href: "/radar", label: t("Radar", "Radar") }, { href: "/accuracy", label: t("Accuracy", "Doğruluk") },
-    { href: "/feeds", label: t("Feeds", "Listeler") }, { href: "/submit", label: t("Suggest a site", "Site öner") },
-    { href: "/about", label: t("About", "Hakkında") },
+    { href: "/integrations", label: t("Setup", "Kurulum") }, { href: "/feeds", label: t("Lists", "Listeler") },
+    { href: "/radar", label: t("Radar", "Radar") }, { href: "/categories", label: t("Categories", "Kategoriler") },
+    { href: "/accuracy", label: t("Accuracy", "Doğruluk") }, { href: "/about", label: t("About", "Hakkında") },
   ];
-  const footer = [
-    { href: "/radar", label: t("Radar", "Radar") }, { href: "/integrations#browser", label: t("Browser extension", "Tarayıcı eklentisi") },
-    { href: "/integrations", label: t("Router setup", "Router kurulumu") }, { href: "/developers", label: "API" },
-    { href: "/business", label: t("For companies", "Kurumsal") },
-    { href: "/changes", label: t("Changes", "Değişiklikler") }, { href: "/privacy", label: t("Privacy", "Gizlilik") },
-    { href: "/contact", label: t("Contact", "İletişim") },
+  const footer: { title: string; links: { href: string; label: string }[] }[] = [
+    { title: t("Use it", "Kullanın"), links: [
+      { href: "/integrations", label: t("Router and DNS setup", "Router ve DNS kurulumu") }, { href: "/business", label: t("For companies", "Kurumsal") },
+      { href: "/integrations#browser", label: t("Browser extension", "Tarayıcı eklentisi") }, { href: "/lookup", label: t("Bulk lookup", "Toplu sorgu") },
+      { href: "/developers", label: "API" }] },
+    { title: t("Explore", "Keşfedin"), links: [
+      { href: "/radar", label: t("Threat radar", "Tehdit radarı") }, { href: "/categories", label: t("Categories", "Kategoriler") },
+      { href: "/feeds", label: t("All lists", "Bütün listeler") }, { href: "/feeds/adtech", label: t("Ads and trackers", "Reklam ve izleyiciler") },
+      { href: "/changes", label: t("Latest changes", "Son değişiklikler") }] },
+    { title: t("Trust", "Güven"), links: [
+      { href: "/accuracy", label: t("Accuracy", "Doğruluk ölçümü") }, { href: "/privacy", label: t("Privacy", "Gizlilik ve KVKK") },
+      { href: "/contact", label: t("Report a vulnerability", "Güvenlik açığı bildirin") }] },
+    { title: t("Project", "Proje"), links: [
+      { href: "/about", label: t("About", "Hakkında") }, { href: "/submit", label: t("Suggest a site", "Site önerin") },
+      { href: "/contact", label: t("Contact", "İletişim") }, { href: `${REPO_URL}/releases`, label: t("Releases", "Sürümler") },
+      { href: REPO_URL, label: "GitHub" }] },
   ];
   return (
     <html lang={locale}>
@@ -62,26 +72,34 @@ export default async function RootLayout({ children }: { children: React.ReactNo
             {!adminUi && <MainNav links={links} label={t("Main", "Ana menü")} />}
             {!adminUi && <span className="desktop-gh"><GitHubStar label="GitHub" title={t("Source code on GitHub", "Kaynak kodu GitHub'da")} /></span>}
             <span className="desktop-lang"><LanguageSwitch /></span>
-            {!adminUi && <MobileMenu links={links} footer={footer} />}
+            {!adminUi && <MobileMenu links={links} footer={footer.flatMap((g) => g.links).filter((l, i, all) => l.href.startsWith("/") && !links.some((m) => m.href === l.href) && all.findIndex((x) => x.href === l.href) === i)} />}
           </div>
         </header>
         <main>{children}</main>
-        <footer>
-          <div className="inner">
-            <span className="brand"><Brand size={22} /></span>
-            <span>{t("Code Apache-2.0 · Classification data CC BY 4.0 (Cat-Egory contributors)",
-                     "Kod Apache-2.0 · Sınıflandırma verisi CC BY 4.0 (Cat-Egory katkıcıları)")}</span>
-            <span>{t("AI classifications are machine estimates; verified entries were confirmed by a person.",
-                     "Yapay zekâ sınıflandırmaları makine tahminidir. Doğrulanmış kayıtları bir kişi onaylamıştır.")}</span>
-            {!adminUi && (
-              <span>
-                {footer.map((l, i) => <span key={l.href}>{i > 0 && " · "}<Link href={l.href}>{l.label}</Link></span>)}
-                {" · "}
-                <a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a>
-              </span>
-            )}
-          </div>
-        </footer>
+        {adminUi ? (
+          <footer className="plain"><div className="inner"><span className="brand"><Brand size={22} /></span><span>{t("Version", "Sürüm")} {pkg.version}</span></div></footer>
+        ) : (
+          <footer>
+            <div className="inner">
+              <div className="foot-cols">
+                <div>
+                  <span className="brand"><Brand size={26} /></span>
+                  <p>{t("An independent, open project from Türkiye. The AI sets most categories, and every label shows its source.",
+                        "Türkiye'den bağımsız ve açık bir proje. Kategorilerin çoğunu yapay zekâ verir, her etiketin kaynağı görünür.")}</p>
+                </div>
+                {footer.map((group) => (
+                  <nav key={group.title} aria-label={group.title}>
+                    <b>{group.title}</b>
+                    {group.links.map((l) => l.href.startsWith("/") ? <Link key={l.href + l.label} href={l.href}>{l.label}</Link>
+                      : <a key={l.href} href={l.href} target="_blank" rel="noopener noreferrer">{l.label}</a>)}
+                  </nav>
+                ))}
+              </div>
+              <p className="foot-line">{t("Version", "Sürüm")} {pkg.version} · {t("Code Apache-2.0 · Categories CC BY 4.0 (Cat-Egory contributors) · Threat, ad and tracker lists CC0",
+                                                "Kod Apache-2.0 · Kategoriler CC BY 4.0 (Cat-Egory contributors) · Tehdit, reklam ve izleyici listeleri CC0")}</p>
+            </div>
+          </footer>
+        )}
         </LocaleProvider>
       </body>
     </html>

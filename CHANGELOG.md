@@ -5,6 +5,19 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Website
+- **A new home page.** It was a dashboard for the maintainer: tiles, bars, a scan chart. Now it shows what a visitor can do:
+  the categories as a shelf, a clothes rail that leads to the setup that fits, the brands on the hooks, who decides and how
+  often that is right, and what is new. The scan figures moved to `/accuracy`.
+- **Menu and footer follow the features.** Setup is in the menu; company DNS, the API, bulk lookup, the ad and tracker
+  evidence and the releases are in a grouped footer that shows the version.
+- **One size setting.** Every length is in `rem`, so the root font size scales the page: 87.5 % on wide screens, 81.25 % in
+  the admin panel, unchanged on phones. Text stays at 12 px or more.
+- Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the
+  per-visitor limit at Cloudflare. It is 9 now.
+- Outdated text: unsure answers go to a person only for well-known, .tr or asked-about sites; most suggested sites join the
+  queue without a moderator; the setup page lists the DNS filter.
+
 ### Admin
 - **The monthly infographic is redrawn.** Six cards with one idea each replace eight cards of tables: the shelf of
   published sites, illegal gambling in every 100 websites, the brands on the bait, one page behind many names, the .tr

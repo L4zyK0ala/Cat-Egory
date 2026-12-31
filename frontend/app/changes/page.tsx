@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import CopyText from "@/components/CopyText";
 import { api, publicApiUrl, UNCACHED } from "@/lib/api";
 import { categoryName, formatWhen } from "@/lib/i18n";

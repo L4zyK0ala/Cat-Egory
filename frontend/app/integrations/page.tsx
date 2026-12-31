@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import CopyText from "@/components/CopyText";
 import { publicApiUrl } from "@/lib/api";
 import { categoryName } from "@/lib/i18n";
@@ -51,6 +51,8 @@ rpz:
             <td className="mono">profile-security</td></tr>
           <tr><th>{t("Family", "Aile")}</th><td>{t("Security, plus: ", "Güvenlik, artı: ")}{FAMILY.map((c) => categoryName(locale, c, c)).join(", ")}.</td>
             <td className="mono">profile-family</td></tr>
+          <tr><th>{t("DNS filter", "DNS filtresi")}</th><td>{t("Security, plus the ads and trackers that Turkish sites load. ", "Güvenlik, artı Türk sitelerinin yüklediği reklam ve izleyiciler. ")}
+            <Link href="/feeds/adtech">{t("Every entry and its evidence", "Her kayıt ve kanıtı")}</Link>.</td><td className="mono">profile-dns</td></tr>
           <tr><th>{t("Business", "İş yeri")}</th><td>{t("The family categories plus piracy, for company networks. Company DNS servers: see ", "Şirket ağları için aile profilindeki kategoriler artı korsan içerik. Şirket DNS sunucuları için ")}
             <Link href="/business">{t("For Companies", "Kurumsal")}</Link>{t(".", " sayfasına bakın.")}</td><td className="mono">profile-business</td></tr>
           <tr><th>{t("One category", "Tek kategori")}</th><td>{t("Any category on its own, e.g. gambling. See ", "Herhangi bir kategori tek başına, ör. kumar. Hepsi ")}

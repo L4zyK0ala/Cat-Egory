@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { useEffect, useState } from "react";
 import { call } from "@/lib/client";
 import { categoryName, intl } from "@/lib/i18n";

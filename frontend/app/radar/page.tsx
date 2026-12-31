@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { CatHunt } from "@/components/CatScene";
 import CopyText from "@/components/CopyText";
 import { api, publicApiUrl } from "@/lib/api";

@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { call, getKey, postConfirmed } from "@/lib/client";
 import BulkConfirm from "./BulkConfirm";

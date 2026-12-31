@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { api, ApiError } from "@/lib/api";
 import { formatDay, formatWhen, intl } from "@/lib/i18n";
 import { getT } from "@/lib/locale";

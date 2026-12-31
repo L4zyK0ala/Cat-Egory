@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { cache } from "react";
 import { headers } from "next/headers";
 import { api, ApiError, UNCACHED, publicApiUrl } from "@/lib/api";

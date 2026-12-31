@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { api, ApiError, publicApiUrl, UNCACHED } from "@/lib/api";
 import type { Category } from "@/lib/types";
 import { categoryDescription, categoryName } from "@/lib/i18n";

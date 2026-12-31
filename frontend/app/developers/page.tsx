@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import DeveloperKeys from "@/components/DeveloperKeys";
 import { publicApiUrl } from "@/lib/api";
 import { getT } from "@/lib/locale";

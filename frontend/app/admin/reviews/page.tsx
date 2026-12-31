@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "@/components/SiteLink";
 import { publicApiUrl } from "@/lib/api";
 import ReviewQueue from "@/components/ReviewQueue";
 import QuickReview from "@/components/QuickReview";
