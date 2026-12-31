@@ -282,16 +282,16 @@ function HowItWorks({ d, c, id }: { d: Data; c: Ctx; id: string }) {
     [t("At home", "Evde"), "Pi-hole, AdGuard Home, OpenWrt"],
     [t("At work", "İş yerinde"), t("firewalls and DNS servers", "güvenlik duvarı ve DNS sunucusu")]];
   return (<>
-    <Line y={236} text={t("AI suggests,", "Yapay zekâ önerir,")} />
-    <Line y={322} fill={RED} text={t("people have the last word.", "son söz insanın.")} />
+    <Line y={236} text={t("AI suggests,", "Yapay zeka önerir,")} />
+    <Line y={322} fill={RED} text={t("Ahmet has the last word.", "son söz Ahmet’in.")} />
     <g transform={`translate(${PAD} 400)`}>
       <rect {...O} fill={BEIGE} width={WIDE} height="112" rx="14" />
       <path {...O} fill={RED} d={`M14 0H${cut}V112H14a14 14 0 0 1-14-14V14A14 14 0 0 1 14 0z`} />
       <Tx x={cut / 2} y={73} size={50} fill={CREAM} anchor="middle">{pct(verified, published)}</Tx>
       <Tx x={(cut + WIDE) / 2} y={73} size={50} anchor="middle">{pct(100 - percent(verified, published), 100)}</Tx>
     </g>
-    <Tx y={556} size={28} fill={MUTED} sans weight={600}>{t("checked by a person", "insan denetledi")}</Tx>
-    <Tx x={W - PAD} y={556} size={28} fill={MUTED} sans weight={600} anchor="end">{t("published by AI and our rules", "yapay zekâ ve kurallarımız yayımladı")}</Tx>
+    <Tx y={556} size={28} fill={MUTED} sans weight={600}>{t("checked by Ahmet", "Ahmet denetledi")}</Tx>
+    <Tx x={W - PAD} y={556} size={28} fill={MUTED} sans weight={600} anchor="end">{t("published by AI and our rules", "yapay zeka ve kurallarımız yayımladı")}</Tx>
     <g transform="translate(0 622)">
       <rect {...O} fill={GREEN} x={PAD} y="0" width={WIDE} height="520" rx="22" />
       <Tx x={112} y={92} size={60} fill={CREAM}>{t("The lists are free.", "Listeler ücretsiz.")}</Tx>
@@ -319,7 +319,7 @@ const ALL: Slide[] = [
                      c.t("We search for the copies of betting sites on purpose: this is not their share of the whole internet.",
                          "Bahis sitelerinin kopyalarını özellikle arıyoruz; oran bütün internetin oranı değildir.")] },
   { id: "threats", en: "Threats", tr: "Tehditler", Body: Hooks, bg: "#F1E3CC", ok: (d) => d.threats.own_domains > 0 && d.threats.brands.length > 0,
-    note: (_, c) => [c.t("Confirmed by a person, our page detector or Octryx.", "Bir insanın, sayfa dedektörümüzün ya da Octryx’in onayladığı siteler."),
+    note: (_, c) => [c.t("Confirmed by Ahmet, our page detector or Octryx.", "Ahmet’in, sayfa dedektörümüzün ya da Octryx’in onayladığı siteler."),
                      c.t("The brands did nothing wrong: their names are misused.", "Markaların suçu yok: adları kötüye kullanılıyor.")] },
   { id: "clones", en: "Copies", tr: "Kopyalar", Body: Clones, bg: NAVY, light: true, ok: (d) => d.threats.largest_clone >= 5,
     note: (d, c) => [c.t(`${c.n(d.threats.clones)} of this month’s threat sites shared a page with another, in ${c.n(d.threats.clone_groups)} groups.`,
@@ -334,8 +334,8 @@ const ALL: Slide[] = [
                   `Kategorisi yayında olan ${c.n(d.totals.tr_listed)} .tr sitesi (onaylı tehditler hariç). Kalan ${rest} diğer kategorilerde.`)];
     } },
   { id: "how", en: "Who decides", tr: "Kim karar veriyor", Body: HowItWorks, bg: CREAM, ok: (d) => d.totals.verified > 0,
-    note: (d, c) => [c.t(`People checked ${c.n(d.totals.verified)} of the categories. Open data: categories CC BY 4.0, threats CC0.`,
-                         `Kategorilerin ${c.n(d.totals.verified)} tanesini insan denetledi. Açık veri: kategoriler CC BY 4.0, tehditler CC0.`)] },
+    note: (d, c) => [c.t(`Ahmet checked ${c.n(d.totals.verified)} of the categories. Open data: categories CC BY 4.0, threats CC0.`,
+                         `Kategorilerin ${c.n(d.totals.verified)} tanesini Ahmet denetledi. Açık veri: kategoriler CC BY 4.0, tehditler CC0.`)] },
 ];
 
 export const slidesFor = (d: Data) => ALL.filter((s) => s.ok(d));
@@ -371,12 +371,12 @@ export function postText(d: Data, c: Ctx): string {
   return [
     t(`The internet in ${monthName(d.month, c.lang)}, as Cat-Egory saw it 🐾`, `Cat-Egory'nin gözünden internet: ${monthName(d.month, c.lang)} 🐾`),
     "",
-    t(`First, how it is made: AI suggests most categories. People checked ${pct(d.totals.verified, d.totals.published)} of the published ones; AI and our rules published the rest.`,
-      `Önce nasıl yapıldığı: Kategorilerin çoğunu yapay zekâ önerir. Yayındakilerin insan denetiminden geçen payı ${pct(d.totals.verified, d.totals.published)}; kalanını yapay zekâ ve kurallarımız yayımladı.`)
-      + (checked ? t(` Of ${n(checked)} published answers picked at random and checked by a person, ${pct(kept, checked)} stayed as they were.`,
-                     ` Rastgele seçip insana denetlettiğimiz ${n(checked)} yayımlanmış cevapta değişmeden kalanların payı ${pct(kept, checked)}.`) : "")
-      + t(" AI cannot put a site on the threat list: that takes a person or proof on the page.",
-          " Tehdit listesine ise yapay zekâ site ekleyemez: bunun için bir insan ya da sayfada kanıt gerekir."),
+    t(`First, how it is made: AI suggests most categories. I checked ${pct(d.totals.verified, d.totals.published)} of the published ones; AI and our rules published the rest.`,
+      `Önce nasıl yapıldığı: Kategorilerin çoğunu yapay zeka önerir. Yayındakilerin benim denetimimden geçen payı ${pct(d.totals.verified, d.totals.published)}; kalanını yapay zeka ve kurallarımız yayımladı.`)
+      + (checked ? t(` Of ${n(checked)} published answers picked at random that I checked, ${pct(kept, checked)} stayed as they were.`,
+                     ` Rastgele seçip denetlediğim ${n(checked)} yayımlanmış cevapta değişmeden kalanların payı ${pct(kept, checked)}.`) : "")
+      + t(" AI cannot put a site on the threat list: that takes my confirmation or proof on the page.",
+          " Tehdit listesine ise yapay zeka site ekleyemez: bunun için benim onayım ya da sayfada kanıt gerekir."),
     "",
     t(`• ${n(d.totals.published)} websites have a published category, ${n(d.totals.new_published)} of them for the first time this month.`,
       `• ${n(d.totals.published)} sitenin kategorisi yayında, ${n(d.totals.new_published)} tanesi bu ay ilk kez yayımlandı.`),

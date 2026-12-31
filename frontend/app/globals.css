@@ -58,9 +58,9 @@ header.top nav a { color: var(--muted); font-weight: 600; padding-bottom: 2px; b
 header.top nav a:hover { color: var(--red); text-decoration: none; }
 header.top nav a[aria-current="page"] { color: var(--red); border-bottom-color: var(--red); }
 header.top nav a.admin { color: var(--red-deep); }
-/* phones: one menu button (components/MobileMenu.tsx); the language switch moves into the menu */
+/* phones and small tablets: one menu button (components/MobileMenu.tsx); the language switch moves into the menu */
 .mobile-menu { display: none; margin-left: auto; }
-@media (max-width: 719px) {
+@media (max-width: 899px) {
   header.top .main-nav, header.top .inner:has(.mobile-menu) .desktop-lang, header.top .desktop-gh { display: none; }
   header.top .inner { min-height: 3.5rem; flex-wrap: nowrap; padding-right: .5rem; }
   .mobile-menu { display: block; }
@@ -83,7 +83,7 @@ header.top .menu-panel nav a[aria-current="page"] { color: var(--red); }
 .gh-star:hover { border-color: var(--red); color: var(--red); text-decoration: none; }
 .menu-gh { padding: .25rem 0 .75rem; }
 /* between the phone menu and a wide screen the full label would push the language switch onto a second line */
-@media (min-width: 720px) and (max-width: 1199px) {
+@media (min-width: 900px) and (max-width: 1199px) {
   header.top .desktop-gh .gh-star { padding: .375rem; }
   header.top .desktop-gh .gh-star span { display: none; }
 }
@@ -357,6 +357,17 @@ details summary { cursor: pointer; font-size: max(12px, .875rem); }
 .page-cat { display: flex; justify-content: flex-end; margin: -.5rem 0 .25rem; }
 .page-head { display: flex; gap: 1.5rem; align-items: flex-end; justify-content: space-between; flex-wrap: wrap; }
 .page-head > :first-child { flex: 1 1 20rem; }
+.chase-head { margin-bottom: 1.25rem; } .chase-head > .chase { flex: 1 1 18rem; margin: 0; }
+/* on a phone the cat sits beside the text, so the page itself starts higher */
+@media (max-width: 640px) {
+  .page-head { display: grid; grid-template-columns: minmax(0, 1fr) 6.75rem; gap: 0 .75rem; align-items: center; }
+  .page-head > :first-child { display: contents; }
+  .page-head h1, .page-head > :first-child > * { grid-column: 1 / -1; }
+  .page-head > :first-child > h1 + p { grid-column: 1; grid-row: 2; }
+  .page-head > .cat-scene { grid-column: 2; grid-row: 2; } .page-head > .cat-scene.cat-scene svg { width: 100%; height: auto; }
+  .page-head.chase-head > :first-child > h1 + p { grid-column: 1 / -1; } .page-head > .cat-scene.chase { grid-column: 1 / -1; grid-row: 3; height: 74px; } .page-head > .chase .runner-cat { width: 6.5rem; }
+  .page-head > .cat-scene.cat-scene.chase svg { width: auto; } .page-head > .cat-scene.cat-scene.chase .runner-cat { width: 6.5rem; } .page-head > .cat-scene.cat-scene.chase .mouse { width: 48px; }
+}
 
 @media (prefers-reduced-motion: no-preference) {
   .chase-runner { animation: chase-across 9s linear infinite; }
@@ -742,6 +753,7 @@ details summary { cursor: pointer; font-size: max(12px, .875rem); }
 .share span { display: grid; place-items: center; flex-basis: 0; border-right: 3px solid #2A1E1A; } .share span:last-child { border: 0; }
 .share .ai, .share-key .ai::before { background: #EBDCC5; } .share .rules, .share-key .rules::before { background: #D9A441; }
 .share .people, .share-key .people::before { background: #C8352B; } .share .people { color: #FBF6EE; }
+.share .community, .share-key .community::before { background: #4F7387; }
 .share-key { list-style: none; margin: .875rem 0 0; padding: 0; display: grid; gap: .375rem; }
 .share-key li { display: flex; gap: .5625rem; align-items: baseline; }
 .share-key li::before { content: ""; flex: none; width: .8125rem; height: .8125rem; border: 2px solid var(--string); border-radius: 3px; }
@@ -749,7 +761,14 @@ details summary { cursor: pointer; font-size: max(12px, .875rem); }
 /* the category pages (components/CategoryShelves.tsx, app/categories) */
 .stack-icon { flex: none; width: 4rem; height: auto; overflow: visible; }
 .stack-icon .page { transition: transform .18s ease; }
-.board { margin-top: 2.25rem; }
+.board { margin-top: 2.25rem; scroll-margin-top: 6rem; }
+.suggest-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem 1.25rem; } .suggest-fields .wide { grid-column: 1 / -1; }
+.suggest-fields label { display: grid; gap: .375rem; font-weight: 600; align-content: start; } .suggest-fields :is(input, select, textarea) { width: 100%; font-weight: 400; }
+@media (max-width: 640px) { .suggest-fields { grid-template-columns: minmax(0, 1fr); } }
+.about > h1 + .panel { margin-top: 1rem; }
+.jump { display: flex; flex-wrap: wrap; gap: .375rem .5rem; margin-top: .875rem; }
+.jump a { border: 1px solid var(--line); border-radius: 999px; padding: .25rem .875rem; background: var(--panel); color: var(--text); font-size: max(12px, .9rem); font-weight: 600; }
+.jump a:hover { border-color: var(--red); color: var(--red); text-decoration: none; }
 .board h2 { display: flex; margin: 0 0 1.25rem; height: 1rem; background: #C39263; border: 2.5px solid #2A1E1A; border-radius: .25rem; font-size: 1.1rem; }
 .board h2 span { align-self: center; margin-left: 1rem; padding: .1875rem .75rem; background: #FBFAF7; color: #2A1E1A; border: 2.5px solid #2A1E1A; border-radius: .375rem; white-space: nowrap; }
 .board.risk h2 { background: #C8352B; } .board > p { margin: 0 0 .75rem; }
@@ -878,6 +897,11 @@ details summary { cursor: pointer; font-size: max(12px, .875rem); }
 
 /* Domain page history: keep each date on one line; the panel scrolls sideways on narrow screens */
 input[type="file"] { max-width: 100%; }
+/* a file is chosen with a button in the page's language; the input itself stays for the keyboard and screen readers */
+.file-pick { position: relative; display: inline-flex; align-items: center; min-height: 2.75rem; padding: 0 1.125rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-weight: 600; cursor: pointer; }
+.file-pick:hover { border-color: var(--red); color: var(--red); }
+.file-pick input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.file-pick:focus-within { outline: 2px solid var(--red); outline-offset: 2px; }
 td.when { white-space: nowrap; }
 
 /* Home: how it works, then the browser extension as one strip (text beside the store badges on wide screens) */

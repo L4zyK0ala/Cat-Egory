@@ -60,7 +60,7 @@ export default function Privacy() {
         <ul>
           <li><b>Cloudflare:</b> Siteye erişimi sağlar; bağlantı sırasında IP adresiniz bu sağlayıcı tarafından işlenir ve
             sunucuları yurt dışında olabilir (KVKK m.9).</li>
-          <li><b>Evren yapay zekâ hizmeti:</b> Taranan sayfaların içeriği kategori belirlemek için gönderilir. Ziyaretçi ve
+          <li><b>Evren yapay zeka hizmeti:</b> Taranan sayfaların içeriği kategori belirlemek için gönderilir. Ziyaretçi ve
             öneri verileri gönderilmez. Sağlayıcı, gönderilen içeriğin model eğitiminde veya veri seti oluşturmada
             kullanılmadığını bildirmiştir.</li>
           <li><b>VirusTotal:</b> Yalnızca şüpheli alan adları sorgulanır.</li>

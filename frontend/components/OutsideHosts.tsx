@@ -212,7 +212,7 @@ function Choose({ api, row, suggested, onDone, onClose }: { api: string; row: Ro
           </select></label>)}
       <div className="choose-kinds">{KINDS.map((k) => (
         <button key={k.kind} className={`secondary${k.kind === suggested ? " suggested" : ""}`} disabled={busy} onClick={() => void decide(k.kind)}>
-          <b>{t(k.en, k.tr)}{k.kind === suggested && <small> · {t("the AI's guess", "yapay zekânın tahmini")}</small>}</b><span>{t(k.whatEn, k.whatTr)}</span></button>))}
+          <b>{t(k.en, k.tr)}{k.kind === suggested && <small> · {t("the AI's guess", "yapay zekanın tahmini")}</small>}</b><span>{t(k.whatEn, k.whatTr)}</span></button>))}
       </div>
       <button className="link" onClick={onClose}>{t("Close", "Kapat")}</button>
     </div>
@@ -226,12 +226,12 @@ function heldText(t: T, j: Judgement | null): string {
   if (j.status === "failed") return t(`The test failed (${j.error}); it is tried again tomorrow.`, `Deneme başarısız oldu (${errorText(t, j.error)}); yarın yeniden denenir.`);
   if (j.error?.startsWith("second look:")) return t(`The second model objected: ${j.second_reason ?? ""}`, `İkinci model itiraz etti: ${j.second_reason ?? ""}`);
   if (j.error) return errorText(t, j.error);
-  if (j.ai_kind === "unknown") return t("The AI does not know what this is.", "Yapay zekâ bunun ne olduğunu bilmiyor.");
+  if (j.ai_kind === "unknown") return t("The AI does not know what this is.", "Yapay zeka bunun ne olduğunu bilmiyor.");
   const guess = kindText(t, j.ai_kind ?? "");
   if ((j.ai_confidence ?? 0) < 0.9) return t(`The AI guesses "${guess}" but is only ${pct(j.ai_confidence)} sure; 90% is needed.`,
-                                             `Yapay zekânın tahmini "${guess}", ama yalnızca ${pct(j.ai_confidence)} emin; en az %90 gerekiyor.`);
-  if (j.breakage === "broken") return t(`The AI says "${guess}", but a site broke without it.`, `Yapay zekâ "${guess}" diyor, ama engellenince bir site bozuldu.`);
-  return t(`The AI says "${guess}", but the test could not confirm it.`, `Yapay zekâ "${guess}" diyor, ama deneme bunu doğrulayamadı.`);
+                                             `Yapay zekanın tahmini "${guess}", ama yalnızca ${pct(j.ai_confidence)} emin; en az %90 gerekiyor.`);
+  if (j.breakage === "broken") return t(`The AI says "${guess}", but a site broke without it.`, `Yapay zeka "${guess}" diyor, ama engellenince bir site bozuldu.`);
+  return t(`The AI says "${guess}", but the test could not confirm it.`, `Yapay zeka "${guess}" diyor, ama deneme bunu doğrulayamadı.`);
 }
 
 function NameRow({ api, row, max, onDone }: { api: string; row: Row; max: number; onDone: (msg: string, ok: boolean) => void }) {
@@ -265,7 +265,7 @@ function NameRow({ api, row, max, onDone }: { api: string; row: Row; max: number
         })}
         {why && <span className="muted">{why}</span>}
         {!row.candidate && j && secondText(t, j) && <span className="muted">{secondText(t, j)}{j.second_reason && <>: <span lang="en">{j.second_reason}</span></>}</span>}
-        {row.candidate && j?.ai_reason && <details className="admin-how"><summary>{t("What the AI saw", "Yapay zekâ ne gördü?")}</summary>
+        {row.candidate && j?.ai_reason && <details className="admin-how"><summary>{t("What the AI saw", "Yapay zeka ne gördü?")}</summary>
           <p className="muted" lang="en">{j.ai_reason}</p><SiteDots t={t} sites={j.sites} /></details>}
       </div>
       <div className="name-reach"><b>{row.turkish_sites.toLocaleString(intl(locale))}</b> <span className="muted">{t("Turkish sites", "Türk sitesi")}</span>

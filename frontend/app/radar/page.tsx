@@ -177,7 +177,7 @@ export default async function RadarPage({
       <td className="mono"><Link href={`/domain/${item.domain}`}>{item.defanged}</Link></td>
       <td>{item.types.map(typeLabel).join(", ")}</td>
       <td>{item.brand ?? <span className="muted">–</span>}</td>
-      <td className="muted">{item.confirmed_by === "person" ? t("a person", "bir kişi") : t("proof on the page", "sayfadaki kanıt")}</td>
+      <td className="muted">{item.confirmed_by === "person" ? "Ahmet" : t("proof on the page", "sayfadaki kanıt")}</td>
       <td className="num muted when">{formatWhen(locale, item.first_seen, false)}</td>
     </tr>));
   const m = data.mobile;

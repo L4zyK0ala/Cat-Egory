@@ -15,10 +15,10 @@ export async function generateMetadata(): Promise<Metadata> {
 const PRINCIPLES_TR: [string, string][] = [
   ["Varsayılan olarak açık",
    "Kategoriler ve taksonomi CC BY 4.0, kod Apache-2.0 lisansıyla yayımlanır. Veriyi kendi projenizde kullanabilirsiniz."],
-  ["Önemli olduğunda bir insan karar verir",
-   "Ana kategorilerin çoğunu yapay zekâ belirler. Çok ziyaret edilen sitelerde emin olmadığı cevaplar, tehlike belirtisi taşıyan marka taklitleri ve tehditler bir kişiye gider. Yapay zekâ bir insan kararını değiştiremez. Bir modelin \"oltalama\" demesi tehdit işareti koymaz, yalnızca inceleme açar."],
+  ["Önemli olduğunda Ahmet karar verir",
+   "Ana kategorilerin çoğunu yapay zeka belirler. Çok ziyaret edilen sitelerde emin olmadığı cevaplar, tehlike belirtisi taşıyan marka taklitleri ve tehditler Ahmet'e gider. Yapay zeka Ahmet'in kararını değiştiremez. Bir modelin \"oltalama\" demesi tehdit işareti koymaz, yalnızca inceleme açar."],
   ["Her etiketin bir kaynağı var",
-   "Her kategori yapay zekâdan mı, bir inceleyiciden mi, topluluktan mı yoksa bir kuraldan mı geldiğini gösterir. Eski etiketler de geçmişte saklanır."],
+   "Her kategori yapay zekadan mı, Ahmet'ten mi, topluluktan mı yoksa bir kuraldan mı geldiğini gösterir. Eski etiketler de geçmişte saklanır."],
   ["Web sitelerine saygı",
    "Tarayıcımız bot olduğunu söyler, robots.txt'ye uyar ve yalıtılmış bir ortamda çalışır. Sitelerin ekran görüntüleri ve HTML'i yayımlanmaz."],
 ];
@@ -26,10 +26,10 @@ const PRINCIPLES_TR: [string, string][] = [
 const PRINCIPLES: [string, string][] = [
   ["Open by default",
    "The categories and the taxonomy are published under CC BY 4.0 and the code under Apache-2.0. You can use the data in your own project."],
-  ["A person decides when it matters",
-   "The AI sets most main categories. Its unsure answers about well-known sites, brand look-alikes with any sign of danger, and threats go to a person. The AI cannot change a person's decision. A model saying \"phishing\" sets no threat flag, it only opens a review."],
+  ["Ahmet decides when it matters",
+   "The AI sets most main categories. Its unsure answers about well-known sites, brand look-alikes with any sign of danger, and threats go to Ahmet. The AI cannot change Ahmet's decision. A model saying \"phishing\" sets no threat flag, it only opens a review."],
   ["Every label has a source",
-   "Each category shows whether it came from the AI, a reviewer, the community or a rule. Old labels stay in the history."],
+   "Each category shows whether it came from the AI, Ahmet, the community or a rule. Old labels stay in the history."],
   ["Respect for websites",
    "Our crawler says it is a bot, obeys robots.txt and runs in a sandbox. Screenshots and HTML of websites are not published."],
 ];
@@ -135,7 +135,7 @@ function AboutTr() {
           karşı erken uyarıya özel önem verir.</p>
         <p className="muted">Sınıflandırma, EVREN platformunun sunduğu dil modelleriyle yapılır. Cat-Egory&apos;nin EVREN ile
           bir bağı yoktur ve EVREN tarafından onaylanmış değildir.</p>
-        <p className="muted">Kodun ve bu sitedeki metinlerin büyük kısmı yapay zekâ yardımıyla yazıldı ve Ahmet tarafından
+        <p className="muted">Kodun ve bu sitedeki metinlerin büyük kısmı yapay zeka yardımıyla yazıldı ve Ahmet tarafından
           gözden geçirildi.</p>
       </div>
 

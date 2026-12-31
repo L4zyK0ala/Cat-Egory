@@ -35,7 +35,7 @@ export default function ReportForm({ api, domain, categories, current, risks = [
     setBusy(false);
     const applied = r.ok && (r.data as { status?: string }).status === "accepted";
     setStatus(r.ok ? { ok: true, text: applied ? t("Thank you. As a trusted contributor your correction is already applied.", "Teşekkürler. Güvenilir katkıcı olduğunuz için düzeltmeniz hemen uygulandı.")
-                                                : t("Thank you. A moderator will review your report.", "Teşekkürler. Bildiriminizi bir moderatör inceleyecek.") }
+                                                : t("Thank you. Ahmet will look at your report.", "Teşekkürler. Bildiriminize Ahmet bakacak.") }
                    : { ok: false, text: `${r.message} (${r.code})` });
   }
 

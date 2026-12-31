@@ -199,7 +199,7 @@ ${cron("rpz", pdns, "rec_control reload-lua-config && rec_control wipe-cache '.\
 awk 'NR == FNR { bad[$1]; next }
      { n = tolower($4); sub(/\\.$/, "", n)
        while (n != "") { if (n in bad) { print; break }; if (!sub(/^[^.]*\\./, "", n)) break } }' threats.txt dns.log`}</Code>
-      <p className="muted">{t("The table says when a site was confirmed and by whom: a person or proof on the page.", "Tabloda sitenin ne zaman ve nasıl onaylandığı yazar: bir kişi ya da sayfadaki kanıt.")}</p></> },
+      <p className="muted">{t("The table says when a site was confirmed and by whom: Ahmet or proof on the page.", "Tabloda sitenin ne zaman ve nasıl onaylandığı yazar: Ahmet ya da sayfadaki kanıt.")}</p></> },
     { id: "rss", name: "RSS", note: "Slack, Teams", body: <>
       <p><CopyText value={`${api}/api/v1/feeds/threats.rss`} /></p>
       <p>{t("Only one kind: add ?type=phishing. Only one brand: add ?brand=PayPal.", "Tek tür için sonuna ?type=phishing, tek marka için ?brand=PayPal ekleyin.")}</p></> },

@@ -68,7 +68,7 @@ export default async function Home() {
           <p className="muted hero-more">
             {t("Searches the sites we have already scanned. Try ", "Daha önce taradığımız siteler arasında arar. Örnek: ")}
             <Link href="/domain/wikipedia.org">wikipedia.org</Link>{" · "}
-            <Link href="/lookup">{t("Many domains? Bulk lookup →", "Birden çok alan adı mı? Toplu sorgu →")}</Link></p>
+            <Link className="nowrap" href="/lookup">{t("Many domains? Bulk lookup →", "Birden çok alan adı mı? Toplu sorgu →")}</Link></p>
         </div>
         <Mascot />
       </section>
@@ -84,7 +84,7 @@ export default async function Home() {
       )}
 
       {shelf.length > 0 && (
-        <section className="band"><div className="wrap shelf-row">
+        <section className="band shelf-band"><div className="wrap shelf-row">
           <div>
             <h2>{t("What is on the shelf?", "Rafta ne var?")}</h2>
             <p className="muted">{t("Every site has one main category. Pick a stack to see the sites in it.",
@@ -136,14 +136,14 @@ export default async function Home() {
           </div>
           <dl className="who-rules">
             <div><dt>{t("Categories", "Kategoriler")}</dt>
-              <dd>{t("When the AI is unsure, its answer is published only if a second model says the same. A person looks at the well-known sites, the .tr ones and those somebody asked about.",
-                     "Yapay zekâ emin değilse cevabı ancak ikinci bir model de aynı şeyi söylerse yayımlanır. Bilinen sitelere, .tr olanlara ve birinin sorduklarına bir kişi bakar.")}</dd></div>
+              <dd>{t("When the AI is unsure, its answer is published only if a second model says the same. Ahmet, who runs the project, looks at the well-known sites, the .tr ones and those somebody asked about.",
+                     "Yapay zeka emin değilse cevabı ancak ikinci bir model de aynı şeyi söylerse yayımlanır. Bilinen sitelere, .tr olanlara ve birinin sorduklarına projenin moderatörü Ahmet bakar.")}</dd></div>
             <div><dt>{t("Threat list", "Tehdit listesi")}</dt>
-              <dd>{t("The AI cannot add a site to it. That takes a person, or proof found on the page.",
-                     "Yapay zekâ bu listeye site ekleyemez. Bir kişi ya da sayfada bulunan kanıt gerekir.")}</dd></div>
+              <dd>{t("The AI cannot add a site to it. That takes Ahmet's confirmation, or proof found on the page.",
+                     "Yapay zeka bu listeye site ekleyemez. Ahmet'in onayı ya da sayfada bulunan kanıt gerekir.")}</dd></div>
             {checked?.accuracy != null && <div><dt>{t("How often is it right?", "Ne kadar doğru?")}</dt>
-              <dd>{t(`People checked ${n(checked.n)} published AI answers picked at random and left ${pct(checked.accuracy, 1)} as they were. `,
-                     `Rastgele seçilen ${n(checked.n)} yapay zekâ cevabını insanlar denetledi. Değişmeden kalanların oranı ${pct(checked.accuracy, 1)}. `)}
+              <dd>{t(`Ahmet checked ${n(checked.n)} published AI answers picked at random and left ${pct(checked.accuracy, 1)} as they were. `,
+                     `Rastgele seçilen ${n(checked.n)} yapay zeka cevabını Ahmet denetledi. Değişmeden kalanların oranı ${pct(checked.accuracy, 1)}. `)}
                 <Link href="/accuracy">{t("The whole measurement →", "Ölçümün tamamı →")}</Link></dd></div>}
           </dl>
         </div></section>

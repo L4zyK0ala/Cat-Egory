@@ -44,7 +44,7 @@ export default function AdtechTable({ entries }: { entries: AdtechEntry[] }) {
               <td className="num">{n(e.turkish_sites)}</td>
               <td className="muted">{e.request_types.join(", ")}</td>
               <td className="muted">{e.decided_by === "auto" ? t(`automatic${e.confidence !== null ? `, ${Math.round(e.confidence * 100)}% sure` : ""}`,
-                                                               `otomatik${e.confidence !== null ? `, %${Math.round(e.confidence * 100)} emin` : ""}`) : t("a person", "bir kişi")}
+                                                               `otomatik${e.confidence !== null ? `, %${Math.round(e.confidence * 100)} emin` : ""}`) : "Ahmet"}
                 <div className="small">{e.tested_at ? t(`tested ${formatDay(locale, e.tested_at)}`, `${formatDay(locale, e.tested_at)} denendi`)
                   : t(`listed ${formatDay(locale, e.listed_at)}`, `${formatDay(locale, e.listed_at)} eklendi`)}</div></td>
             </tr>))}</tbody>

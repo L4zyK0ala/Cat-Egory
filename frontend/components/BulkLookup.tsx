@@ -82,7 +82,7 @@ export default function BulkLookup({ api }: { api: string }) {
                                  "Her satıra bir alan adı ya da URL, ör.\nexample.com\nhttps://magaza.example.org/sepet")} />
         <div className="row">
           <button type="button" disabled={busy || !text.trim()} onClick={run}>{busy ? t("Checking…", "Bakılıyor…") : t("Look Up All", "Hepsini sorgula")}</button>
-          <label className="muted">{t("or open a file (.txt, .csv):", "ya da dosya açın (.txt, .csv):")}{" "}
+          <label className="file-pick">{t("Open a file (.txt, .csv)", "Dosya aç (.txt, .csv)")}
             <input type="file" accept=".txt,.csv,.list,.hosts" onChange={async (e) => {
               const file = e.target.files?.[0];
               if (file) setText((await file.text()).slice(0, 2_000_000));

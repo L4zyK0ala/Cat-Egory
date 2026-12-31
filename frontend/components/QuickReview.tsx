@@ -56,8 +56,8 @@ const isThreat = (reason: string) => ["brand_lookalike", "risk_claim", "threat_r
 
 function reasonText(t: T, reason: string, lookalikeOf?: string | null) {
   const reasons: Record<string, string> = {
-    verification_sample: t("published by the AI — verify", "yapay zekâ yayımladı — doğrulayın"),
-    verification_category: t("published by the AI — verify (category-balanced sample)", "yapay zekâ yayımladı — doğrulayın (kategoriye dengeli örnek)"),
+    verification_sample: t("published by the AI — verify", "yapay zeka yayımladı — doğrulayın"),
+    verification_category: t("published by the AI — verify (category-balanced sample)", "yapay zeka yayımladı — doğrulayın (kategoriye dengeli örnek)"),
     brand_lookalike: t("look-alike from the certificate watch — check for phishing", "sertifika izlemesinden taklit — oltalama mı bakın"),
     low_confidence: t("model unsure", "model emin değil"),
     model_requested_review: t("model asked for a person", "model bir kişiye sordu"),
@@ -417,7 +417,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
       {queue === "sample" && (
         <div className="panel sample-bar">
           <p>{t("Published AI answers drawn at random. Your checks are the accuracy figure on the site and on the monthly cards, so decide every card you add.",
-                "Yayımlanmış yapay zekâ cevaplarından rastgele seçilir. Sitedeki ve aylık kartlardaki doğruluk oranı sizin denetiminizden çıkar; bu yüzden eklediğiniz her kartı sonuçlandırın.")}</p>
+                "Yayımlanmış yapay zeka cevaplarından rastgele seçilir. Sitedeki ve aylık kartlardaki doğruluk oranı sizin denetiminizden çıkar; bu yüzden eklediğiniz her kartı sonuçlandırın.")}</p>
           <div className="row">
             <button type="button" className={items.length ? "secondary btn-sm" : "btn-sm"} onClick={() => void sample()}>{t("Add 20 Cards", "20 Kart Ekle")}</button>
             <button type="button" className="secondary btn-sm" title={t("From the categories with the fewest checks so far: measures each category, not the overall figure",

@@ -68,7 +68,7 @@ export default async function Feeds() {
   ].filter((x): x is FeedList => !!x);
   const groups = [{ id: "threats", name: t("Security threats", "Güvenlik tehditleri"), lists: threats },
                   ...(adtech.length ? [{ id: "adtech", name: t("Ads and trackers", "Reklam ve izleyiciler"), lists: adtech,
-                    note: t("Two AI models have to agree on every name and no test site may break without it.", "Her adda iki yapay zekâ modelinin aynı fikirde olması ve onsuz hiçbir deneme sitesinin bozulmaması gerekir."),
+                    note: t("Two AI models have to agree on every name and no test site may break without it.", "Her adda iki yapay zeka modelinin aynı fikirde olması ve onsuz hiçbir deneme sitesinin bozulmaması gerekir."),
                     more: { href: "/feeds/adtech", label: t("Every name and its evidence →", "Her ad ve kanıtı →") } }] : []),
                   ...cats.filter((c) => c.kind === "content" && c.is_group).map((g) => ({
     id: g.id, name: name(g),
@@ -88,10 +88,11 @@ export default async function Feeds() {
   const newest = (feeds ?? []).reduce<Feed | null>((a, f) => (!a || f.generated_at > a.generated_at ? f : a), null);
   return (
     <>
+      <div className="page-head chase-head"><div>
       <h1>{t("Which list fits you?", "Hangi liste size uyar?")}</h1>
       <p className="lead feeds-lead">{t("All of them are free and rebuilt every hour, for routers, DNS filters, firewalls and browsers.",
                                          "Hepsi ücretsiz ve saatte bir yenilenir. Router, DNS filtresi, güvenlik duvarı ve tarayıcıda kullanılır.")}</p>
-      <CatChase />
+      </div><CatChase /></div>
       {feeds === null ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
         : feeds.length === 0 ? <div className="notice">{t("No feeds have been built yet.", "Henüz liste oluşturulmadı.")}</div> : (<>
           {profiles.length > 0 && <ProfileTable profiles={profiles} locale={locale} t={t} />}

@@ -26,7 +26,7 @@ const SPINE: Record<string, string> = {
 // names too long for a shelf label: [English, Turkish]
 const SHORT: Record<string, [string, string]> = {
   "adult-content": ["Adult", "Yetişkin"], piracy: ["Piracy", "Korsan"], "health-information": ["Health", "Sağlık"],
-  "information-technology": ["IT", "Bilişim"], "artificial-intelligence": ["AI", "Yapay Zekâ"], reference: ["Reference", "Başvuru"],
+  "information-technology": ["IT", "Bilişim"], "artificial-intelligence": ["AI", "Yapay Zeka"], reference: ["Reference", "Başvuru"],
 };
 const HEIGHT = 92, WIDTH = 200;
 

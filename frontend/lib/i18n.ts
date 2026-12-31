@@ -34,7 +34,7 @@ export const CATEGORY_TR: Record<string, [string, string]> = {
   banking: ["Bankacılık", "Bankalar ve kredi kuruluşları, internet bankacılığı dahil."],
   cryptocurrency: ["Kripto Para", "Kripto varlıklar, borsalar, cüzdanlar, madencilik ve blokzincir projeleri."],
   "information-technology": ["Bilgi Teknolojileri", "Genel BT, bilgisayar, donanım, geliştirici kaynakları ve teknoloji haberleri."],
-  "artificial-intelligence": ["Yapay Zekâ", "Yapay zekâ ürünleri, sohbet botları, makine öğrenmesi platformları ve araştırma araçları."],
+  "artificial-intelligence": ["Yapay Zeka", "Yapay zeka ürünleri, sohbet botları, makine öğrenmesi platformları ve araştırma araçları."],
   software: ["Yazılım", "Yazılım ürünleri, SaaS uygulamaları ve üretici siteleri."],
   "cloud-computing": ["Bulut Bilişim", "Bulut altyapı ve platform sağlayıcıları, bulut konsolları ve depolama hizmetleri."],
   cybersecurity: ["Siber Güvenlik", "Güvenlik firmaları, güvenlik araştırmaları, uyarılar ve savunma araçları (tehditlerin kendisi değil)."],

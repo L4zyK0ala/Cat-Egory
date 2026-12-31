@@ -253,7 +253,7 @@ function Console({ api, scopes }: { api: string; scopes: string[] }) {
                   else setMsg({ ok: false, text: `${r.message} (${r.code})` });
                 }}
               >
-                {testing ? t("Testing…", "Deneniyor…") : t("Test the AI", "Yapay zekâyı dene")}
+                {testing ? t("Testing…", "Deneniyor…") : t("Test the AI", "Yapay zekayı dene")}
               </button>
             )}
             {scopes.includes("reviews:write") && (

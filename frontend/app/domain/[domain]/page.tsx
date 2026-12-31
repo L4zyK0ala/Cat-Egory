@@ -27,8 +27,8 @@ const RISK_EN: Record<string, string> = {
 /** Who stands behind a label, in words: the slug of a data source, or an origin when the source is unknown. */
 function sourceLabel(t: T, source: string | null, origin?: string): string {
   const labels: Record<string, string> = {
-    "cat-egory-review": t("Confirmed by a reviewer", "İnceleyici onayladı"),
-    "cat-egory-ai": t("AI estimate", "Yapay zekâ tahmini"),
+    "cat-egory-review": t("Confirmed by Ahmet", "Ahmet onayladı"),
+    "cat-egory-ai": t("AI estimate", "Yapay zeka tahmini"),
     "cat-egory-registry-rules": t("Registry rule", "Tahsis kuralı"),
     octryx: t("Proven on the page (Octryx)", "Sayfada kanıtlandı (Octryx)"),
     "cat-egory-detector": t("Proven on the page", "Sayfada kanıtlandı"),
@@ -39,7 +39,7 @@ function sourceLabel(t: T, source: string | null, origin?: string): string {
   return source ? t(`Threat feed: ${source}`, `Tehdit kaynağı: ${source}`) : "–";
 }
 
-/** "İnceleyici onayladı · 15 Kas 2026": where a label came from and since when. A person's decision wears a tick. */
+/** "Ahmet onayladı · 15 Kas 2026": where a label came from and since when. A person's decision wears a tick. */
 function Stamp({ t, locale, label, since, person }: { t: T; locale: Locale; label: string; since: string | null; person: boolean }) {
   return (
     <span className={`stamp ${person ? "person" : ""}`}>
@@ -145,7 +145,7 @@ function story(t: T, locale: Locale, info: DomainInfo, history: HistoryItem[], n
 }
 
 function originLabel(t: T, origin: string) {
-  const labels: Record<string, string> = { human: t("human", "insan"), ai: t("AI", "yapay zekâ"),
+  const labels: Record<string, string> = { human: "Ahmet", ai: t("AI", "yapay zeka"),
     community: t("community", "topluluk"), rule: t("rule", "kural"), source: t("source", "kaynak") };
   return labels[origin] ?? origin;
 }
@@ -331,8 +331,8 @@ export default async function DomainPage({ params, searchParams }: {
               <li key={id}><Link href="/feeds">{t(en, tr)}</Link>
                 {blocked.has(id) ? <b className="blocks">{t("Blocks it", "Engeller")}</b> : <span className="opens">{t("Opens", "Açılır")}</span>}</li>))}
           </ul>
-          {risks.length === 0 && <p className="muted">{t("No confirmed threat on this domain. A threat flag takes a person or proof found on the page, an AI claim is not enough.",
-                                                         "Bu alan adında onaylanmış bir tehdit yok. Tehdit işareti için bir kişi ya da sayfada bulunan kanıt gerekir, yapay zekânın iddiası yetmez.")}</p>}
+          {risks.length === 0 && <p className="muted">{t("No confirmed threat on this domain. A threat flag takes Ahmet's confirmation or proof found on the page, an AI claim is not enough.",
+                                                         "Bu alan adında onaylanmış bir tehdit yok. Tehdit işareti için Ahmet'in onayı ya da sayfada bulunan kanıt gerekir, yapay zekanın iddiası yetmez.")}</p>}
           {info.risk.reported_urls > 0 && (
             <p className="notice">
               {locale === "tr"

@@ -36,13 +36,13 @@ export default async function AdtechEntries() {
                              "Türkiye reklam ve izleyici listelerindeki her ad, kaç Türk sitesinin yüklediği ve listeye nasıl girdiği.")}</p>
       <ol className="steps">
         <li><b>{t("Seen", "Görülür")}</b>{t("At least five Turkish sites load the name.", "Adı en az beş Türk sitesi yükler.")}</li>
-        <li><b>{t("Judged", "Değerlendirilir")}</b>{t("An AI model has to be sure that it serves ads or tracks visitors.", "Bir yapay zekâ modeli reklam sunduğundan ya da izlediğinden emin olmalıdır.")}</li>
+        <li><b>{t("Judged", "Değerlendirilir")}</b>{t("An AI model has to be sure that it serves ads or tracks visitors.", "Bir yapay zeka modeli reklam sunduğundan ya da izlediğinden emin olmalıdır.")}</li>
         <li><b>{t("Tried", "Denenir")}</b>{t("Our crawler opens those sites with the name blocked. None may break.", "Tarayıcımız o siteleri ad engelliyken açar. Hiçbiri bozulmamalıdır.")}</li>
         <li><b>{t("Doubted", "Sorgulanır")}</b>{t("A second model looks for reasons not to block it.", "İkinci bir model engellememek için neden arar.")}</li>
         <li><b>{t("Tested again", "Yeniden denenir")}</b>{t("Every month. Two failures in a row take it off.", "Her ay. Üst üste iki kez kalan ad listeden çıkar.")}</li>
       </ol>
       <p className="muted">{t("No person checks the names one by one. CDNs, captchas, payment pages, video players and tag managers are never listed whole. When people also visit a tracker's own site, only the hosts that other sites load are blocked.",
-                              "Adları tek tek bir insan kontrol etmez. CDN, captcha, ödeme, video oynatıcı ve etiket yöneticileri hiçbir zaman bütünüyle listelenmez. İzleyicinin kendi sitesi de ziyaret ediliyorsa yalnız başka sitelerin yüklediği alt adları engellenir.")}</p>
+                              "Ahmet bu adları tek tek kontrol etmez. CDN, captcha, ödeme, video oynatıcı ve etiket yöneticileri hiçbir zaman bütünüyle listelenmez. İzleyicinin kendi sitesi de ziyaret ediliyorsa yalnız başka sitelerin yüklediği alt adları engellenir.")}</p>
       {unpublished ? <div className="notice">{t("These lists are not published yet.", "Bu listeler henüz yayımlanmadı.")}</div>
         : data === null ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
         : (<>

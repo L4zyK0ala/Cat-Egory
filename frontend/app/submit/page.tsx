@@ -24,8 +24,8 @@ export default async function Submit({ searchParams }: { searchParams: Promise<{
       <div className="page-head">
         <div>
           <h1>{t("Suggest a Site", "Site öner")}</h1>
-          <p className="muted">{t("Most suggestions join the scan queue on their own, within daily limits. A moderator looks at the rest and at every category you propose.",
-                                  "Önerilerin çoğu günlük sınırlar içinde kendiliğinden tarama sırasına girer. Kalanına ve önerdiğiniz kategorilere bir moderatör bakar.")}</p>
+          <p className="muted">{t("Most suggestions join the scan queue on their own, within daily limits. Ahmet, who runs the project, looks at the rest and at every category you propose.",
+                                  "Önerilerin çoğu günlük sınırlar içinde kendiliğinden tarama sırasına girer. Kalanına ve önerdiğiniz kategorilere projenin moderatörü Ahmet bakar.")}</p>
         </div>
         <CatSit />
       </div>

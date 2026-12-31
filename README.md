@@ -7,7 +7,7 @@
 <p align="center">
   <b>Every website, curiously categorized.</b><br>
   An open, AI-assisted database of website categories and security threats,<br>
-  checked by people and published as an API and free DNS block lists.
+  checked by its maintainer and published as an API and free DNS block lists.
 </p>
 
 <p align="center">
@@ -20,9 +20,10 @@
 
 <p align="center">
   <a href="https://cat-egory.org"><b>Website</b></a> ·
+  <a href="https://cat-egory.org/setup"><b>Setup</b></a> ·
+  <a href="https://cat-egory.org/feeds"><b>Block lists</b></a> ·
   <a href="https://cat-egory.org/radar"><b>Threat Radar</b></a> ·
   <a href="https://api.cat-egory.org/api/docs"><b>API docs</b></a> ·
-  <a href="https://cat-egory.org/feeds"><b>Block lists</b></a> ·
   <a href="https://cat-egory.org/accuracy"><b>Accuracy</b></a> ·
   <a href="#türkçe-özet"><b>Türkçe</b></a>
 </p>
@@ -41,33 +42,34 @@ download, check and correct its data, and every label says where it came from.
 
 |  |  |  |
 |---|---|---|
-| **Open data**<br>Categories under CC BY 4.0, the threat list under CC0. | **AI first, people where it matters**<br>The AI sets most main categories. Unsure answers, look-alikes and threats go to a person. | **Every label has a source**<br>AI, reviewer, community or rule, recorded with its history. |
+| **Open data**<br>Categories under CC BY 4.0, the threat list under CC0. | **AI first, Ahmet where it matters**<br>The AI sets most main categories. Disputed answers, look-alikes and threats go to Ahmet, who runs the project. | **Every label has a source**<br>AI, Ahmet, community or rule, recorded with its history. |
 
 > **Status: alpha.** The public instance runs at [cat-egory.org](https://cat-egory.org) on one machine, with real
-> crawling and real AI classification. On 31 December 2026 it knew about 110,000 domains, 57,900+ of them
-> categorised and 13,500+ of those verified. Expect breaking changes.
+> crawling and real AI classification. On 31 December 2026 it knew about 110,000 domains, 58,500 of them
+> categorised and 13,900 of those verified. Expect breaking changes.
 
 ## Block lists
 
-Add one of these to Pi-hole, AdGuard Home or any tool that reads a hosts file:
+Add one of these to Pi-hole, AdGuard Home or any tool that reads a hosts file. The [setup page](https://cat-egory.org/setup)
+has the steps for your device, and [a table](https://cat-egory.org/feeds) compares the four:
 
 | Profile | What it blocks | Licence | Hosts file |
 |---|---|---|---|
 | `security` | Every confirmed threat: phishing, scam, malware, look-alike domains and the other security categories | CC0 1.0 | `https://api.cat-egory.org/api/v1/feeds/profile-security.hosts` |
+| `dns` | Ads and trackers that Turkish sites load, plus `security` | CC0 1.0 | `https://api.cat-egory.org/api/v1/feeds/profile-dns.hosts` |
 | `family` | `security` plus adult content, gambling (licensed and illegal), drugs, violence, weapons, hate and proxies | CC BY 4.0 | `https://api.cat-egory.org/api/v1/feeds/profile-family.hosts` |
 | `business` | `family` plus piracy | CC BY 4.0 | `https://api.cat-egory.org/api/v1/feeds/profile-business.hosts` |
-| `dns` | Ads and trackers that Turkish sites load, plus `security` | CC0 1.0 | `https://api.cat-egory.org/api/v1/feeds/profile-dns.hosts` |
 
-Only a reviewer, Octryx page proof or the page-proof detector can put a domain on the threat part of these lists.
+Only Ahmet, Octryx page proof or the page-proof detector can put a domain on the threat part of these lists.
 No AI model can. The content categories in `family` and `business` are mostly set by the AI; the
-[accuracy page](https://cat-egory.org/accuracy) shows how often reviewers agree with it. The lists are rebuilt every
+[accuracy page](https://cat-egory.org/accuracy) shows how often Ahmet's random checks agree with it. The lists are rebuilt every
 hour and also come as `.txt`, `.adblock` and `.rpz` ([all lists](https://cat-egory.org/feeds)).
 
 The ad and tracker names in `dns` (also on their own: `tr-ads` and `tr-trackers`) are mostly decided by an AI model,
 but only when it is at least 90% sure and Turkish sites opened with the name blocked did not break. A tracker whose
 name is also a site people visit is blocked only on the hosts that sites load from it. A second
 model has to agree that visitors lose nothing, and every entry is tested again each month and comes off by itself when it
-fails. No person checks the entries one by one. [Every entry](https://cat-egory.org/feeds/adtech) shows its evidence.
+fails. Ahmet does not check the entries one by one. [Every entry](https://cat-egory.org/feeds/adtech) shows its evidence.
 
 ## Contents
 
@@ -159,10 +161,13 @@ flowchart TD
 
 **Data and integrations**
 
-- Public REST API: domain, URL, history, categories, stats, Threat Radar, bulk lookup and a change feed.
+- Public REST API: domain, URL, history, categories, stats, Threat Radar, bulk lookup and a change feed. The page of a site
+  and the API (`blocked_by`) say which of the four lists block it.
 - Block lists in TXT, hosts, AdGuard / uBlock, DNS RPZ, CSV and JSON, with ready-made profiles (`security`, `family`,
   `business`, `dns`), diffs between versions, a multi-architecture `cat-egory-dns` container image on GHCR (`amd64` / `arm64`),
-  and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid. A
+  and a [setup page](https://cat-egory.org/setup) that shows only the steps that fit: at home, system administrator, large
+  organisation, SOC team, internet provider or developer. Each guide says whether we ran it in our lab or wrote it from the
+  vendor's documentation. A
   [custom list builder](https://cat-egory.org/feeds) makes a list from any categories; the lists are also listed on
   [FilterLists](https://filterlists.com/lists/2902).
 - **Cat-Egory Guard**, a browser extension for Chrome, Edge, Brave and Firefox: it downloads the chosen list and
@@ -203,6 +208,22 @@ Every list, with its record count and checksum, is on [cat-egory.org/feeds](http
 ## Screenshots
 
 <table>
+  <tr>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="documentation/images/screenshot-setup-dark.png">
+        <img src="documentation/images/screenshot-setup-light.png" alt="The setup page: clothes on a rail, one for each kind of user, and the cat wearing the chosen one">
+      </picture>
+      <p align="center"><sub>Setup: pick the clothes that fit you, the steps follow</sub></p>
+    </td>
+    <td width="50%">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="documentation/images/screenshot-lists-dark.png">
+        <img src="documentation/images/screenshot-lists-light.png" alt="A table that compares what the four ready-made lists block">
+      </picture>
+      <p align="center"><sub>Block lists: what each of the four blocks</sub></p>
+    </td>
+  </tr>
   <tr>
     <td width="50%">
       <picture>
@@ -272,7 +293,7 @@ cd frontend && npm ci && npm run typecheck
 ```
 
 Cat-Egory is one person's project, and most of its code is written with AI coding assistants (commits made that way
-carry a `Co-Authored-By` line). Threat reviews and the decisions about what the code should do are made by a person.
+carry a `Co-Authored-By` line). Threat reviews and the decisions about what the code should do are made by Ahmet.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). Security issues: [SECURITY.md](SECURITY.md); please do not open a public
 issue.
@@ -316,36 +337,37 @@ tests/           unit, integration and browser tests
 ## Türkçe özet
 
 **Cat-Egory**, web sitelerini herkesin kullanıp denetleyebileceği ve düzeltebileceği biçimde kategorize eden açık
-kaynak bir platformdur. Siteleri yalıtılmış gerçek bir tarayıcıyla ziyaret eder, yerli yapay zekâ platformu
-EVREN'in modelleriyle sürümlü bir kategori ağacına göre sınıflandırır. Her cevabı güven eşikleri, ikinci model ve
-insan incelemesiyle denetler; sonuçları açık veritabanı, REST API ve indirilebilir listeler (TXT, hosts,
+kaynak bir platformdur. Siteleri yalıtılmış gerçek bir tarayıcıyla ziyaret eder, yerli yapay zeka platformu
+EVREN'in modelleriyle sürümlü bir kategori ağacına göre sınıflandırır. Emin olmadığı cevapları ikinci bir modele, anlaşamazlarsa
+projenin moderatörü Ahmet'e sorar. Sonuçları açık veritabanı, REST API ve indirilebilir listeler (TXT, hosts,
 AdGuard / uBlock, DNS RPZ, CSV, JSON) olarak yayımlar. Kendi kurulumunuzda EVREN yerine OpenAI uyumlu
 herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile kendi makinenizde çalışan bir model.
 
 - **Kategoriler:** 60 içerik ve 8 güvenlik kategorisi. Yasal ve yasa dışı olanlar filtrelerin ihtiyaç duyduğu
   yerde ayrıdır: Kumar / Yasa Dışı Kumar, Yayın Platformları / Korsan İçerik.
 - **Tehditler:** Taklit alan adları sertifika şeffaflığı kayıtlarından erken yakalanır; açık listelerdeki
-  oltalama adresleri tek tek taranır. Tehdit işaretini yalnızca bir insan, taklidi sayfada kanıtlayan kardeş proje
-  Octryx ya da insan kararlarıyla ölçülmüş sayfa dedektörü koyar. Dış listeler yalnızca aday önerir. İşaretli sitelerin
+  oltalama adresleri tek tek taranır. Tehdit işaretini yalnızca Ahmet, taklidi sayfada kanıtlayan kardeş proje
+  Octryx ya da Ahmet'in kararlarıyla ölçülmüş sayfa dedektörü koyar. Dış listeler yalnızca aday önerir. İşaretli sitelerin
   sayfasında ziyaretçiye açık bir "Bu siteye girmeyin" uyarısı çıkar.
 - **Reklam ve izleyici listeleri:** Türk sitelerinin yüklediği reklam ve izleyici adları (`tr-ads`, `tr-trackers`,
-  tehditlerle birlikte `profile-dns`). Kararların çoğunu yapay zekâ verir; ad ancak model emin olduğunda ve o ad
+  tehditlerle birlikte `profile-dns`). Kararların çoğunu yapay zeka verir; ad ancak model emin olduğunda ve o ad
   engellenince denenen siteler bozulmadığında listeye girer. İkinci bir modelin de onaylaması gerekir; kayıtlar her ay
-  yeniden denenir. Tek tek bir insan kontrol etmez.
+  yeniden denenir. Ahmet bunları tek tek kontrol etmez.
 - **Telefonlara yönelik saldırılar:** Taranan her ana sayfada, sıradan sitelere yerleştirilen exploit kitlerinin izi
   aranır. Bu siteler mağdurdur: sahiplerine ve USOM'a haber verilir, tehdit işareti almaz ve listeye girmezler. Saldırganların
   kendi adresleri ile Android uygulaması dağıtan doğrulanmış tehditler `mobile-threats` listesindedir.
-- **Kullanım:** Router'lar için hazır güvenlik ve aile profilleri, toplu sorgu, geliştirici anahtarları ve insan
-  kontrolüyle ölçülen bir [doğruluk sayfası](https://cat-egory.org/accuracy) vardır.
+- **Kullanım:** Dört hazır liste (Güvenlik, DNS filtresi, Aile, İş yeri) ve size uyan adımları gösteren bir
+  [kurulum sayfası](https://cat-egory.org/setup) var. Bir sitenin sayfası, onu hangi listelerin engellediğini de yazar. Toplu
+  sorgu, geliştirici anahtarları ve Ahmet'in rastgele denetimleriyle ölçülen bir [doğruluk sayfası](https://cat-egory.org/accuracy) da var.
 - **Güvenlik:** Yönetim paneli internete açılmaz ve iki aşamalı doğrulama (TOTP) ister; yedekler şifreli olarak
   makine dışına da kopyalanır. Doğrulanmış tehditler USOM'a bildirilebilir.
-- **Yaş Mama:** Yerel sınıflandırıcı, kendini insan kararlarıyla kanıtladığı kategorilerde (liste her eğitimde
-  yeniden ölçülür) yapay zekâya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekâya gider.
+- **Yaş Mama:** Yerel sınıflandırıcı, kendini Ahmet'in kararlarıyla kanıtladığı kategorilerde (liste her eğitimde
+  yeniden ölçülür) yapay zekaya sormadan cevap verir; bu sayfaların bir kısmı denetim için yine yapay zekaya gider.
 - **Cat-Egory Guard:** Chrome, Edge, Brave ve Firefox için tarayıcı eklentisi. Seçilen listeyi indirip tarayıcının
   kendi engelleyicisine verir. Listedeki bir siteye hiç istek gitmez ve hiçbir adres cihazdan çıkmaz.
 
-Proje tek kişilik bir iş. Kodun çoğu yapay zekâ kodlama asistanlarıyla yazılıyor. Tehdit incelemeleri ve kodun ne
-yapacağına dair kararlar bir kişiye ait.
+Proje tek kişilik bir iş. Kodun çoğu yapay zeka kodlama asistanlarıyla yazılıyor. Tehdit incelemeleri ve kodun ne
+yapacağına dair kararlar Ahmet'e ait.
 
-Proje alfa aşamasındadır; tüm bileşenler tek makinede Docker üzerinde, gerçek tarama ve gerçek yapay zekâ
+Proje alfa aşamasındadır; tüm bileşenler tek makinede Docker üzerinde, gerçek tarama ve gerçek yapay zeka
 sınıflandırmasıyla çalışır: [cat-egory.org](https://cat-egory.org).

@@ -63,7 +63,7 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "More than 20% of AI answers in 24 h were invalid or failed"
-          telegram: "Son 24 saatte yapay zekâ yanıtlarının %20'den fazlası geçersiz ya da hatalı."
+          telegram: "Son 24 saatte yapay zeka yanıtlarının %20'den fazlası geçersiz ya da hatalı."
       - alert: ApiErrors
         expr: sum(rate(category_http_requests_total{status=~"5.."}[10m])) > 0.1
         for: 10m

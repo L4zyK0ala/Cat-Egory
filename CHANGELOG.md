@@ -13,6 +13,13 @@ release may contain breaking changes.
   evidence and the releases are in a grouped footer that shows the version.
 - **One size setting.** Every length is in `rem`, so the root font size scales the page: 87.5 % on wide screens, 81.25 % in
   the admin panel, unchanged on phones. Text stays at 12 px or more.
+- **The first screen shows what the page is for.** The whole shelf fits under the search box (two boards on a low laptop
+  screen). On `/setup` the scene is lower, so the steps are in view as soon as the clothes are picked. On phones the cats
+  stand beside the text instead of above the content, and `/categories` starts with links to its groups.
+- **The moderator has a name.** Labels say "Confirmed by Ahmet" instead of "a reviewer" or "a person", and "who decides"
+  counts the 68 sites settled by visitors' reports apart. Turkish text writes "zeka".
+- The suggestion form has labels and says what really happens to a suggestion; the file button of the bulk lookup speaks the
+  page's language and no longer sticks out on phones.
 - Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the
   per-visitor limit at Cloudflare. It is 9 now.
 - **The radar** opens with the count and the daily chart, says whose name the sites use and what they do, and gives attacks

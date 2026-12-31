@@ -163,7 +163,7 @@ function View({ api }: { api: string }) {
             : t("Off (CATEGORY_LOCAL_CASCADE): it only watches.", "Kapalı (CATEGORY_LOCAL_CASCADE): yalnızca izliyor.")}</p>
           <div>{(data.graduated ?? []).length === 0 ? <span className="muted">{t("None meet the gate yet.", "Henüz eşiği geçen kategori yok.")}</span>
             : (data.graduated ?? []).map((c) => <span key={c} className="chip primary">{categoryName(locale, c, c)}</span>)}</div></div>
-        <div className="big-n"><b>{f.num(data.cascade_saved ?? 0)}</b><span className="muted">{t(`AI calls saved in ${days} days`, `yapay zekâ çağrısı ${days} günde tasarruf edildi`)}</span></div>
+        <div className="big-n"><b>{f.num(data.cascade_saved ?? 0)}</b><span className="muted">{t(`AI calls saved in ${days} days`, `yapay zeka çağrısı ${days} günde tasarruf edildi`)}</span></div>
       </section>
 
       <div className="sub-tabs" role="group" aria-label={t("Part", "Bölüm")}>

@@ -23,7 +23,7 @@ export default async function Contact() {
       <div className="panel stack">
         <h3>Yanlış bir kategori ya da yanlışlıkla işaretlenmiş bir site</h3>
         <p>Alan adının sayfasını açıp <b>Bir yanlışlık mı var?</b> bölümünü kullanın ya da <Link href="/submit">bir site
-          önerin</Link>. Her bildirime bir kişi bakar. Kişisel bilgi yazmanıza gerek yok.</p>
+          önerin</Link>. Bildiriminize Ahmet bakar. Kişisel bilgi yazmanıza gerek yok.</p>
       </div>
       <h2>Kişisel veriler</h2>
       <div className="panel stack">
@@ -43,7 +43,7 @@ export default async function Contact() {
       <div className="panel stack">
         <h3>A wrong category, or a site flagged by mistake</h3>
         <p>Open the domain&apos;s page and use <b>Is something wrong?</b>, or <Link href="/submit">suggest a site</Link>.
-          A person looks at every report. You do not need to write personal information.</p>
+          Ahmet looks at your report. You do not need to write personal information.</p>
       </div>
       <h2>Personal Data</h2>
       <div className="panel stack">

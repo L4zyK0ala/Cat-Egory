@@ -56,7 +56,7 @@ export default function SetupScene({ who, t }: { who: Outfit; t: T }) {
   return (
     <svg className="setup-scene" viewBox="0 0 1064 344" role="img"
          aria-label={t(`${left} reach the internet through ${middle}. Good sites pass, bad ones stop.`, `${left}, ${middle} üzerinden internete çıkar. İyi siteler geçer, kötü siteler durur.`)}>
-      <path className="floor" d="M0 284h1064v60H0z" /><path stroke={K} strokeWidth="3" d="M0 284h1064" />
+      <path className="floor" d="M-900 284h2864v60H-900z" /><path stroke={K} strokeWidth="3" d="M-900 284h2864" />
       <path className="cable" d="M250 246H716C770 246 780 104 846 104" /><path className="cable" strokeDasharray="1 14" d="M716 246C770 246 790 226 846 226" />
       <circle className="dot good" r="7" stroke={K} strokeWidth="2.5" /><circle className="dot bad" r="7" stroke={K} strokeWidth="2.5" />
       {devices[who]}{gate[who]}

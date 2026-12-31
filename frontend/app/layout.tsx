@@ -21,7 +21,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: { default: t("Cat-Egory — open web categorization", "Cat-Egory — açık web kategorilendirme"),
              template: "%s · Cat-Egory" },
     description: t("Open database of website categories, built by AI classification and community review.",
-                   "Yapay zekâ sınıflandırması ve topluluk incelemesiyle oluşturulan açık web sitesi kategori veri tabanı."),
+                   "Yapay zeka sınıflandırması ve topluluk incelemesiyle oluşturulan açık web sitesi kategori veri tabanı."),
     // the admin UI is on the home network only, but say it anyway
     ...(process.env.UI_ADMIN === "true" ? { robots: { index: false, follow: false } } : {}),
   };
@@ -85,7 +85,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
                 <div>
                   <span className="brand"><Brand size={26} /></span>
                   <p>{t("An independent, open project from Türkiye. The AI sets most categories, and every label shows its source.",
-                        "Türkiye'den bağımsız ve açık bir proje. Kategorilerin çoğunu yapay zekâ verir, her etiketin kaynağı görünür.")}</p>
+                        "Türkiye'den bağımsız ve açık bir proje. Kategorilerin çoğunu yapay zeka verir, her etiketin kaynağı görünür.")}</p>
                 </div>
                 {footer.map((group) => (
                   <nav key={group.title} aria-label={group.title}>

@@ -182,7 +182,7 @@ def build(session: Session, now: datetime, heartbeats: dict[str, float] | None =
               ""]
     cap = settings.ai_daily_token_cap
     token_line = f"• Token: {tokens(used)}" + (f" / {tokens(cap)} sınır ({share(used, cap)})" if cap else "")
-    lines += ["🤖 Yapay zekâ (dün)",
+    lines += ["🤖 Yapay zeka (dün)",
               f"• Yanıt: {num(asked)} · geçersiz ya da hatalı: {num(invalid)} ({share(invalid, asked)})",
               f"• Sayfası değişmediği için sorulmayan: {num(kept)}",
               token_line,

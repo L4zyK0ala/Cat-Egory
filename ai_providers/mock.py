@@ -18,7 +18,7 @@ _RULES: list[tuple[str, tuple[str, ...]]] = [
     ("adult-content", ("porn", "xxx", "adult only")),
     ("banking", ("bank", "banka", "online banking")),
     ("cryptocurrency", ("bitcoin", "crypto", "blockchain", "ethereum")),
-    ("artificial-intelligence", ("artificial intelligence", "machine learning", "llm", "yapay zeka", "yapay zekâ")),
+    ("artificial-intelligence", ("artificial intelligence", "machine learning", "llm", "yapay zeka", "yapay zeka")),
     ("news", ("news", "haber", "breaking")),
     ("e-commerce", ("add to cart", "sepete ekle", "free shipping", "checkout")),
     ("education", ("university", "üniversite", "course", "students")),
