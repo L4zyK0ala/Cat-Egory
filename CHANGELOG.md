@@ -44,6 +44,9 @@ release may contain breaking changes.
   queue without a moderator; the setup page lists the DNS filter.
 
 ### Admin
+- **Mail the owner of a broken-into site from the panel.** The row of a site on "Mobile threats" has a field for the owner's
+  address. The notice can be read and edited, then it is sent, and the site counts as told once it has left. Answers go to the
+  public contact address. Hosts in the text are written so that no mail program links to them. Migration 0031.
 - **The monthly infographic is redrawn.** Six cards with one idea each replace eight cards of tables: the shelf of
   published sites, illegal gambling in every 100 websites, the brands on the bait, one page behind many names, the .tr
   street, and who decides. Turkish and English, saved as PNG one by one or together. The post text says the AI's share

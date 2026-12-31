@@ -123,6 +123,7 @@ x-worker-env: &worker-env
   CATEGORY_USOM_MAIL_FROM: ${CATEGORY_USOM_MAIL_FROM:-}
   CATEGORY_USOM_MAIL_TO: ${CATEGORY_USOM_MAIL_TO:-ihbar@siberguvenlik.gov.tr}
   CATEGORY_USOM_MAIL_REPLY_TO: ${CATEGORY_USOM_MAIL_REPLY_TO:-}
+  CATEGORY_CONTACT_EMAIL: ${CATEGORY_CONTACT_EMAIL:-}   # owners of broken-into sites answer to it
   CATEGORY_RESEND_API_KEY: ${CATEGORY_RESEND_API_KEY:-}
 
 services:
@@ -242,6 +243,7 @@ services:
       # shown on the USOM queue (the mail key stays on the worker)
       CATEGORY_USOM_MAIL_FROM: ${CATEGORY_USOM_MAIL_FROM:-}
       CATEGORY_USOM_MAIL_TO: ${CATEGORY_USOM_MAIL_TO:-ihbar@siberguvenlik.gov.tr}
+      CATEGORY_CONTACT_EMAIL: ${CATEGORY_CONTACT_EMAIL:-}
       CATEGORY_CORS_ORIGINS: ${CATEGORY_ADMIN_CORS_ORIGINS:-[]}
     networks: [core, edge]
     ports:

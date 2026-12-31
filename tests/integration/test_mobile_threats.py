@@ -127,6 +127,55 @@ def test_a_failed_mail_can_be_sent_again(client, engine, admin, mail_settings, s
     assert client.post("/api/v1/admin/mobile/usom", headers=admin, json=body).status_code == 202
 
 
+def test_the_owner_is_told_by_mail_and_counts_as_told_once_it_left(client, engine, admin, mail_settings, sent_tasks,  # noqa: F811
+                                                                  monkeypatch):
+    monkeypatch.setattr(mail_settings, "contact_email", "iletisim@cat-egory.org")
+    code = {"kind": "trace", "mark": "t2", "family": None, "detail": 'src="https://kit.example.net/planted/loader.html"'}
+    scanned(client, engine, admin, SITE, [TRACE, code])
+    one = page(client, admin)["sites"][0]
+    assert SITE in one["subject"] and one["owner_mail"] is None
+    assert "hxxps://kit[.]example[.]net/planted/loader.html" in one["notice"] and "https://kit" not in one["notice"]
+    assert "gazete[.]com[.]tr/planted/loader.html" in one["notice"]
+
+    def send(to="bilgi@gazete.com.tr", domain=SITE):
+        return client.post("/api/v1/admin/mobile/sites/mail", headers=admin, json={
+            "domain": domain, "recipient": to, "subject": one["subject"], "body": one["notice"]})
+
+    for wrong in ("bilgi", "a@b.com, c@d.com", "Ad <a@b.com>", "a@b.com\nBcc: c@d.com", "a@b"):
+        assert send(wrong).status_code == 422, wrong
+    assert send(domain="baska.com.tr").status_code == 404
+    first = send()
+    assert first.status_code == 202, first.text
+    assert sent_tasks == [("category.threats.usom_mail", [first.json()["id"]])] and send().status_code == 409
+    waiting = page(client, admin)["sites"][0]
+    assert (waiting["status"], waiting["owner_mail"]) == ("open", "queued")     # not told before it left
+
+    def deliver(mail_id, status=200):
+        posted = []
+
+        def service(request):
+            posted.append(json.loads(request.content))
+            return httpx.Response(status, json={"id": "m1"})
+        with Session(engine) as s, httpx.Client(transport=httpx.MockTransport(service)) as http:
+            return usom.deliver(s, mail_id, http, mail_settings), posted[0]
+
+    assert deliver(first.json()["id"], 500)[0] == "failed"
+    out = page(client, admin)["sites"][0]
+    assert (out["status"], out["owner_mail"]) == ("open", "failed")
+    result, posted = deliver(send().json()["id"])
+    assert result == "sent" and posted["to"] == ["bilgi@gazete.com.tr"] and posted["reply_to"] == "iletisim@cat-egory.org"
+    told = page(client, admin)
+    out = told["sites"][0]
+    assert (out["status"], out["owner_mail"], out["owner_mail_to"]) == ("notified", "sent", "bilgi@gazete.com.tr")
+    assert told["counts"]["waiting"] == 0 and told["letter"]["domains"] == [SITE]  # USOM still has to hear of it
+    with Session(engine) as s:
+        since = s.scalar(select(MobileSighting.decided_at).limit(1))
+        assert "bilgi@" not in str(s.scalars(select(AuditLog.after).where(AuditLog.action == "mobile.owner_mail")).all())
+    assert deliver(send("yazi@gazete.com.tr").json()["id"])[0] == "sent"        # a reminder
+    with Session(engine) as s:
+        assert s.scalar(select(MobileSighting.decided_at).limit(1)) == since    # does not start the days again
+
+
 def test_a_false_alarm_stays_one(client, engine, admin):
     scanned(client, engine, admin, SITE, [TRACE])
     client.post("/api/v1/admin/mobile/sites", headers=admin, json={"domain": SITE, "status": "false_alarm"})

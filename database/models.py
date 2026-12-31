@@ -1066,6 +1066,8 @@ class MobileSighting(Base):
     decided_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     # the mail that told the national CERT about it
     usom_mail_id: Mapped[int | None] = mapped_column(ForeignKey("usom_mails.id", ondelete="SET NULL"))
+    # the latest mail to the site's owner, sent from the panel
+    owner_mail_id: Mapped[int | None] = mapped_column(ForeignKey("usom_mails.id", ondelete="SET NULL"))
     # a person let the site's public page warn visitors, because the owner was told and nothing happened
     warned_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -1142,7 +1144,8 @@ class SpreadingHost(Base):
 class UsomMail(Base):
     """One report e-mail to the national CERT (USOM, ``ihbar@siberguvenlik.gov.tr``) listing our confirmed threats
     its list does not have. A person picks the domains and presses send; the worker hands it to the mail service
-    (threats/usom.py). ``queued`` until then, ``sent`` or ``failed`` after."""
+    (threats/usom.py). ``queued`` until then, ``sent`` or ``failed`` after. The mails to owners of broken-into sites
+    (``MobileSighting.owner_mail_id``) go the same way."""
 
     __tablename__ = "usom_mails"
 

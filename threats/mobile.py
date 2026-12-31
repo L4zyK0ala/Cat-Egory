@@ -4,8 +4,8 @@
 readers and it is clean again in a week. The two are therefore kept apart:
 
 * ``trace``: a site shows a published sign of a kit (threats/mobile_traces.py). It gets no threat record and appears on no
-  list. A person looks, tells the owner (``notice``) and the national CERT (``usom_letter``, sent from our own address by
-  the worker), or calls it a false alarm. It is scanned daily
+  list. A person looks, tells the owner (``notice``) and the national CERT (``usom_letter``), or calls it a false alarm.
+  Both mails leave from our own address through the worker once a person pressed send. The site is scanned daily
   meanwhile; when the sign is gone for ``GONE_AFTER``, it closes on its own.
 * ``app``: a page we already confirmed as a threat links to an Android app. Recorded only there: plenty of honest and
   dishonest sites hand out apps, and the link alone says nothing.
@@ -82,7 +82,7 @@ def record(session: Session, domain: Domain, found: list[dict], *, now: datetime
             row = MobileSighting(domain_id=domain.id, kind=kind, mark=mark, status="open", first_seen=now)
             session.add(row)
         elif row.gone_at is not None and row.status == "notified":
-            row.status, row.usom_mail_id, row.warned_at = "open", None, None  # it came back: a new case
+            row.status, row.usom_mail_id, row.owner_mail_id, row.warned_at = "open", None, None, None  # it came back: a new case
         row.family, row.detail = (f.get("family") or None), (str(f.get("detail") or "")[:300] or None)
         row.last_seen, row.gone_at = now, None
     for key, row in known.items():
@@ -264,24 +264,34 @@ def waiting(session: Session) -> int:
     return sites + names
 
 
+def _unclickable(detail: str) -> str:
+    """A piece of code or an address as it was seen, with its hosts written so that no mail program links to them."""
+    detail = re.sub(r"\bhttp(s?)://([^\s\"'<>/)]+)", lambda m: f"hxxp{m[1]}://{defang(m[2])}", detail)
+    return re.sub(r"^([a-z0-9.-]+\.[a-z]{2,})(?=/)", lambda m: defang(m[1]), detail)
+
+
+def notice_subject(domain: str) -> str:
+    return f"{domain} ana sayfasında size ait olmayan kod olabilir"
+
+
 def notice(domain: str, details: list[str], seen: datetime, *, page: str) -> str:
     """What to send the owner of a site that was broken into. Says what we saw and what to do, accuses nobody."""
-    places = "\n".join(f"  - {d}" for d in details)
+    places = "\n".join(f"  - {_unclickable(d)}" for d in details)
     day = seen.astimezone(UTC).strftime("%d.%m.%Y")
     return f"""Merhaba,
 
 {domain} adresinin ana sayfasında, telefonları hedef alan bir saldırı kitine ait olduğu yayımlanmış bir iz gördük ({day}).
 Bu, sitenize sizin bilginiz dışında kod eklenmiş olabileceği anlamına gelir. Ziyaretçileriniz risk altında olabilir.
 
-Gördüğümüz yer:
+Gördüğümüz yer (adresler yanlışlıkla açılmasın diye hxxp ve [.] ile yazıldı):
 {places}
 
 Önerimiz:
   1. Ana sayfanın ve şablonların kaynak kodunda bu izi arayın, sizin eklemediğiniz kodu kaldırın.
-  2. İçerik yönetim sistemini, eklentileri ve sunucuyu güncelleyin; yönetici parolalarını ve erişim anahtarlarını değiştirin.
+  2. İçerik yönetim sistemini, eklentileri ve sunucuyu güncelleyin, yönetici parolalarını ve erişim anahtarlarını değiştirin.
   3. Ekleme yolunu bulmak için erişim kayıtlarını saklayın ve Siber Güvenlik Başkanlığı'na (USOM) bildirin.
 
-Yanılıyor olabiliriz; öyleyse bize yazmanız yeterli. Sitenizi engelleme listelerimize eklemedik.
+Yanılıyor olabiliriz. Öyleyse bu postayı yanıtlamanız yeterli. Sitenizi engelleme listelerimize eklemedik.
 
 Cat-Egory, {page}
 

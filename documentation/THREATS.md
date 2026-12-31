@@ -247,6 +247,10 @@ not the attacker. `threats/mobile.py` keeps the two apart (admin tab "Mobil tehd
   a person like any trace. The article's text is not stored. `CATEGORY_THREAT_REPORTS=false` turns it off.
 - **Spreading names** (`category.threats.mobile_spreading`, daily): an outside name that at least 3 unrelated sites began
   to load within 14 days. It waits for a person only when a threat list or our own records speak against it as well.
+- **Mail to the owner:** type the address the site publishes in its row, read and edit the text, press send. It leaves from
+  `CATEGORY_USOM_MAIL_FROM` through the worker, and answers go to `CATEGORY_CONTACT_EMAIL`. The site counts as told only
+  when the mail service has taken the mail. A second mail is a reminder and does not start the seven days again. The
+  address stays on the mail (`usom_mails`), not in the audit log (`mobile.owner_mail`).
 - **Visitor warning:** seven days after the owner was told (`mobile_warn_after_days`), a person may let the site's page
   warn visitors, when two traces are still there (`phone_attack_trace_since` in the API). It ends with the traces.
 - **Publishing** the list and the figures on Threat Radar is off until `CATEGORY_MOBILE_THREATS_LIST=true` (in `.env`,

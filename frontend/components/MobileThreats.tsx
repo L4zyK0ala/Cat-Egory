@@ -1,6 +1,6 @@
 "use client";
 import Link from "@/components/SiteLink";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { call, postConfirmed } from "@/lib/client";
 import { intl } from "@/lib/i18n";
 import { Stat } from "./Charts";
@@ -10,23 +10,78 @@ import { useLocale, useT } from "./LocaleProvider";
 type SiteStatus = "open" | "notified" | "false_alarm";
 type Site = { domain: string; status: SiteStatus; first_seen: string; last_seen: string; gone_at: string | null; notice: string;
   usom: "queued" | "sent" | "failed" | null; usom_at: string | null; warned_at: string | null; may_warn_at: string | null;
+  subject: string; owner_mail: "queued" | "sent" | "failed" | null; owner_mail_to: string | null; owner_mail_at: string | null;
   traces: { trace: string; family: string | null; detail: string | null; source: string | null }[] };
 type Spreading = { id: number; name: string; gained: number; sites: number; examples: string[]; corroborated: string | null;
   status: "open" | "attacker" | "harmless"; first_seen: string };
 type Listed = { domain: string; danger: "fake-app" | "exploit-delivery"; family: string | null; first_seen: string; last_seen: string };
-type Letter = { ready: boolean; sender: string | null; recipient: string; domains: string[]; subject: string; body: string };
+type Letter = { ready: boolean; sender: string | null; reply_to: string | null; recipient: string; domains: string[]; subject: string; body: string };
 type Mail = { id: number; status: "queued" | "sent" | "failed"; recipient: string; error?: string | null };
 type Report = { feed: string; title: string; url: string; published_at: string; family: string | null; platforms: string[]; learned: number; refused: number };
 type Data = { letter: Letter; reports: Report[]; reports_waiting: number; published: boolean; traces_known: number; counts: Record<"waiting" | "live" | "cleaned" | "spreading" | "listed", number>;
   sites: Site[]; spreading: Spreading[]; listed: Listed[] };
 
-function SiteCard({ s, day, onDecide, onWarn }: { s: Site; day: (v: string) => string; onDecide: (status: SiteStatus) => void; onWarn: (warn: boolean) => void }) {
+/** Hand a mail to the worker and wait up to a minute for what became of it. */
+async function sendMail(api: string, path: string, body: Record<string, unknown>, t: ReturnType<typeof useT>): Promise<{ ok: boolean; accepted: boolean; text: string }> {
+  const r = await call<Mail>(api, path, { method: "POST", body: JSON.stringify(body) });
+  if (!r.ok) return { ok: false, accepted: false, text: `${r.message} (${r.code})` };
+  let mail = r.data;
+  for (let i = 0; i < 30 && mail.status === "queued"; i++) {
+    await new Promise((ok) => setTimeout(ok, 2000));
+    const s = await call<Mail>(api, `/api/v1/admin/threats/usom/mails/${mail.id}`);
+    if (s.ok) mail = s.data;
+  }
+  return { ok: mail.status !== "failed", accepted: true, text: mail.status === "sent" ? t(`Sent to ${mail.recipient}.`, `${mail.recipient} adresine gönderildi.`)
+    : mail.status === "failed" ? t(`Not sent: ${mail.error}`, `Gönderilemedi: ${mail.error}`) : t("Still being sent.", "Gönderim sürüyor.") };
+}
+
+/** The notice to the owner of one site: type the address the site publishes, read the text, send. */
+function OwnerMail({ api, s, letter, onDone }: { api: string; s: Site; letter: Letter; onDone: (ok: boolean, text: string) => void }) {
   const t = useT();
+  const [to, setTo] = useState("");
   const [open, setOpen] = useState(false);
+  const [subject, setSubject] = useState(s.subject);
+  const [body, setBody] = useState(s.notice);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function send() {
+    if (!window.confirm(t(`Send this mail about ${s.domain} to ${to.trim()}?`, `${s.domain} hakkındaki bu posta ${to.trim()} adresine gönderilsin mi?`))) return;
+    setBusy(true); setError("");
+    const r = await sendMail(api, "/api/v1/admin/mobile/sites/mail", { domain: s.domain, recipient: to.trim(), subject, body }, t);
+    setBusy(false);
+    if (r.accepted) onDone(r.ok, `${s.domain}: ${r.text}`); else setError(r.text);
+  }
+  return (
+    <form className="stack" onSubmit={(e) => { e.preventDefault(); if (open) void send(); else setOpen(true); }}>
+      <div className="row owner-mail">
+        <label htmlFor={`to-${s.domain}`}>{t("Owner's e-mail", "Site sahibinin e-postası")}</label>
+        <input id={`to-${s.domain}`} type="email" required maxLength={254} value={to} disabled={busy} onChange={(e) => setTo(e.target.value)} placeholder={`info@${s.domain}`} autoComplete="off" />
+        {open ? <button type="button" className="secondary btn-sm" onClick={() => setOpen(false)}>{t("Close", "Kapat")}</button>
+          : s.status === "notified" ? <button className="secondary btn-sm">{t("Write a reminder", "Hatırlatma yaz")}</button>
+          : <button className="btn-sm">{t("Read the text and send", "Metni oku ve gönder")}</button>}
+      </div>
+      {open && <div className="mobile-letter stack">
+        {!letter.ready && <div className="notice">{t("Sending is not set up (CATEGORY_USOM_MAIL_FROM and CATEGORY_RESEND_API_KEY in .env).", "Gönderim ayarlı değil (.env içinde CATEGORY_USOM_MAIL_FROM ve CATEGORY_RESEND_API_KEY).")}</div>}
+        {letter.ready && !letter.reply_to && <div className="notice">{t("No address for answers is set (CATEGORY_CONTACT_EMAIL in .env). The text asks the owner to write back.", "Yanıtların geleceği adres ayarlı değil (.env içinde CATEGORY_CONTACT_EMAIL). Metin, site sahibinden yanlışlık varsa yazmasını istiyor.")}</div>}
+        <dl className="mobile-envelope"><dt>{t("From", "Gönderen")}</dt><dd>{letter.sender ?? "–"}</dd><dt>{t("To", "Alıcı")}</dt><dd>{to.trim() || "–"}</dd>
+          <dt>{t("Answers go to", "Yanıtlar")}</dt><dd>{letter.reply_to ?? "–"}</dd></dl>
+        <label>{t("Subject", "Konu")}<input value={subject} required maxLength={200} onChange={(e) => setSubject(e.target.value)} /></label>
+        <label>{t("Text", "Metin")}<textarea rows={16} required value={body} onChange={(e) => setBody(e.target.value)} /></label>
+        <div className="row"><button disabled={busy || !letter.ready || !to.trim()}>{busy ? t("Sending…", "Gönderiliyor…") : t("Send to the owner", "Site sahibine gönder")}</button>
+          <span className="muted">{s.status === "notified" ? t("Change the text if you like: it is the same as the first notice.", "İsterseniz metni değiştirin, ilk bildirimle aynıdır.")
+            : t("Once it has left, the site counts as told.", "Posta gidince site kendiliğinden “haber verildi” olur.")}</span></div>
+        {error && <div className="notice error" role="alert">{error}</div>}
+      </div>}
+    </form>);
+}
+
+function SiteCard({ api, s, letter, day, onDecide, onWarn, onMailed }: { api: string; s: Site; letter: Letter; day: (v: string) => string; onDecide: (status: SiteStatus) => void;
+  onWarn: (warn: boolean) => void; onMailed: (ok: boolean, text: string) => void }) {
+  const t = useT();
   const [copied, setCopied] = useState("");
   async function copy() {
     try { await navigator.clipboard.writeText(s.notice); setCopied(t("Copied.", "Kopyalandı.")); }
-    catch { setOpen(true); setCopied(t("Copying is blocked here: select the text instead.", "Kopyalama engelli: metni seçerek kopyalayın.")); }
+    catch { setCopied(t("Copying is blocked here: open the text and select it.", "Kopyalama engelli: metni açıp seçerek kopyalayın.")); }
   }
   return (
     <li className="mobile-site">
@@ -36,6 +91,9 @@ function SiteCard({ s, day, onDecide, onWarn }: { s: Site; day: (v: string) => s
           : s.status === "open" ? <span className="badge danger">{t("Owner not told yet", "Sahibine henüz haber verilmedi")}</span>
           : s.status === "notified" ? <span className="badge pending">{t("Owner told, not clean yet", "Sahibine haber verildi, henüz temiz değil")}</span>
           : <span className="badge">{t("False alarm", "Yanlış alarm")}</span>}
+        {s.owner_mail === "sent" && <span className="badge ok">{s.owner_mail_at ? t(`Mailed on ${day(s.owner_mail_at)}: ${s.owner_mail_to}`, `Posta gitti, ${day(s.owner_mail_at)}: ${s.owner_mail_to}`) : s.owner_mail_to}</span>}
+        {s.owner_mail === "queued" && <span className="badge pending">{t("Mail to the owner on its way", "Sahibine posta gönderiliyor")}</span>}
+        {s.owner_mail === "failed" && <span className="badge danger">{t("Mail to the owner failed", "Sahibine posta gönderilemedi")}</span>}
         {s.usom === "sent" && <span className="badge ok">{s.usom_at ? t(`USOM told on ${day(s.usom_at)}`, `USOM'a bildirildi: ${day(s.usom_at)}`) : t("USOM told", "USOM'a bildirildi")}</span>}
         {s.usom === "queued" && <span className="badge pending">{t("Mail to USOM on its way", "USOM postası gönderiliyor")}</span>}
         {s.usom === "failed" && <span className="badge danger">{t("Mail to USOM failed", "USOM postası gönderilemedi")}</span>}
@@ -46,11 +104,11 @@ function SiteCard({ s, day, onDecide, onWarn }: { s: Site; day: (v: string) => s
         <li key={x.trace}><b>{x.family ?? t("Kit not known", "Kit bilinmiyor")}</b> <span className="muted">{x.trace}</span>
           {x.source && <> · <a href={x.source} target="_blank" rel="noopener noreferrer">{t("source", "kaynak")}</a></>}
           {x.detail && <code>{x.detail}</code>}</li>))}</ul>
+      {!s.gone_at && s.status !== "false_alarm" && s.owner_mail !== "queued" && <OwnerMail api={api} s={s} letter={letter} onDone={onMailed} />}
       {!s.gone_at && s.status !== "false_alarm" && (
         <div className="row">
           <button className="secondary btn-sm" onClick={() => void copy()}>{t("Copy the notice", "Bildirim metnini kopyala")}</button>
-          <button className="secondary btn-sm" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? t("Hide", "Gizle") : t("Read it", "Metni oku")}</button>
-          {s.status === "open" && <button className="btn-sm" onClick={() => onDecide("notified")}>{t("I told them", "Haber verdim")}</button>}
+          {s.status === "open" && <button className="secondary btn-sm" onClick={() => onDecide("notified")}>{t("I told them another way", "Başka yoldan haber verdim")}</button>}
           <button className="secondary btn-sm" onClick={() => onDecide("false_alarm")}>{t("False alarm", "Yanlış alarm")}</button>
           {copied && <span className="muted" role="status">{copied}</span>}
         </div>)}
@@ -62,7 +120,6 @@ function SiteCard({ s, day, onDecide, onWarn }: { s: Site; day: (v: string) => s
               <button className="secondary btn-sm" onClick={() => { if (window.confirm(t(`Show a warning on the public page of ${s.domain}?`, `${s.domain} sayfasında herkese açık bir uyarı gösterilsin mi?`))) onWarn(true); }}>{t("Warn visitors", "Ziyaretçileri uyar")}</button></div>
           : <span className="muted">{t(`A public warning is possible from ${day(s.may_warn_at)}, if it is not clean by then.`, `O zamana kadar temizlenmezse ${day(s.may_warn_at)} tarihinden sonra herkese açık uyarı açılabilir.`)}</span>))}
       {s.status === "false_alarm" && !s.gone_at && <button className="secondary btn-sm" onClick={() => onDecide("open")}>{t("Not a false alarm after all", "Yanlış alarm değilmiş")}</button>}
-      {open && <pre className="mail-body">{s.notice}</pre>}
     </li>);
 }
 
@@ -76,17 +133,9 @@ function UsomLetter({ api, letter, onDone }: { api: string; letter: Letter; onDo
   async function send() {
     if (!window.confirm(t(`Send this mail from ${letter.sender} to ${letter.recipient}?`, `Bu posta ${letter.sender} adresinden ${letter.recipient} adresine gönderilsin mi?`))) return;
     setBusy(true);
-    const r = await call<Mail>(api, "/api/v1/admin/mobile/usom", { method: "POST", body: JSON.stringify({ domains: letter.domains, subject, body }) });
-    if (!r.ok) { setBusy(false); onDone(false, `${r.message} (${r.code})`); return; }
-    let mail = r.data;
-    for (let i = 0; i < 30 && mail.status === "queued"; i++) {  // the worker sends it; wait up to a minute
-      await new Promise((ok) => setTimeout(ok, 2000));
-      const s = await call<Mail>(api, `/api/v1/admin/threats/usom/mails/${mail.id}`);
-      if (s.ok) mail = s.data;
-    }
+    const r = await sendMail(api, "/api/v1/admin/mobile/usom", { domains: letter.domains, subject, body }, t);
     setBusy(false);
-    onDone(mail.status !== "failed", mail.status === "sent" ? t(`Sent to ${mail.recipient}.`, `${mail.recipient} adresine gönderildi.`)
-      : mail.status === "failed" ? t(`Not sent: ${mail.error}`, `Gönderilemedi: ${mail.error}`) : t("Still being sent.", "Gönderim sürüyor."));
+    onDone(r.ok, r.text);
   }
   const n = letter.domains.length;
   return (
@@ -119,6 +168,8 @@ function Page({ api }: { api: string }) {
     if (r.ok) setData(r.data); else setMsg({ ok: false, text: `${r.message} (${r.code})` });
   }, [api]);
   useEffect(() => { void load(); }, [load]);
+  const said = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (msg && !msg.ok) said.current?.scrollIntoView({ block: "center" }); }, [msg]);  // a failure is not missed
 
   async function post(path: string, body: Record<string, unknown>, done: string) {
     const r = await postConfirmed(api, `/api/v1/admin/mobile${path}`, body);
@@ -139,7 +190,7 @@ function Page({ api }: { api: string }) {
         <Stat label={t("On the list", "Listede")} value={n(c.listed)} sub={data.published ? t("public", "herkese açık") : t("not published yet", "henüz yayında değil")} />
         <Stat label={t("Traces known", "Bilinen iz")} value={n(data.traces_known)} sub={t("looked for in every scan", "her taramada aranır")} />
       </div>
-      {msg && <div className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
+      {msg && <div ref={said} className={`notice ${msg.ok ? "ok" : "error"}`} role="status">{msg.text}</div>}
 
       <section className="panel stack">
         <div><h2>{t("Sites that were broken into", "Ele geçirilmiş siteler")}</h2>
@@ -147,7 +198,8 @@ function Page({ api }: { api: string }) {
         {data.letter.domains.length > 0 && <UsomLetter key={data.letter.domains.join()} api={api} letter={data.letter}
           onDone={(ok, text) => { setMsg({ ok, text }); void load(); }} />}
         {data.sites.length === 0 ? <div className="notice">{t("No scanned site shows a known trace. That does not prove them clean.", "Taranan hiçbir sitede bilinen bir iz yok. Bu, hepsinin temiz olduğunu kanıtlamaz.")}</div>
-          : <ul className="mobile-sites">{data.sites.map((s) => <SiteCard key={s.domain} s={s} day={day}
+          : <ul className="mobile-sites">{data.sites.map((s) => <SiteCard key={`${s.domain}-${s.owner_mail_at}`} api={api} s={s} letter={data.letter} day={day}
+              onMailed={(ok, text) => { setMsg({ ok, text }); void load(); }}
               onWarn={(warn) => void post("/sites/warn", { domain: s.domain, warn }, warn ? t(`${s.domain}: visitors are warned.`, `${s.domain}: ziyaretçiler uyarılıyor.`) : t(`${s.domain}: warning removed.`, `${s.domain}: uyarı kaldırıldı.`))}
               onDecide={(status) => void post("/sites", { domain: s.domain, status },
               status === "notified" ? t(`${s.domain}: marked as told.`, `${s.domain}: haber verildi olarak işaretlendi.`) : t(`${s.domain}: saved.`, `${s.domain}: kaydedildi.`))} />)}</ul>}

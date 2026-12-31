@@ -322,6 +322,8 @@ class Settings(BaseSettings):
     usom_mail_to: str = "ihbar@siberguvenlik.gov.tr"
     usom_mail_reply_to: str = ""
     resend_api_key: SecretStr | None = Field(default=None, description="Resend API key for the USOM e-mails")
+    contact_email: str = Field(default="", description="the site's public contact address; owners of broken-into sites "
+                                                       "answer to it")
     virustotal_check_batch: int = Field(default=4, ge=1, le=40, description="domains asked per run (every 15 minutes)")
     virustotal_check_max_age_hours: int = Field(default=72, ge=1)
     virustotal_check_pause_seconds: float = Field(default=16.0, ge=0, description="the public API allows 4 a minute")

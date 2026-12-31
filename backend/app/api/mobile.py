@@ -1,6 +1,6 @@
 """Dangers to phones on the admin instance (threats/mobile.py): sites that were broken into, outside names that spread
-suddenly, and what is on the mobile threat list. A person sends the notice to a site's owner; the mail to the national
-CERT leaves from our own address once a person has read it and pressed send (threats/usom.py, the worker)."""
+suddenly, and what is on the mobile threat list. The mails to a site's owner and to the national CERT leave from our own
+address once a person has read them and pressed send (threats/usom.py, the worker)."""
 from __future__ import annotations
 
 from datetime import UTC, datetime
@@ -40,6 +40,10 @@ class SiteOut(BaseModel):
     last_seen: datetime
     gone_at: datetime | None  # when the last trace was gone
     notice: str
+    subject: str
+    owner_mail: Literal["queued", "sent", "failed"] | None  # the latest mail to the owner sent from here
+    owner_mail_to: str | None
+    owner_mail_at: datetime | None
     usom: Literal["queued", "sent", "failed"] | None  # the mail to the national CERT about it
     usom_at: datetime | None
     warned_at: datetime | None   # the site's public page warns visitors since
@@ -62,6 +66,7 @@ class UsomLetter(BaseModel):
     """The mail about the sites the national CERT has not been told of. ``domains`` is empty when there is none."""
     ready: bool  # sender and mail service are set up
     sender: str | None
+    reply_to: str | None  # where the owner of a site answers
     recipient: str
     domains: list[str]
     subject: str
@@ -110,6 +115,14 @@ class SiteIn(BaseModel):
     status: Literal["open", "notified", "false_alarm"]
 
 
+class OwnerMailIn(BaseModel):
+    domain: str = Field(max_length=253)
+    # one plain address, as the site publishes it
+    recipient: str = Field(max_length=254, pattern=r"^[A-Za-z0-9._%+'-]+@([A-Za-z0-9-]+\.)+[A-Za-z]{2,}$")
+    subject: str = Field(min_length=1, max_length=200)
+    body: str = Field(min_length=1, max_length=60000)
+
+
 class WarnIn(BaseModel):
     domain: str = Field(max_length=253)
     warn: bool
@@ -151,6 +164,7 @@ def _reports(session: Session) -> list[ReportOut]:
 
 def _site(name: str, rows: list[MobileSighting], sources: dict[str, str | None], mails: dict[int, UsomMail]) -> SiteOut:
     mail = max((mails[r.usom_mail_id] for r in rows if r.usom_mail_id in mails), key=lambda m: m.id, default=None)
+    owner = max((mails[r.owner_mail_id] for r in rows if r.owner_mail_id in mails), key=lambda m: m.id, default=None)
     live = [r for r in rows if r.gone_at is None]
     statuses = {r.status for r in live or rows}
     status = "open" if "open" in statuses else "notified" if "notified" in statuses else "false_alarm"
@@ -159,6 +173,8 @@ def _site(name: str, rows: list[MobileSighting], sources: dict[str, str | None],
     return SiteOut(domain=name, status=status, first_seen=min(r.first_seen for r in rows), last_seen=seen,
                    gone_at=None if live else max(r.gone_at for r in rows if r.gone_at),
                    traces=[TraceOut(trace=r.mark, family=r.family, detail=r.detail, source=sources.get(r.mark)) for r in rows],
+                   subject=mobile.notice_subject(name), owner_mail=owner.status if owner else None,
+                   owner_mail_to=owner.recipient if owner else None, owner_mail_at=owner.sent_at if owner else None,
                    usom=mail.status if mail else None, usom_at=mail.sent_at if mail else None,
                    warned_at=min((r.warned_at for r in live if r.warned_at), default=None),
                    may_warn_at=mobile.may_warn(rows, now=datetime.now(UTC), after_days=get_settings().mobile_warn_after_days),
@@ -176,7 +192,7 @@ def overview(limit: int = Query(200, ge=1, le=1000), _: Principal = Depends(requ
         by_site.setdefault(name, []).append(row)
     sources = _sources(session)
     order = {"open": 0, "notified": 1, "false_alarm": 2}
-    mail_ids = {r.usom_mail_id for rows in by_site.values() for r in rows if r.usom_mail_id}
+    mail_ids = {i for rows in by_site.values() for r in rows for i in (r.usom_mail_id, r.owner_mail_id) if i}
     mails = {m.id: m for m in session.scalars(select(UsomMail).where(UsomMail.id.in_(mail_ids)))} if mail_ids else {}
     sites = sorted((_site(n, rows, sources, mails) for n, rows in by_site.items()),
                    key=lambda s: (s.gone_at is not None, order[s.status], s.domain))
@@ -203,7 +219,8 @@ def _letter(by_site: dict[str, list[MobileSighting]], sites: list[SiteOut], sour
               if s.gone_at is None and s.status != "false_alarm" and s.usom not in ("queued", "sent")}
     subject, body = mobile.usom_letter(untold, sources, page=settings.public_site_url.rstrip("/")) if untold else ("", "")
     return UsomLetter(ready=usom.mail_ready(settings), sender=settings.usom_mail_from.strip() or None,
-                      recipient=settings.usom_mail_to.strip(), domains=sorted(untold), subject=subject, body=body)
+                      reply_to=usom.owner_reply_to(settings) or None, recipient=settings.usom_mail_to.strip(),
+                      domains=sorted(untold), subject=subject, body=body)
 
 
 @router.post("/usom", status_code=202, summary="Send the national CERT a mail about broken-into sites")
@@ -232,6 +249,37 @@ def send_letter(body: LetterIn, request: Request, principal: Principal = Depends
     audit.record(session, action="mobile.usom_mail", target_type="usom_mail", target_id=mail.id,
                  after={"domains": sorted(set(body.domains)), "recipient": mail.recipient, "subject": mail.subject},
                  principal=principal, request_id=getattr(request.state, "request_id", None))
+    session.commit()
+    celery_app.send_task("category.threats.usom_mail", args=[mail.id])
+    return {"id": mail.id, "status": mail.status, "recipient": mail.recipient}
+
+
+@router.post("/sites/mail", status_code=202, summary="Send the owner of a broken-into site the notice")
+def mail_owner(body: OwnerMailIn, request: Request, principal: Principal = Depends(require("reviews:write")),
+               session: Session = Depends(get_session)) -> dict:
+    """The worker sends it; the site counts as told only once the mail service took it. A second mail is a reminder."""
+    from ..worker import celery_app
+
+    if not usom.mail_ready(get_settings()):
+        raise ApiError(409, "mail_not_configured", "set CATEGORY_USOM_MAIL_FROM and CATEGORY_RESEND_API_KEY first")
+    rows = session.scalars(select(MobileSighting).join(Domain, Domain.id == MobileSighting.domain_id).where(
+        Domain.normalized_domain == body.domain, mobile.live_trace(), MobileSighting.status != "false_alarm")
+        .with_for_update(of=MobileSighting)).all()
+    if not rows:
+        raise ApiError(404, "not_found", "no kit trace is on this site now")
+    if session.scalar(select(UsomMail.id).where(UsomMail.id.in_({r.owner_mail_id for r in rows if r.owner_mail_id}),
+                                                UsomMail.status == "queued")):
+        raise ApiError(409, "already_sent", "a mail to this owner is being sent")
+    try:
+        mail = usom.queue_letter(session, body.subject, body.body, recipient=body.recipient, user_id=principal.user_id)
+    except ValueError as exc:
+        raise ApiError(422, "validation_error", str(exc)) from exc
+    for r in rows:
+        r.owner_mail_id = mail.id
+    # the address is a person's: it stays on the mail and out of the audit log
+    audit.record(session, action="mobile.owner_mail", target_type="domain", target_id=body.domain,
+                 after={"mail_id": mail.id, "subject": mail.subject}, principal=principal,
+                 request_id=getattr(request.state, "request_id", None))
     session.commit()
     celery_app.send_task("category.threats.usom_mail", args=[mail.id])
     return {"id": mail.id, "status": mail.status, "recipient": mail.recipient}

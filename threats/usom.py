@@ -30,6 +30,7 @@ from database.models import (
     DetectorVerdict,
     Domain,
     ExternalListing,
+    MobileSighting,
     ThreatIntelligence,
     ThreatType,
     UsomMail,
@@ -214,8 +215,8 @@ def _text(subject: str, body: str, recipient: str) -> tuple[str, str, str]:
 
 
 def queue_letter(session: Session, subject: str, body: str, *, recipient: str, user_id: int | None) -> UsomMail:
-    """A mail that asks for no listing, such as the one about broken-into sites (threats/mobile.py). It names no domains
-    on its row, so sending it marks none as reported here."""
+    """A mail that asks for no listing: the ones about broken-into sites, to the national CERT or to a site's owner
+    (threats/mobile.py). It names no domains on its row, so sending it marks none as reported here."""
     subject, body, address = _text(subject, body, recipient)
     mail = UsomMail(status="queued", recipient=address, subject=subject, body=body, domains=[], sent_by_id=user_id)
     session.add(mail)
@@ -252,14 +253,14 @@ def queue_mail(session: Session, names: list[str], subject: str, body: str, *, r
     return mail
 
 
-def send_resend(settings: Settings, mail: UsomMail, http: httpx.Client) -> str | None:
+def send_resend(settings: Settings, mail: UsomMail, http: httpx.Client, reply_to: str = "") -> str | None:
     key = settings.resend_api_key.get_secret_value().strip() if settings.resend_api_key else ""
     sender = settings.usom_mail_from.strip()
     if not sender or not key:
         raise MailError("mail is not set up (CATEGORY_USOM_MAIL_FROM and CATEGORY_RESEND_API_KEY on the worker)")
     payload: dict[str, Any] = {"from": sender, "to": [mail.recipient], "subject": mail.subject, "text": mail.body}
-    if "@" in parseaddr(settings.usom_mail_reply_to)[1]:
-        payload["reply_to"] = parseaddr(settings.usom_mail_reply_to)[1]
+    if "@" in (answers := parseaddr(reply_to or settings.usom_mail_reply_to)[1]):
+        payload["reply_to"] = answers
     try:
         r = http.post(RESEND_URL, json=payload, headers={"Authorization": f"Bearer {key}"}, timeout=20)
     except httpx.HTTPError as exc:
@@ -276,13 +277,20 @@ def send_resend(settings: Settings, mail: UsomMail, http: httpx.Client) -> str |
         return None
 
 
+def owner_reply_to(settings: Settings) -> str:
+    """Where a site's owner answers: the mail asks them to write if we are wrong."""
+    return (settings.contact_email or settings.usom_mail_reply_to).strip()
+
+
 def deliver(session: Session, mail_id: int, http: httpx.Client, settings: Settings) -> str:
-    """Send one queued mail; on success its domains become ``reported``. Returns the mail's new status."""
+    """Send one queued mail; on success its domains become ``reported``, or the owner of the broken-into site it is about
+    counts as told. Returns the mail's new status."""
     mail = session.get(UsomMail, mail_id, with_for_update=True)
     if mail is None or mail.status != "queued":
         return mail.status if mail else "missing"
+    about = session.scalars(select(MobileSighting).where(MobileSighting.owner_mail_id == mail.id)).all()
     try:
-        mail.provider_id = send_resend(settings, mail, http)
+        mail.provider_id = send_resend(settings, mail, http, owner_reply_to(settings) if about else "")
     except MailError as exc:
         mail.status, mail.error = "failed", str(exc)
         session.commit()
@@ -290,6 +298,9 @@ def deliver(session: Session, mail_id: int, http: httpx.Client, settings: Settin
         return mail.status
     now = datetime.now(UTC)
     mail.status, mail.provider, mail.sent_at, mail.error = "sent", "resend", now, None
+    for row in about:
+        if row.status == "open":  # a reminder does not start the owner's days again
+            row.status, row.decided_at, row.decided_by_id = "notified", now, mail.sent_by_id
     ids = _ids(session, mail.domains)
     if ids:
         stmt = insert(UsomReport).values([{"domain_id": i, "status": REPORTED, "status_at": now, "mail_id": mail.id,
