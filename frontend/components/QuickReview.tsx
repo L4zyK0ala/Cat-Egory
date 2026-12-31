@@ -6,7 +6,7 @@ import BulkConfirm from "./BulkConfirm";
 import CategoryCombo from "./CategoryCombo";
 import KeyGate from "./KeyGate";
 import { Screenshot } from "./ReviewQueue";
-import VtBadge, { vtEngines, type Vt } from "./VtBadge";
+import VtBadge, { vtEngines, VtNote, type Vt } from "./VtBadge";
 import { categoryName, intl, type T } from "@/lib/i18n";
 import { useLocale, useT } from "./LocaleProvider";
 
@@ -462,7 +462,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
               {m.scope !== "exact" && <> · {m.scope}: <span className="mono">{m.value}</span></>}
             </div>
           ))}
-          {current.vt?.flagged && <div className="muted" style={{ fontSize: 13 }}>VirusTotal: {vtEngines(current.vt)}</div>}
+          {current.vt?.flagged && <div className="muted" style={{ fontSize: 13 }}>VirusTotal: {vtEngines(current.vt)}<VtNote vt={current.vt} /></div>}
           {current.community_reports && current.community_reports.length > 0 && (
             <div className="notice" style={{ marginTop: 8 }}>
               <b>{t("A visitor's report (unverified; the model has not seen it):", "Ziyaretçi bildirimi (doğrulanmadı; model görmedi):")}</b>

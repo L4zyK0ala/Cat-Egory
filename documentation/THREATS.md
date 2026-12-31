@@ -170,7 +170,9 @@ With `CATEGORY_VIRUSTOTAL_API_KEY` set (worker only; empty = off), `category.thr
 - **Terms are the operator's call.** The public API allows 500 requests a day and 4 a minute and must not be used
   in commercial products or services. If Cat-egory becomes commercial, this needs a premium licence.
 - **Reading it.** 0 detections does not mean safe: most look-alikes are new and vendors have often not seen them.
-  One vendor alone can be a false alarm.
+  One vendor alone can be a false alarm. When only CRDF and Gridinsoft flag a site, the badge is amber instead of red and
+  the card says so (`WEAK_ALONE`): 94 % of the threats proven without VirusTotal were flagged by other vendors as well
+  (measured on 2026-12-31). The rules that sort and close reviews still count both.
 
 Run now (in the worker): `$DC exec worker python -m backend.cli virustotal-check --limit 20`.
 

@@ -20,6 +20,7 @@ class VtOut(BaseModel):
     """VirusTotal's last answer. Internal: never published, and never a threat flag by itself."""
     known: bool = Field(description="false: VirusTotal has no analysis of this domain")
     flagged: bool = Field(description="at least one vendor says malicious or suspicious")
+    weak: bool = Field(default=False, description="flagged only by vendors that say little on their own (virustotal.WEAK_ALONE)")
     malicious: int
     suspicious: int
     total: int
@@ -33,7 +34,7 @@ def vt_out(row: ExternalListing | None, domain: str) -> VtOut | None:
     if row is None:
         return None
     m = (row.matches or [{}])[0]
-    return VtOut(known=bool(row.matches), flagged=row.listed, malicious=m.get("malicious", 0),
+    return VtOut(known=bool(row.matches), flagged=row.listed, weak=virustotal.weak(m), malicious=m.get("malicious", 0),
                  suspicious=m.get("suspicious", 0), total=m.get("total", 0), last_analysis=m.get("last_analysis"),
                  engines=[VtEngineOut(**e) for e in m.get("engines", [])], checked_at=row.checked_at,
                  link=virustotal.GUI.format(domain=domain))

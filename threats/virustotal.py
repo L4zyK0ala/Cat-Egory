@@ -32,6 +32,17 @@ FLAGGING = ("malicious", "suspicious")
 # Vendors list a new phishing page hours or days after its certificate: a look-alike's first answer proves nothing, so it
 # is asked about again once its review is this old (classification/distill.py ``clean_name`` needs that answer).
 SECOND_LOOK = timedelta(hours=48)
+# On their own these two are weak evidence. Measured on 2026-12-31: of 790 threats proven without VirusTotal 745 were
+# flagged by some other vendor and 12 by these alone, but 586 of our own flags had only these two behind them. They also
+# notice misspelt names early, so no rule leaves them out: that would have closed 216 more look-alikes that carry a
+# flag. The reviewer is told instead.
+WEAK_ALONE = frozenset({"CRDF", "Gridinsoft"})
+
+
+def weak(match: dict) -> bool:
+    """Do only the ``WEAK_ALONE`` vendors flag it?"""
+    engines = {e.get("name") for e in match.get("engines") or []}
+    return bool(engines) and engines <= WEAK_ALONE
 
 
 def summary(payload: dict) -> dict | None:

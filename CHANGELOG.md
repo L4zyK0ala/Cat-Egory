@@ -15,6 +15,9 @@ release may contain breaking changes.
   Vercel. The new card counts only threats whose pages have word for word the same text. The addresses of Netlify,
   Vercel, Framer, Shopify, AWS Global Accelerator and two parking services no longer link threats in the campaigns tab
   and on review cards either.
+- A review card says when only two VirusTotal vendors (CRDF, Gridinsoft) flag a site: weak evidence on its own. Of 790
+  proven threats 94 % were flagged by others too, while 586 of our flags had only those two behind them. 73 unsupported
+  flags of December were withdrawn.
 
 ### Operations
 - The tests no longer read a local `.env`: switches turned on for the live instance made four of them fail.

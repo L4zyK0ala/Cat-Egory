@@ -46,6 +46,7 @@ def test_answers_reach_reviewers_only(engine, client, admin):
     report = client.get("/api/v1/admin/threats/sgb-report", headers=admin, params={"status": "all"}).json()
     by = {i["domain"]: i["vt"] for i in report["items"]}
     assert (by["evil.example.net"]["flagged"], by["evil.example.net"]["malicious"]) == (True, 3)
+    assert by["evil.example.net"]["weak"] is False  # some other vendor than the two weak ones
     assert by["evil.example.net"]["link"] == "https://www.virustotal.com/gui/domain/evil.example.net"
     assert by["evil.example.net"]["engines"][0]["name"] == "Vendor"
     assert (by["scam.example.org"]["known"], by["scam.example.org"]["flagged"]) == (True, False)
