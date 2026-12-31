@@ -59,13 +59,6 @@ main:has(.home) + footer { margin-top: 0; }
 
 /* who decides */
 .who { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 2.75rem; align-items: start; }
-.share { display: flex; height: 4.5rem; margin-top: 1.25rem; border: 3px solid var(--ink); border-radius: .75rem; overflow: hidden; font: 700 1.4rem/1 var(--serif); color: #2A1E1A; }
-.share span { display: grid; place-items: center; flex-basis: 0; border-right: 3px solid var(--ink); } .share span:last-child { border: 0; }
-.share .ai, .share-key .ai::before { background: #EBDCC5; } .share .rules, .share-key .rules::before { background: #D9A441; }
-.share .people, .share-key .people::before { background: #C8352B; } .share .people { color: #FBF6EE; }
-.share-key { list-style: none; margin: .875rem 0 0; padding: 0; display: grid; gap: .375rem; }
-.share-key li { display: flex; gap: .5625rem; align-items: baseline; }
-.share-key li::before { content: ""; flex: none; width: .8125rem; height: .8125rem; border: 2px solid var(--string); border-radius: 3px; }
 .who-rules { margin: 0; display: grid; gap: 1.125rem; }
 .who-rules dt { font: 700 1.15rem/1.25 var(--serif); margin-bottom: 3px; } .who-rules dd { margin: 0; color: var(--muted); }
 

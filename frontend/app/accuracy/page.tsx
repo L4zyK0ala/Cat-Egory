@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "@/components/SiteLink";
 import { CatCheck } from "@/components/CatScene";
 import ScanLog from "@/components/ScanLog";
+import WhoDecides from "@/components/WhoDecides";
 import { api } from "@/lib/api";
 import { categoryName, formatWhen, intl, type Locale } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
@@ -46,10 +47,6 @@ export default async function AccuracyPage() {
   const p = data.published_ai;
   const interval = (s: Share) => s.low == null ? "" : t(`95% interval ${pct(locale, s.low)}–${pct(locale, s.high)}`,
                                                        `%95 aralık ${pct(locale, s.low)}–${pct(locale, s.high)}`);
-  const origins = Object.entries(data.published_by_origin).sort(([, a], [, b]) => b - a);
-  const totalPublished = origins.reduce((sum, [, n]) => sum + n, 0);
-  const originLabel: Record<string, string> = { ai: t("AI", "Yapay zekâ"), human: t("A person", "Bir kişi"),
-    community: t("Community", "Topluluk"), rule: t("Rule (registry, betting mirror)", "Kural (tahsis, bahis aynası)"), source: t("Imported list", "İçe aktarılan liste") };
   const th = data.threats;
   const flagSources: [string, string][] = [["cat-egory-review", t("A reviewer", "Bir inceleyici")],
     ["octryx", t("Octryx (imitation proven on the page)", "Octryx (taklit sayfada kanıtlandı)")],
@@ -67,20 +64,28 @@ export default async function AccuracyPage() {
         <CatCheck />
       </div>
 
-      <h2>{t("Published AI Answers", "Yayımlanan yapay zekâ cevapları")}</h2>
+      <section className="answer">
+        <div>
+          <h2>{t("How often is the AI right?", "Yapay zekâ ne kadar doğru?")}</h2>
+          {p.n === 0 ? <p className="muted">{t("No sample checked yet.", "Henüz denetlenmiş örnek yok.")}</p> : (<>
+            <p className="big">{pct(locale, p.accuracy)}</p>
+            <p>{t(`People checked ${p.n.toLocaleString("en-GB")} published answers picked at random and changed ${p.n - p.correct} of them.`,
+                  `Rastgele seçilen ${p.n.toLocaleString("tr-TR")} yayımlanmış cevabı insanlar denetledi, ${p.n - p.correct} tanesini değiştirdi.`)}</p>
+            <p className="muted small">{t(`With a sample this size the true figure lies between ${pct(locale, p.low)} and ${pct(locale, p.high)} (95% interval).`,
+                                          `Bu büyüklükte bir örnekle gerçek oran ${pct(locale, p.low)} ile ${pct(locale, p.high)} arasındadır (%95 aralık).`)}</p></>)}
+        </div>
+        <div>
+          <h2>{t("Who decides?", "Kim karar veriyor?")}</h2>
+          <WhoDecides origins={data.published_by_origin} pct={(v) => (locale === "tr" ? `%${Math.round(v * 100)}` : `${Math.round(v * 100)}%`)} t={t} />
+        </div>
+      </section>
+
+      <h2>{t("Category by category", "Kategori kategori")}</h2>
       <div className="panel stack">
-        <p className="muted">{t("Confident AI answers are published without a person. Reviewers check a random sample of them; the share they kept unchanged is the accuracy of what you see from the AI.",
-                                "Emin olunan yapay zekâ cevapları bir kişiye sorulmadan yayımlanır. İnceleyiciler bunlardan rastgele bir örneği denetler. Değiştirmeden bıraktıkları oran, sitede gördüğünüz yapay zekâ cevaplarının doğruluğudur.")}</p>
-        {p.n === 0 ? <div className="notice">{t("No sample checked yet.", "Henüz denetlenmiş örnek yok.")}</div> : (<>
-          <div className="tiles">
-            <div className="panel tile"><div className="label">{t("Kept by reviewers", "İnceleyicinin değiştirmediği")}</div>
-              <div className="value">{pct(locale, p.accuracy)}</div><div className="muted" style={{ fontSize: 13 }}>{interval(p)}</div></div>
-            <div className="panel tile"><div className="label">{t("Answers checked", "Denetlenen cevap")}</div>
-              <div className="value">{p.n.toLocaleString(intl(locale))}</div>
-              <div className="muted" style={{ fontSize: 13 }}>{t(`${p.n - p.correct} corrected or rejected`, `${p.n - p.correct} düzeltildi veya reddedildi`)}</div></div>
-          </div>
-          {p.n < RELIABLE && <div className="notice">{t(`The sample is still small (${p.n}); the interval shows how far the true figure may be from it.`,
-                                                       `Örnek henüz küçük (${p.n}). Aralık, gerçek değerin bundan ne kadar uzak olabileceğini gösterir.`)}</div>}
+        <p className="muted">{t("Confident AI answers are published without a person. The random checks among them show how many hold.",
+                                "Yapay zekânın emin olduğu cevaplar bir kişiye sorulmadan yayımlanır. Aralarından rastgele seçilenler, ne kadarının doğru olduğunu gösterir.")}</p>
+        {p.n > 0 && (<>
+          {p.n < RELIABLE && <div className="notice">{t(`The sample is still small (${p.n}).`, `Örnek henüz küçük (${p.n}).`)}</div>}
           {p.categories.length > 0 && (
             <table>
               <thead><tr><th>{t("Main category the AI gave", "Yapay zekânın verdiği ana kategori")}</th><th className="num">{t("Checked", "Denetlenen")}</th>
@@ -97,16 +102,16 @@ export default async function AccuracyPage() {
         </>)}
       </div>
 
-      <h2>{t("Hard Cases", "Zor vakalar")}</h2>
+      <h2>{t("When the AI is unsure", "Yapay zekâ emin olmadığında")}</h2>
       <div className="panel stack">
-        <p className="muted">{t("Answers the model was unsure about, or where two models disagreed, are never published without a person. How often the model was still right on these is shown apart: it is lower by design and is not the accuracy of the published data.",
-                                "Modelin emin olmadığı ya da iki modelin farklı düşündüğü cevaplar hiçbir zaman bir kişi görmeden yayımlanmaz. Modelin bunlarda yine de ne sıklıkla haklı çıktığı ayrıca gösterilir: tasarım gereği daha düşüktür ve yayımlanan verinin doğruluğu değildir.")}</p>
+        <p className="muted">{t("An unsure answer is published only when a second model gives the same one. When the two disagree, nothing is published until a person has looked. This is how often the first model was right on the cases people decided. It is lower by design and is not the accuracy of the published data.",
+                                "Emin olunmayan cevap ancak ikinci bir model de aynı şeyi söylerse yayımlanır. İkisi anlaşamazsa bir kişi bakana kadar hiçbir şey yayımlanmaz. Aşağıdaki oran, insanların karara bağladığı vakalarda ilk modelin ne sıklıkla haklı çıktığını gösterir. Doğal olarak daha düşüktür ve yayımlanan verinin doğruluğu değildir.")}</p>
         {data.hard_cases.n === 0 ? <div className="notice">{t("None decided yet.", "Henüz karara bağlanan yok.")}</div> : (
           <p><b>{pct(locale, data.hard_cases.accuracy)}</b> · {t(`${data.hard_cases.n} decided`, `${data.hard_cases.n} karar`)} · <span className="muted">{interval(data.hard_cases)}</span></p>
         )}
       </div>
 
-      <h2>{t("Threat Flags", "Tehdit işaretleri")}</h2>
+      <h2>{t("Threat flags", "Tehdit işaretleri")}</h2>
       <div className="panel stack">
         <div className="tiles">
           <div className="panel tile"><div className="label">{t("Active flags", "Aktif işaret")}</div><div className="value">{th.active.toLocaleString(intl(locale))}</div>
@@ -133,19 +138,6 @@ export default async function AccuracyPage() {
           <p className="muted" style={{ fontSize: 13 }}>{t("Domains, each once per source. One domain can carry several threat types, so these add up to less than the active flags above. Only these sources put flags in the threat lists (security profile, RPZ). No AI model is among them: a model saying \"phishing\" only opens a review for a person.",
                                                            "Alan adı sayısı, her kaynakta bir kez. Bir alan adında birden çok tehdit türü olabilir, bu yüzden toplam yukarıdaki aktif işaret sayısından küçüktür. Tehdit listelerine (güvenlik profili, RPZ) yalnızca bu kaynakların işaretleri girer. Aralarında yapay zekâ modeli yoktur: bir modelin \"oltalama\" demesi yalnızca bir kişi için inceleme açar.")}</p>
         </>}
-      </div>
-
-      <h2>{t("Who Set the Main Category", "Ana kategoriyi kim belirledi")}</h2>
-      <div className="panel">
-        {origins.map(([origin, n]) => (
-          <div className="bar" key={origin}>
-            <span>{originLabel[origin] ?? origin}</span>
-            <div className="track"><div className="fill" style={{ width: `${(n / Math.max(1, totalPublished)) * 100}%` }} /></div>
-            <span className="num">{n.toLocaleString(intl(locale))}</span>
-          </div>
-        ))}
-        <p className="muted" style={{ fontSize: 13 }}>{t("Published domains by who set their main content category (news, shopping, gambling…), not threat flags (above). Content categories also make up the family and business lists; sensitive ones publish from the AI at 0.90 confidence or more, or at 0.70–0.90 when a second model agrees; otherwise a person decides.",
-                                                         "Yayımlanan alan adları, ana içerik kategorisini (haber, alışveriş, kumar…) kimin belirlediğine göre. Tehdit işaretleri değil (yukarıda). İçerik kategorileri aile ve iş listelerini de oluşturur. Hassas olanlar yapay zekâdan 0,90 ve üzeri güvenle ya da 0,70–0,90 arasında ikinci bir model aynı fikirdeyse yayımlanır. Yoksa bir kişi karar verir.")}</p>
       </div>
 
       {stats && <ScanLog stats={stats} locale={locale} t={t} />}

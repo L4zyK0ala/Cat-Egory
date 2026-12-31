@@ -30,6 +30,35 @@ const SHORT: Record<string, [string, string]> = {
 };
 const HEIGHT = 92, WIDTH = 200;
 
+/** How many pages stand for so many sites, and in which colour. */
+export function Stack({ id, sites, color, seed = 7 }: { id: string; sites: number; color?: string; seed?: number }) {
+  const roll = dice(seed);
+  const pages = Array.from({ length: Math.min(4, Math.max(1, Math.round(Math.sqrt(sites) / 22))) }, () => [28 + roll() * 7, 58 + roll() * 30]);
+  let x = 0;
+  const width = pages.reduce((sum, p) => sum + p[0] + 4, -4);
+  return (
+    <svg className="stack-icon" viewBox={`-2 0 ${Math.max(width, 110) + 4} ${HEIGHT + 2}`} aria-hidden="true">
+      <g transform={`translate(${(Math.max(width, 110) - width) / 2} 0)`}>{pages.map(([w, h], j) => {
+        const left = x;
+        x += w + 4;
+        return <Page key={j} x={left} w={w} h={h} color={color ?? SPINE[id] ?? GREEN} />;
+      })}</g>
+    </svg>
+  );
+}
+
+function Page({ x, w, h, color }: { x: number; w: number; h: number; color: string }) {
+  return (
+    <g transform={`translate(${x.toFixed(1)} ${(HEIGHT - h).toFixed(1)})`}>
+      <g className="page">
+        <rect {...D} fill={PAPER} width={w.toFixed(1)} height={h.toFixed(1)} rx="4" />
+        <path {...D} fill={color} d={`M0 4a4 4 0 0 1 4-4h${(w - 8).toFixed(1)}a4 4 0 0 1 4 4v9H0z`} />
+        <path d={`M7 24h${(w - 15).toFixed(1)}M7 36h${(w - 22).toFixed(1)}`} stroke="#CFC3B2" strokeWidth="4.5" strokeLinecap="round" />
+      </g>
+    </g>
+  );
+}
+
 /** A stack of pages per category, more pages for more sites (by square root: the largest has ten times the smallest). */
 export function Shelf({ rows, names, locale }: { rows: { category: string; domains: number }[]; names: Record<string, string>; locale: Locale }) {
   const roll = dice(7);
@@ -47,14 +76,7 @@ export function Shelf({ rows, names, locale }: { rows: { category: string; domai
                   {pages.map(([w, h], j) => {
                     const left = x;
                     x += w + 4;
-                    return (
-                      <g key={j} transform={`translate(${left.toFixed(1)} ${(HEIGHT - h).toFixed(1)})`}>
-                        <g className="page">
-                          <rect {...D} fill={PAPER} width={w.toFixed(1)} height={h.toFixed(1)} rx="4" />
-                          <path {...D} fill={color} d={`M0 4a4 4 0 0 1 4-4h${(w - 8).toFixed(1)}a4 4 0 0 1 4 4v9H0z`} />
-                          <path d={`M7 24h${(w - 15).toFixed(1)}M7 36h${(w - 22).toFixed(1)}`} stroke="#CFC3B2" strokeWidth="4.5" strokeLinecap="round" />
-                        </g>
-                      </g>);
+                    return <Page key={j} x={left} w={w} h={h} color={color} />;
                   })}
                 </svg>
                 <span className="plate"><b>{SHORT[r.category]?.[locale === "tr" ? 1 : 0] ?? names[r.category] ?? categoryName(locale, r.category, r.category)}</b> {r.domains.toLocaleString(intl(locale))}</span>

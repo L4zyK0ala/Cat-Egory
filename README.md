@@ -30,7 +30,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="documentation/images/screenshot-home-dark.png">
-    <img src="documentation/images/screenshot-home-light.png" width="860" alt="The Cat-Egory home page: a search box, a cat with a magnifying glass, and live totals">
+    <img src="documentation/images/screenshot-home-light.png" width="860" alt="The Cat-Egory home page: a search box, a cat with a magnifying glass, and the categories as pages on a shelf">
   </picture>
 </p>
 
@@ -207,16 +207,16 @@ Every list, with its record count and checksum, is on [cat-egory.org/feeds](http
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="documentation/images/screenshot-domain-dark.png">
-        <img src="documentation/images/screenshot-domain-light.png" alt="A domain page: categories, their source, and the history of every change">
+        <img src="documentation/images/screenshot-domain-light.png" alt="A domain page: its category and source, which lists block it, and its history">
       </picture>
-      <p align="center"><sub>A domain page: categories, where they came from, and their history</sub></p>
+      <p align="center"><sub>A domain page: the category and its source, the lists that block it, its history</sub></p>
     </td>
     <td width="50%">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="documentation/images/screenshot-threat-dark.png">
-        <img src="documentation/images/screenshot-threat-light.png" alt="A confirmed phishing domain: a red warning tells the visitor not to visit it">
+        <img src="documentation/images/screenshot-threat-light.png" alt="A confirmed scam site: a red card tells the visitor not to visit it and what to do">
       </picture>
-      <p align="center"><sub>A confirmed phishing site: the visitor is warned first</sub></p>
+      <p align="center"><sub>A confirmed scam site: the visitor is warned first</sub></p>
     </td>
   </tr>
 </table>

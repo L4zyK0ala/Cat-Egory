@@ -1,11 +1,15 @@
 import type { Metadata } from "next";
 import Link from "@/components/SiteLink";
 import { api, ApiError, publicApiUrl, UNCACHED } from "@/lib/api";
-import type { Category } from "@/lib/types";
+import type { Category, Feed } from "@/lib/types";
+import { Stack } from "@/components/HomeScenes";
 import { categoryDescription, categoryName } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
 
 export const dynamic = "force-dynamic";
+
+/** Must match feeds/builder.py FAMILY_CATEGORIES and BUSINESS_CATEGORIES. */
+const FAMILY = new Set(["adult-content", "gambling", "illegal-gambling", "illegal-drugs", "violence", "weapons", "hate-and-discrimination", "proxy-services"]);
 
 type Page = { category: string; items: { domain: string; primary?: boolean }[]; next_cursor: number | null };
 
@@ -47,32 +51,36 @@ export default async function CategoryPage({ params, searchParams }: {
     return <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>;
   }
   const base = publicApiUrl();
+  const feeds = await api<Feed[]>("/api/v1/feeds", 300).catch(() => [] as Feed[]);
+  const formats = ["txt", "hosts", "adblock", "rpz"].filter((ext) => feeds.some((f) => f.name === `${category.id}.${ext}`));
+  const sites = feeds.find((f) => f.name === `${category.id}.txt`)?.records;
+  const risk = category.kind === "risk";
+  const blocked = risk ? t("All four ready-made lists block these sites.", "Dört hazır listemiz de bu siteleri engeller.")
+    : FAMILY.has(category.id) ? t("The Family and Business lists block these sites.", "Aile ve İş yeri listelerimiz bu siteleri engeller.")
+    : category.id === "piracy" ? t("The Business list blocks these sites.", "İş yeri listemiz bu siteleri engeller.")
+    : t("None of the ready-made lists blocks these sites. Use the category's own list if you need to.", "Hazır listelerimizin hiçbiri bu siteleri engellemez. Gerekirse kategorinin kendi listesini kullanın.");
   return (
-    <>
-      <p><Link href="/categories">← {t("Categories", "Kategoriler")}</Link></p>
-      <h1>{categoryName(locale, category.id, category.name)}</h1>
-      <p className="muted">{categoryDescription(locale, category.id, category.description)}</p>
-      {category.kind === "risk" && <div className="notice error" role="note">
+    <div className="category">
+      <p><Link href="/categories">← {t("All categories", "Bütün kategoriler")}</Link></p>
+      <div className="category-head">
+        <Stack id={category.id} sites={sites ?? 0} color={risk ? "#C8352B" : undefined} seed={category.code * 7 + 1} />
+        <div><h1>{categoryName(locale, category.id, category.name)}</h1>
+          <p className="lead">{categoryDescription(locale, category.id, category.description)}</p></div>
+      </div>
+      {risk && <div className="notice error" role="note">
         {t("These addresses are dangerous: do not visit them. They are listed so that firewalls and DNS filters can block them.",
            "Bu adresler tehlikelidir, ziyaret etmeyin. Güvenlik duvarları ve DNS filtreleri engelleyebilsin diye listeleniyor.")}
       </div>}
-      <div className="row" style={{ fontSize: 14 }}>
-        {t("Download", "İndir")}: {["txt", "hosts", "rpz"].map((ext) => (
-          <a key={ext} href={`${base}/api/v1/feeds/${category!.id}.${ext}`}>{category!.id}.{ext}</a>
-        ))}
+      <div className="panel category-list">
+        <p>{sites !== undefined && <b>{t(`${sites.toLocaleString("en-GB")} sites`, `${sites.toLocaleString("tr-TR")} site`)}</b>} <span className="muted">{blocked}</span></p>
+        <p className="fmt-chips">{formats.map((ext) => <a key={ext} className="fmt" href={`${base}/api/v1/feeds/${category.id}.${ext}`}>{ext.toUpperCase()}</a>)}
+          <Link href="/feeds">{t("Compare the lists →", "Listeleri karşılaştırın →")}</Link></p>
       </div>
-      <h2>{t("Domains", "Alan adları")}</h2>
-      <div className="panel">
-        {page.items.length === 0 ? <p className="muted">{t("No published domains in this category yet.", "Bu kategoride henüz yayımlanmış alan adı yok.")}</p> : (
-          <table><tbody>
-            {page.items.map((d) => (
-              <tr key={d.domain}><td><Link href={`/domain/${d.domain}`}>{d.domain}</Link></td>
-                <td className="muted">{d.primary === undefined ? "" : d.primary ? t("primary", "ana") : t("secondary", "yan")}</td></tr>
-            ))}
-          </tbody></table>
-        )}
-      </div>
-      {page.next_cursor !== null && <p><Link href={`/categories/${id}?cursor=${page.next_cursor}`}>{t("Next page →", "Sonraki sayfa →")}</Link></p>}
-    </>
+      {page.items.length === 0 ? <p className="muted">{t("No published sites in this category yet.", "Bu kategoride henüz yayımlanmış site yok.")}</p> : (<>
+        <h2>{cursor ? t("More sites", "Diğer siteler") : t("The sites", "Siteler")}</h2>
+        <ul className="site-columns">{page.items.map((d) => (
+          <li key={d.domain}><Link href={`/domain/${d.domain}`}>{d.domain}</Link>{d.primary === false && <small className="muted"> {t("side category", "yan kategori")}</small>}</li>))}</ul></>)}
+      {page.next_cursor !== null && <p><Link className="button secondary" href={`/categories/${id}?cursor=${page.next_cursor}`}>{t("Next 100 →", "Sonraki 100 →")}</Link></p>}
+    </div>
   );
 }

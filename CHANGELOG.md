@@ -15,6 +15,10 @@ release may contain breaking changes.
   the admin panel, unchanged on phones. Text stays at 12 px or more.
 - Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the
   per-visitor limit at Cloudflare. It is 9 now.
+- **The radar** opens with the count and the daily chart, says whose name the sites use and what they do, and gives attacks
+  on phones a place of their own. **The categories** stand on boards by group with the number of sites in each, found by
+  name or description; a category's page says which ready-made lists block it. **Accuracy** starts with the answer: how
+  often the AI is right and who decides. **Changes** shows one row per site.
 - **One setup page.** `/setup` replaces the router, company and developer pages. The visitor picks who they are from a
   clothes rail, Mr Kostüm puts the clothes on, and only the steps that fit are shown, for the list they choose. New: a
   recipe that matches a DNS log with the threat list, and an invitation for internet providers. Every guide says whether

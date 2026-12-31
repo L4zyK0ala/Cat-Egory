@@ -13,7 +13,7 @@ type Change = { at: string; domain: string; kind: "category" | "threat_added" | 
 type Changes = { since: string; until: string; more: boolean; items: Change[] };
 
 const DAYS = 7;
-const SHOWN = 100;
+const SHOWN = 60;
 
 export async function generateMetadata(): Promise<Metadata> {
   const { t } = await getT();
@@ -39,6 +39,13 @@ export default async function ChangesPage() {
   // The latest changes, newest first. (Reversing the oldest-first feed showed only the oldest 1,000 of a busy week.)
   const items = data?.items ?? [];
 
+  // a site that got a category and two flags at once is one row
+  const sites: { at: string; domain: string; changes: Change[] }[] = [];
+  for (const c of items.slice(0, SHOWN)) {
+    const row = sites.find((x) => x.domain === c.domain && Date.parse(x.at) - Date.parse(c.at) < 3600_000);
+    if (row) row.changes.push(c); else sites.push({ at: c.at, domain: c.domain, changes: [c] });
+  }
+
   const event = (c: Change) => {
     if (c.kind === "category") {
       return c.old == null ? <><span className="badge ok">{t("New", "Yeni")}</span> {name(c.new)}</>
@@ -51,20 +58,20 @@ export default async function ChangesPage() {
 
   return (
     <div className="about">
-      <h1>{t("Changes", "Değişiklikler")}</h1>
-      <p className="lead">{t("Sites whose main category or threat status changed in the last 7 days. Filters and scripts can fetch only these changes instead of reloading whole lists.",
-                             "Son 7 günde ana kategorisi ya da tehdit durumu değişen siteler. Filtreler ve betikler tüm listeleri yeniden indirmek yerine yalnız bu değişiklikleri alabilir.")}</p>
+      <h1>{t("What changed lately?", "Son zamanda ne değişti?")}</h1>
+      <p className="lead">{t(`The newest ${SHOWN} changes of the last ${DAYS} days: new categories, corrected ones and threat flags.`,
+                             `Son ${DAYS} günün en yeni ${SHOWN} değişikliği: yeni kategoriler, düzeltilenler ve tehdit işaretleri.`)}</p>
 
       <div className="panel stack">
         {!data ? <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>
           : items.length === 0 ? <div className="notice">{t("Nothing changed in the last 7 days.", "Son 7 günde değişiklik yok.")}</div> : (<>
             <table>
               <thead><tr><th>{t("When", "Zaman")}</th><th>{t("Site", "Site")}</th><th>{t("Change", "Değişiklik")}</th></tr></thead>
-              <tbody>{items.slice(0, SHOWN).map((c) => (
-                <tr key={`${c.at}-${c.domain}-${c.kind}`}>
-                  <td className="muted when">{formatWhen(locale, c.at)}</td>
-                  <td className="mono"><Link href={`/domain/${c.domain}`}>{c.domain}</Link></td>
-                  <td>{event(c)}</td>
+              <tbody>{sites.map((s) => (
+                <tr key={`${s.at}-${s.domain}`}>
+                  <td className="muted when">{formatWhen(locale, s.at)}</td>
+                  <td className="mono"><Link href={`/domain/${s.domain}`}>{s.domain}</Link></td>
+                  <td>{s.changes.map((c, i) => <div key={i}>{event(c)}</div>)}</td>
                 </tr>))}
               </tbody>
             </table>
@@ -72,7 +79,7 @@ export default async function ChangesPage() {
           </>)}
       </div>
 
-      <h2>{t("Follow Changes Automatically", "Değişiklikleri otomatik izleyin")}</h2>
+      <h2>{t("Follow them with a program", "Bir programla izleyin")}</h2>
       <div className="panel stack">
         <p>{t("Ask for the changes since your last check, oldest first. Keep the until value of the answer and send it as since next time; while more is true, ask again straight away. Up to 30 days back.",
               "Son kontrolünüzden bu yana olan değişiklikleri eskiden yeniye isteyin. Cevaptaki until değerini saklayıp bir sonraki seferde since olarak gönderin. More true olduğu sürece hemen tekrar isteyin. En fazla 30 gün geriye gidilebilir.")}</p>

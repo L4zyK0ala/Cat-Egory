@@ -5,6 +5,7 @@ import type { Category, Feed, Stats } from "@/lib/types";
 import { Hooks, Rail, Shelf } from "@/components/HomeScenes";
 import Mascot from "@/components/Mascot";
 import SearchBox from "@/components/SearchBox";
+import WhoDecides from "@/components/WhoDecides";
 import { categoryName, formatWhen, intl } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
 import { NEWS } from "@/lib/news";
@@ -51,8 +52,7 @@ export default async function Home() {
 
   // who set the main category of the published domains
   const origin = accuracy?.published_by_origin ?? {};
-  const people = (origin.human ?? 0) + (origin.community ?? 0), rules = (origin.rule ?? 0) + (origin.source ?? 0);
-  const decided = (origin.ai ?? 0) + people + rules;
+  const decided = Object.values(origin).reduce((sum, v) => sum + v, 0);
   const checked = accuracy?.published_ai;
   const mobile = radar?.mobile;
 
@@ -132,15 +132,7 @@ export default async function Home() {
         <section className="band"><div className="wrap who">
           <div>
             <h2>{t("Who decides?", "Kim karar veriyor?")}</h2>
-            <div className="share" aria-hidden="true">
-              {([["ai", origin.ai ?? 0], ["people", people], ["rules", rules]] as const).map(([k, v]) => v > 0 && (
-                <span key={k} className={k} style={{ flexGrow: v }}>{v / decided >= 0.08 && pct(v / decided)}</span>))}
-            </div>
-            <ul className="share-key">
-              <li className="ai">{t(`The AI set it: ${pct((origin.ai ?? 0) / decided)}`, `Yapay zekâ belirledi: ${pct((origin.ai ?? 0) / decided)}`)}</li>
-              <li className="people">{t(`A person set or confirmed it: ${pct(people / decided)}`, `Bir kişi belirledi ya da onayladı: ${pct(people / decided)}`)}</li>
-              <li className="rules">{t(`A rule, such as names reserved for schools and public bodies: ${pct(rules / decided)}`, `Kural, ör. okul ve kamu kurumlarına ayrılmış adlar: ${pct(rules / decided)}`)}</li>
-            </ul>
+            <WhoDecides origins={origin} pct={pct} t={t} />
           </div>
           <dl className="who-rules">
             <div><dt>{t("Categories", "Kategoriler")}</dt>

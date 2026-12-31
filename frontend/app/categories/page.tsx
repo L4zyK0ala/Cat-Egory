@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "@/components/SiteLink";
 import { api } from "@/lib/api";
-import type { Category } from "@/lib/types";
+import type { Category, Feed } from "@/lib/types";
+import CategoryShelves from "@/components/CategoryShelves";
+import { Stack } from "@/components/HomeScenes";
 import { CatNap } from "@/components/CatScene";
 import { categoryDescription, categoryName } from "@/lib/i18n";
 import { getT } from "@/lib/locale";
@@ -14,39 +16,38 @@ export async function generateMetadata(): Promise<Metadata> {
            description: t("Every category in the open Cat-Egory taxonomy, with the sites in it and a DNS block list for each.", "Açık Cat-Egory kategori ağacındaki bütün kategoriler: içindeki siteler ve her biri için DNS engelleme listesi.") };
 }
 
+// the cap of the pages in a group; the most common categories keep the colour they have on the home page's shelf
+const COLOR: Record<string, string> = {
+  "group-business-technology": "#4F7387", "group-communication-social": "#D9A441", "group-entertainment": "#B98A5E", "group-education-information": "#5E7F4E",
+  "group-shopping-lifestyle": "#D9A441", "group-restricted-content": "#33415C", "group-web-infrastructure": "#858C97", "group-security-threats": "#C8352B",
+};
+
 export default async function Categories() {
   const { locale, t } = await getT();
-  let data: { taxonomy_version: string; items: Category[] } | null = null;
-  try {
-    data = await api("/api/v1/categories", 3600);
-  } catch {
-    data = null;
-  }
+  const [data, feeds] = await Promise.all([
+    api<{ taxonomy_version: string; items: Category[] }>("/api/v1/categories", 3600).catch(() => null),
+    api<Feed[]>("/api/v1/feeds", 300).catch(() => [] as Feed[])]);
   if (!data) return <div className="notice error">{t("The API is not reachable right now.", "API'ye şu an ulaşılamıyor.")}</div>;
-  const groups = data.items.filter((c) => c.is_group);
+  const sites = new Map(feeds.filter((f) => f.name.endsWith(".txt")).map((f) => [f.name.slice(0, -4), f.records]));  // what each list holds
+  const groups = data.items.filter((c) => c.is_group).map((g) => ({
+    id: g.id, name: categoryName(locale, g.id, g.name), risk: g.kind === "risk",
+    items: data.items.filter((c) => c.parent_id === g.id && !c.deprecated_in).map((c, i) => ({
+      id: c.id, name: categoryName(locale, c.id, c.name), description: categoryDescription(locale, c.id, c.description), sites: sites.get(c.id) ?? 0,
+      icon: <Stack id={c.id} sites={sites.get(c.id) ?? 0} color={COLOR[g.id]} seed={c.code * 7 + i + 1} /> })),
+  }));
   return (
     <>
       <div className="page-head">
         <div>
-          <h1>{t("Categories", "Kategoriler")}</h1>
-          <p className="muted">{t(`Taxonomy ${data.taxonomy_version}. Security threats are a separate risk classification.`,
-                                  `Taksonomi ${data.taxonomy_version}. Güvenlik tehditleri ayrı bir risk sınıflandırmasıdır.`)}</p>
+          <h1>{t("What is on the shelf?", "Rafta ne var?")}</h1>
+          <p className="lead">{t("Every site has one main category. The number beside a name says how many sites its list holds.",
+                                 "Her sitenin tek bir ana kategorisi var. Adın yanındaki sayı, listesindeki site sayısı.")}</p>
         </div>
         <CatNap />
       </div>
-      {groups.map((g) => (
-        <section key={g.id}>
-          <h2>{categoryName(locale, g.id, g.name)} {g.kind === "risk" && <span className="badge danger">risk</span>}</h2>
-          <div className="panel">
-            <table className="cat-table"><tbody>
-              {data!.items.filter((c) => c.parent_id === g.id && !c.deprecated_in).map((c) => (
-                <tr key={c.id}><td className="cat-name-cell"><Link href={`/categories/${c.id}`}>{categoryName(locale, c.id, c.name)}</Link></td>
-                  <td className="muted cat-desc">{categoryDescription(locale, c.id, c.description)}</td><td className="mono muted cat-slug">{c.id}</td></tr>
-              ))}
-            </tbody></table>
-          </div>
-        </section>
-      ))}
+      <CategoryShelves groups={groups} />
+      <p className="muted small">{t(`Taxonomy ${data.taxonomy_version}. A slug such as “e-commerce” is the category's name in the API and in the lists.`,
+                                    `Taksonomi ${data.taxonomy_version}. “e-commerce” gibi kısa adlar, kategorinin API'deki ve listelerdeki adıdır.`)}</p>
     </>
   );
 }
