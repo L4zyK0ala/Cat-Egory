@@ -5,6 +5,8 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+## [0.7.0] – 2026-12-31
+
 ### Feeds
 - **The ad and tracker lists decide on their own.** Deciding on outside names turned out to need evidence a person
   does not have at hand, so a pipeline now does it, up to 12 candidates an hour, three at a time. The crawler opens
@@ -69,7 +71,8 @@ release may contain breaking changes.
   measured on past decisions, now close those reviews every 15 minutes (`CATEGORY_QUEUE_DISTILL=true`, off by default;
   `backend.cli distill-queue` shows first what they would do); none of them sets a threat flag. The rest comes as a
   "Today" list of 50 cards, the riskiest first, and a "Bulk confirm" screen for the kinds people flag 99 % of the time,
-  with screenshots and an undo. The random checks behind the accuracy figure have their own tab. VirusTotal is asked a second time about new look-alikes, 48 hours after the first.
+  with screenshots and an undo. The random checks behind the accuracy figure have their own tab.
+  VirusTotal is asked a second time about new look-alikes, 48 hours after the first.
 - **A new frame for the admin panel.** Wide screens get a sidebar and use their whole width; phones get a bar at the
   bottom (the wrapped row of ten links took a third of the screen) with the other pages behind "Menu". Both show live
   counts of the work that waits, updated after each decision. **Ctrl/⌘ K** goes to any page, opens a domain's page or
@@ -103,6 +106,22 @@ release may contain breaking changes.
   API's page.
 
 ### Threats
+- **Attacks on phones are looked for in every scan.** Exploit kits for iPhones and Android phones are planted in ordinary
+  websites. Each scanned home page is searched for published traces of such kits, in its requests, scripts and frames
+  (never in links or readable text, so an article about a kit is no finding). A site with a trace is a victim: it gets no
+  threat flag, is on no list and is not named. The admin tab "Mobil tehditler" gives a person the text for its owner and
+  the mail to USOM, and daily scans show when it is clean. A week after the owner was told, a person may let the site's
+  page warn visitors while the trace is still there; the note goes away with the trace.
+- **New list `mobile-threats`** (the four list formats and CSV, CC0): confirmed threats whose page hands out an Android
+  app, and names a person confirmed as the attacker's own. Threat Radar shows how many sites had a trace, were told and
+  are clean again, without names. Both are off until `CATEGORY_MOBILE_THREATS_LIST=true`.
+- **New attacks are learned from published research.** Every six hours the worker reads the feeds of twelve security
+  teams that publish their own findings, and the lists of names they keep beside their articles. The hosts an article
+  marks as the attacker's become traces that every scan looks for. Code takes the names out and the model only picks
+  among them; popular sites and hosts many sites load are refused. An article can only make us look: nothing learned
+  this way enters a list by itself. `CATEGORY_THREAT_REPORTS=false` turns it off.
+- **Names that spread suddenly.** An outside name that several unrelated sites begin to load within two weeks is noted,
+  and waits for a person only when a threat list or our own records speak against it too.
 - **Lazer Pointer `page_proven_v6`.** People decided 219 of v5's positive verdicts: 200 right, 19 wrong (91 %,
   the gate needs 99 %). All 19 were someone's own login page (a repair shop's admin, a florist, a Webuzo mailbox, a
   German home-security app called HGS) whose host only its name made suspect, with no threat list behind it. On that
@@ -648,7 +667,8 @@ confidence policy, second opinion and human review, REST API, web UI and block l
 DNS RPZ), community reports and moderation, Docker Compose deployment with Prometheus, Grafana and backups, and
 the shadow-mode local classifier Yaş Mama.
 
-[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/L4zyK0ala/Cat-Egory/compare/v0.4.0...v0.4.1

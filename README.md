@@ -44,8 +44,8 @@ download, check and correct its data, and every label says where it came from.
 | **Open data**<br>Categories under CC BY 4.0, the threat list under CC0. | **AI first, people where it matters**<br>The AI sets most main categories. Unsure answers, look-alikes and threats go to a person. | **Every label has a source**<br>AI, reviewer, community or rule, recorded with its history. |
 
 > **Status: alpha.** The public instance runs at [cat-egory.org](https://cat-egory.org) on one machine, with real
-> crawling and real AI classification. On 4 December 2026 it knew about 72,000 domains, 19,700+ of them categorised
-> and 5,900+ checked by a person. Expect breaking changes.
+> crawling and real AI classification. On 31 December 2026 it knew about 110,000 domains, 57,900+ of them
+> categorised and 13,500+ of those verified. Expect breaking changes.
 
 ## Block lists
 
@@ -56,11 +56,18 @@ Add one of these to Pi-hole, AdGuard Home or any tool that reads a hosts file:
 | `security` | Every confirmed threat: phishing, scam, malware, look-alike domains and the other security categories | CC0 1.0 | `https://api.cat-egory.org/api/v1/feeds/profile-security.hosts` |
 | `family` | `security` plus adult content, gambling (licensed and illegal), drugs, violence, weapons, hate and proxies | CC BY 4.0 | `https://api.cat-egory.org/api/v1/feeds/profile-family.hosts` |
 | `business` | `family` plus piracy | CC BY 4.0 | `https://api.cat-egory.org/api/v1/feeds/profile-business.hosts` |
+| `dns` | Ads and trackers that Turkish sites load, plus `security` | CC0 1.0 | `https://api.cat-egory.org/api/v1/feeds/profile-dns.hosts` |
 
 Only a reviewer, Octryx page proof or the page-proof detector can put a domain on the threat part of these lists.
 No AI model can. The content categories in `family` and `business` are mostly set by the AI; the
 [accuracy page](https://cat-egory.org/accuracy) shows how often reviewers agree with it. The lists are rebuilt every
 hour and also come as `.txt`, `.adblock` and `.rpz` ([all lists](https://cat-egory.org/feeds)).
+
+The ad and tracker names in `dns` (also on their own: `tr-ads` and `tr-trackers`) are mostly decided by an AI model,
+but only when it is at least 90% sure and Turkish sites opened with the name blocked did not break. A tracker whose
+name is also a site people visit is blocked only on the hosts that sites load from it. A second
+model has to agree that visitors lose nothing, and every entry is tested again each month and comes off by itself when it
+fails. No person checks the entries one by one. [Every entry](https://cat-egory.org/feeds/adtech) shows its evidence.
 
 ## Contents
 
@@ -94,8 +101,9 @@ flowchart TD
   *streaming media* and *piracy* ([TAXONOMY.md](documentation/TAXONOMY.md)).
 - **Trust rules:** the AI never overrides a person. A threat flag comes only from a reviewer, the sister project
   Octryx when it proved an imitation on the page, or our page-proof detector, which only acts once people's
-  decisions have measured it. Outside threat lists only suggest candidates. A model's threat claim only opens a review. Pages that try
-  to instruct the model ("ignore previous instructions…") always go to a person ([THREATS.md](documentation/THREATS.md)).
+  decisions have measured it. Outside threat lists only suggest candidates. A model's threat claim never flags a site;
+  it only opens a review. Pages that try to instruct the model ("ignore previous instructions…") always go to a person
+  ([THREATS.md](documentation/THREATS.md)).
 - **Provenance:** every label records who or what set it. Third-party data keeps its own licence and is never
   relicensed; screenshots and HTML of other people's sites are never published.
 - **A safe crawler:** Chromium runs with its own sandbox in a container without capabilities, on a network whose
@@ -111,7 +119,8 @@ flowchart TD
   review; accuracy measured against people on a [public page](https://cat-egory.org/accuracy) (95 % interval).
   Answers publish from 0.80 confidence, 0.90 in sensitive ones (adult, gambling, piracy, banking, government…).
   Between 0.70 and those thresholds an answer publishes only when a second model agrees; otherwise a person decides.
-  The thresholds come from a calibration against people's decisions.
+  The thresholds come from a calibration against people's decisions. Where people have always confirmed one kind of
+  answer, a measured rule closes those reviews ([OPERATIONS.md](documentation/OPERATIONS.md), "Distilling the queue").
 - EVREN's guard model looks for adult content the AI did not name; every hit goes to a person.
 - Automatic re-scans: daily for threats, weekly for changed or unreachable sites, monthly otherwise. An unchanged
   page keeps its answer instead of asking the model again, and an unsure answer on the same page waits days to weeks
@@ -133,8 +142,12 @@ flowchart TD
   not a threat flag).
 - Phishing candidates from open lists, Turkish and worldwide brands alike: the exact reported page is scanned, and
   only what the page itself proves is flagged.
-- A page-proof detector (**Lazer Pointer**, rule `v5`): proves credential theft, card forms, Turkish banking/cargo/HGS
+- A page-proof detector (**Lazer Pointer**, rule `v7`): proves credential theft, card forms, Turkish banking/cargo/HGS
   lures, crypto seed-phrase traps, ClickFix commands and fake investment pages directly on the rendered page.
+- Attacks on phones: every scanned home page is searched for traces of exploit kits planted in ordinary sites. Those
+  sites are victims: their owners and USOM are told, and they get no threat flag and are on no list. The attackers' own names and
+  confirmed threats that hand out Android apps form the `mobile-threats` list (CC0). New traces are learned from what
+  twelve security teams publish ([THREATS.md](documentation/THREATS.md#attacks-on-phones)).
 - Public [Threat Radar](https://cat-egory.org/radar) dashboard with daily trends, most impersonated brands, abused
   extensions and `.tr` statistics, plus **RSS 2.0** (`threats.rss`) and **MISP** (`misp/manifest.json`) threat feeds
   under CC0 1.0.
@@ -148,7 +161,7 @@ flowchart TD
 
 - Public REST API: domain, URL, history, categories, stats, Threat Radar, bulk lookup and a change feed.
 - Block lists in TXT, hosts, AdGuard / uBlock, DNS RPZ, CSV and JSON, with ready-made profiles (`security`, `family`,
-  `business`), diffs between versions, a multi-architecture `cat-egory-dns` container image on GHCR (`amd64` / `arm64`),
+  `business`, `dns`), diffs between versions, a multi-architecture `cat-egory-dns` container image on GHCR (`amd64` / `arm64`),
   and setup guides for BIND, Unbound, PowerDNS, Windows DNS, FortiGate, Palo Alto, Sophos, MikroTik and Squid. A
   [custom list builder](https://cat-egory.org/feeds) makes a list from any categories; the lists are also listed on
   [FilterLists](https://filterlists.com/lists/2902).
@@ -315,6 +328,13 @@ herhangi bir API de kullanılabilir: OpenAI ya da Ollama, vLLM, LM Studio ile ke
   oltalama adresleri tek tek taranır. Tehdit işaretini yalnızca bir insan, taklidi sayfada kanıtlayan kardeş proje
   Octryx ya da insan kararlarıyla ölçülmüş sayfa dedektörü koyar. Dış listeler yalnızca aday önerir. İşaretli sitelerin
   sayfasında ziyaretçiye açık bir "Bu siteye girmeyin" uyarısı çıkar.
+- **Reklam ve izleyici listeleri:** Türk sitelerinin yüklediği reklam ve izleyici adları (`tr-ads`, `tr-trackers`,
+  tehditlerle birlikte `profile-dns`). Kararların çoğunu yapay zekâ verir; ad ancak model emin olduğunda ve o ad
+  engellenince denenen siteler bozulmadığında listeye girer. İkinci bir modelin de onaylaması gerekir; kayıtlar her ay
+  yeniden denenir. Tek tek bir insan kontrol etmez.
+- **Telefonlara yönelik saldırılar:** Taranan her ana sayfada, sıradan sitelere yerleştirilen exploit kitlerinin izi
+  aranır. Bu siteler mağdurdur: sahiplerine ve USOM'a haber verilir, tehdit işareti almaz ve listeye girmezler. Saldırganların
+  kendi adresleri ile Android uygulaması dağıtan doğrulanmış tehditler `mobile-threats` listesindedir.
 - **Kullanım:** Router'lar için hazır güvenlik ve aile profilleri, toplu sorgu, geliştirici anahtarları ve insan
   kontrolüyle ölçülen bir [doğruluk sayfası](https://cat-egory.org/accuracy) vardır.
 - **Güvenlik:** Yönetim paneli internete açılmaz ve iki aşamalı doğrulama (TOTP) ister; yedekler şifreli olarak

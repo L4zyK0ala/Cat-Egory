@@ -224,6 +224,32 @@ Settings (worker; the admin API gets the sender and recipient only, never the ke
 (e.g. `Cat-Egory <ihbar@cat-egory.org>`, its domain verified in Resend), `CATEGORY_RESEND_API_KEY`,
 `CATEGORY_USOM_MAIL_TO` (default `ihbar@siberguvenlik.gov.tr`), `CATEGORY_USOM_MAIL_REPLY_TO`.
 
+## Attacks on phones
+
+Exploit kits for iPhones and Android phones are planted in ordinary websites, so the site that shows one is a victim,
+not the attacker. `threats/mobile.py` keeps the two apart (admin tab "Mobil tehditler", `mobile_sightings`):
+
+| Kind | What it is | What becomes of it |
+|---|---|---|
+| `trace` | a scanned page shows a published sign of a kit | no threat record, on no list, not named in our figures; a person tells the owner and USOM, or calls it a false alarm. Scanned daily; closes by itself when the sign has been gone for 3 days |
+| `app` | a page already confirmed as a threat links to an Android app | on the `mobile-threats` list while the threat record is active |
+| `attacker` | a name a person confirmed as the attacker's own | an ordinary malware record, and on the `mobile-threats` list |
+
+- **Traces** (`threats/mobile_traces.yaml`; an operator's own go to `threats/private/`, outside the repository) match a
+  page's requests, scripts and frames, never its links or readable text. The crawler is a desktop browser: code that only
+  phones receive stays unseen, so a site without a trace is not proven clean.
+- **Learned from research** (`threats/reports.py`, `category.threats.read_reports`): every six hours the feeds in
+  `threats/research_feeds.yaml` are read. Candidates are only names the author defanged (`evil[.]example`), taken out by
+  code, and the lists the publisher keeps in its own GitHub accounts. The model picks from them and cannot add one.
+  Popular and official sites, whole hosting names and hosts many scanned sites load are refused. A match opens a card for
+  a person like any trace. The article's text is not stored. `CATEGORY_THREAT_REPORTS=false` turns it off.
+- **Spreading names** (`category.threats.mobile_spreading`, daily): an outside name that at least 3 unrelated sites began
+  to load within 14 days. It waits for a person only when a threat list or our own records speak against it as well.
+- **Visitor warning:** seven days after the owner was told (`mobile_warn_after_days`), a person may let the site's page
+  warn visitors, when two traces are still there (`phone_attack_trace_since` in the API). It ends with the traces.
+- **Publishing** the list and the figures on Threat Radar is off until `CATEGORY_MOBILE_THREATS_LIST=true` (in `.env`,
+  then `make up`).
+
 ## Roadmap
 
 **Step 1 (done, 2026-11-09):** URL-scoped records; public visibility rule in one place; admin API; disputes

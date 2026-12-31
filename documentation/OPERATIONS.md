@@ -128,6 +128,8 @@ $DC exec api python -m backend.cli retry-infra-failures --yes
 | `category.classify.community_opinions` | 15 min | the model's opinion on up to 10 pending category submissions, for the moderator |
 | `category.threats.sgb_check` | 1 h | up to 30 threat domains checked against the national SGB/USOM list (internal; `THREATS.md`) |
 | `category.threats.virustotal_check` | 15 min | up to 4 threat domains looked up on VirusTotal; off without `CATEGORY_VIRUSTOTAL_API_KEY` (internal; `THREATS.md`) |
+| `category.threats.read_reports` | 6 h | reads new articles of the security teams in `threats/research_feeds.yaml` and learns the hosts to look for (`THREATS.md`, "Attacks on phones") |
+| `category.threats.mobile_spreading` | daily | outside names that several unrelated sites suddenly load |
 | `category.maintenance.distill_queue` | 15 min | closes the open reviews a measured rule answers; off without `CATEGORY_QUEUE_DISTILL=true` ("Distilling the queue") |
 | `ct-watch` (service, not Celery) | continuous | certificate names → brand look-alikes → priority-3 scans |
 | `category.maintenance.provider_health` | 5 min | configuration-level AI provider check (no paid call) |
