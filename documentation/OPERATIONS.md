@@ -493,20 +493,23 @@ over it at any time, and then it leaves the name alone.
 one month's figures, defined as the KPI report of 2026-11-20 asks: unique domains apart from events, stocks apart
 from monthly flows, and every rate with its numerator and denominator.
 
-| Card | What it shows | How it is counted |
-|---|---|---|
-| Cover | known, discovered this month, newly categorized, new threat domains | unique registrable domains |
-| Discovery | known → successfully scanned this month → published → checked by a person | stock at the snapshot except "scanned" (whole-site scans finished in the month); not a funnel of subsets |
-| .tr categories | main category of published .tr domains | at the snapshot |
-| Threats | new threat domains by type, the number of labels, candidates opened → decided → confirmed, imitated brands, endings | a domain once per type; candidates are review tasks a person decides |
-| Proof on the page | pages the page-proof detector judged and those with proof; campaigns (groups of the month's own threats linked by page text, origin IP or dedicated name servers, `threats/campaigns.py` `campaign_groups`), the domains in them and the largest | distinct scans; a campaign is a connected group, so a domain is in one only |
-| AI quality | published answers a reviewer kept (random sample, Wilson 95 %), hard cases right first time; answered without the AI (Yaş Mama's cascade answers, re-scans of unchanged pages that kept their answer) and their share; the AI's own answers and their valid format, failed calls apart | the month's sample when it has 20 or more, else all months (said on the card); "valid" is format, not correctness; unanswered = `provider_error` (the daily token limit, timeouts) |
-| Crawler | unique domains scanned, technical success, policy refusals, retries recovered, domains per day | succeeded ÷ (succeeded + technical errors); robots.txt, policy refusals and `page_crashed` (a page that crashed the browser) apart |
-| Feeds and API | block-list download requests by format, site and API lookups, Cat-Egory Guard browsers a day | requests, not installations or users; Guard: the extension's syncs (`guard-<profile>.json` in `feed_downloads_daily`) kept apart, distinct callers a day averaged over the days with any |
+The tab draws six 1080×1350 cards, one idea on each, in Turkish or English (`frontend/components/InfographicCards.tsx`;
+the dressed cat is `CostumedCat.tsx`, apart from the site's own cats). It saves them as PNG in the browser, one by one
+or together, and writes a post text that says the AI's share first. Cards can be left out; one whose number is missing
+that month is not offered.
 
-Every card carries a footnote: its definition, the period, when it was made and the source. Not measured (so not
-shown): the delay from a certificate log entry to our detection, and API response times. The tab draws the cards at
-1080×1350 in Turkish or English, saves each as PNG in the browser, and writes a post text; cards can be left out.
+| Card | What it says | How it is counted |
+|---|---|---|
+| The month | websites with a published category, and how many got their first one this month | unique registrable domains, at the snapshot |
+| Illegal gambling | how many of every 100 published websites | of `totals.listed`: published, confirmed threats left out. Mirrors are searched for on purpose, and the card says that this is not the share of the whole internet |
+| Threats | new threat sites and the five brands named most | confirmed by a person, the page detector or Octryx (`own_domains`) |
+| Copies | the most names behind one page | threats of the month whose last scan has word for word the same text (`threats/campaigns.py` `clone_groups`): one per registrable name, error pages and texts that harmless sites show as well left out. A shared server or name server does not count |
+| .tr websites | the five largest categories | of `totals.tr_listed` |
+| Who decides | the share a person checked, and where the lists can be used | `verified` ÷ `published` |
+
+The endpoint also returns figures no card shows: the discovery funnel, the review flow, AI quality with its Wilson
+interval, the crawler, and usage (downloads and lookups are requests, not users). Not measured: the delay from a
+certificate log entry to our detection, and API response times.
 
 Only what is published anyway goes in: never a looked-up name, the national (USOM) list or VirusTotal answers.
 The site address printed on the cards is `CATEGORY_PUBLIC_SITE_URL` (also passed to the admin UI).

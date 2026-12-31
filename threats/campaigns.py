@@ -14,11 +14,12 @@ import ipaddress
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import distinct, exists, func, select
 from sqlalchemy.orm import Session
 
-from classification.engine import OWN_THREAT_SOURCES
+from classification.engine import OWN_THREAT_SOURCES, SHARED_HOSTING
 from database.models import DataSource, DetectorVerdict, Domain, ScanResult, ThreatIntelligence
+from database.publication import PUBLISHED_STATUSES
 from threats.records import domain_scoped
 from threats.usom import brand_of, defang
 
@@ -46,6 +47,18 @@ _SHARED_IP_NETS = tuple(
         "143.204.0.0/16",    # CloudFront
         "2606:4700::/32",    # Cloudflare IPv6
         "2a04:4e42::/32",    # Fastly IPv6
+        # seen joining unrelated threats on 2026-12-31: site builders, free hosting and domain parking
+        "64.29.17.0/24",     # Vercel
+        "216.198.79.0/24",   # Vercel
+        "35.157.26.135/32",  # Netlify
+        "63.176.8.218/32",   # Netlify
+        "2a05:d014:58f:6200::/56",  # Netlify IPv6
+        "31.43.160.0/23",    # Framer
+        "23.227.38.0/24",    # Shopify
+        "3.33.128.0/17",     # AWS Global Accelerator (parking pages, site builders)
+        "15.197.128.0/17",   # AWS Global Accelerator
+        "199.191.50.0/24",   # domain parking
+        "208.91.196.0/23",   # domain parking
     )
 )
 
@@ -76,6 +89,9 @@ _SHARED_NS_SUBSTRINGS = (
     "natrohost.com",
     "guzel.net.tr",
     "isimtescil.net",
+    "guzelhosting.com",
+    "ztomy.com",  # domain parking
+    "klczy.com",  # domain parking
 )
 
 
@@ -154,32 +170,37 @@ def _own_threats(session: Session, since: datetime, until: datetime | None = Non
     ).all()
 
 
-def campaign_groups(session: Session, since: datetime, until: datetime, *, min_size: int = 2) -> list[set[int]]:
-    """The threats first seen in [since, until) merged into separate groups: two domains are in one group when
-    any chain of shared page text, origin IP or dedicated name servers links them (``threat_campaigns`` lists each
-    shared key apart, so one domain can appear in several). Largest first; for counts such as the infographic's."""
+def clone_groups(session: Session, since: datetime, until: datetime) -> list[set[str]]:
+    """Names of the threats first seen in [since, until) whose pages show word for word the same text (numbers aside),
+    one set per text, largest first; for the infographic, which says so in public.
+
+    Only the text counts. A shared address or name server does not: until 2026-12-31 such links were chained as well, and
+    the "network" of 224 sites that came out hung together by the addresses of Netlify and Vercel. Subdomains of one
+    registrable name are one site, except on shared hosting. Left out: error pages, and a text that at least as many
+    published harmless sites show (a parking page, a provider's notice)."""
     dids = {r[0] for r in _own_threats(session, since, until)}
     if not dids:
         return []
-    parent = {d: d for d in dids}
-
-    def root(d: int) -> int:
-        while parent[d] != d:
-            parent[d] = parent[parent[d]]
-            d = parent[d]
-        return d
-
-    clusters: dict[tuple[str, str], list[int]] = {}
-    for did, scan in _latest_scans(session, dids).items():
-        for pk in _pivot_keys(scan):
-            clusters.setdefault(pk, []).append(did)
-    for members in clusters.values():
-        for other in members[1:]:
-            parent[root(other)] = root(members[0])
-    groups: dict[int, set[int]] = {}
-    for d in dids:
-        groups.setdefault(root(d), set()).add(d)
-    return sorted((g for g in groups.values() if len(g) >= min_size), key=len, reverse=True)
+    latest = (select(func.max(ScanResult.id)).where(ScanResult.domain_id.in_(dids), ScanResult.url_id.is_(None))
+              .group_by(ScanResult.domain_id))
+    groups: dict[str, set[str]] = {}
+    for text, name, registrable in session.execute(
+            select(ScanResult.content_fingerprint, Domain.normalized_domain, Domain.registrable_domain)
+            .join(Domain, Domain.id == ScanResult.domain_id)
+            .where(ScanResult.id.in_(latest), ScanResult.content_fingerprint.is_not(None),
+                   func.coalesce(ScanResult.http_status, 200) < 400)):
+        groups.setdefault(text, set()).add(name if registrable in SHARED_HOSTING else registrable)
+    groups = {text: names for text, names in groups.items() if len(names) > 1}
+    if not groups:
+        return []
+    flagged = exists().where(ThreatIntelligence.domain_id == Domain.id, ThreatIntelligence.is_active)
+    harmless = dict(session.execute(
+        select(ScanResult.content_fingerprint, func.count(distinct(Domain.registrable_domain)))
+        .join(Domain, Domain.id == ScanResult.domain_id)
+        .where(ScanResult.content_fingerprint.in_(groups), ScanResult.url_id.is_(None),
+               Domain.classification_status.in_(PUBLISHED_STATUSES), ~flagged)
+        .group_by(ScanResult.content_fingerprint)).all())
+    return sorted((names for text, names in groups.items() if harmless.get(text, 0) < len(names)), key=len, reverse=True)
 
 
 def threat_campaigns(

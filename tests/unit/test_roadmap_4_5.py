@@ -40,6 +40,8 @@ def test_campaign_shared_ip_and_ns_filtering() -> None:
     # Shared CDN / private IPs excluded
     assert is_shared_ip("104.21.10.5") is True
     assert is_shared_ip("151.101.1.69") is True
+    assert is_shared_ip("216.198.79.131") is True  # Vercel
+    assert is_shared_ip("2a05:d014:58f:6200::258") is True  # Netlify
     assert is_shared_ip("127.0.0.1") is True
     assert is_shared_ip("10.0.0.5") is True
     # Dedicated public origin IP allowed

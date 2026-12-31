@@ -4,6 +4,10 @@ from __future__ import annotations
 import pytest
 
 from ai_providers import quota
+from common.config import Settings
+
+# The defaults, whatever a local .env says: it holds the operator's switches and keys.
+Settings.model_config["env_file"] = None
 
 
 @pytest.fixture(autouse=True)

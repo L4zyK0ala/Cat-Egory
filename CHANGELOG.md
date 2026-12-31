@@ -5,6 +5,20 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Admin
+- **The monthly infographic is redrawn.** Six cards with one idea each replace eight cards of tables: the shelf of
+  published sites, illegal gambling in every 100 websites, the brands on the bait, one page behind many names, the .tr
+  street, and who decides. Turkish and English, saved as PNG one by one or together. The post text says the AI's share
+  first.
+- **"Campaigns" no longer count a shared server.** The old card chained any two threats that shared an address or name
+  servers. On 2026-12-31 its largest "network" had 224 sites, held together by the shared addresses of Netlify and
+  Vercel. The new card counts only threats whose pages have word for word the same text. The addresses of Netlify,
+  Vercel, Framer, Shopify, AWS Global Accelerator and two parking services no longer link threats in the campaigns tab
+  and on review cards either.
+
+### Operations
+- The tests no longer read a local `.env`: switches turned on for the live instance made four of them fail.
+
 ## [0.7.0] – 2026-12-31
 
 ### Feeds

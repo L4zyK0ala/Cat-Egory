@@ -57,6 +57,8 @@ class Count(BaseModel):
 
 class Totals(BaseModel):
     published: int       # published at the end of the month (classified or verified now, first seen by then)
+    listed: int          # of those, without the confirmed threats: what the category lists hold ("categories" adds up to it)
+    tr_listed: int       # the same for .tr names
     new_published: int   # of those, given their first main category during the month
     verified: int        # published and checked by a person
     tr_published: int    # published .tr names
@@ -71,9 +73,9 @@ class Threats(BaseModel):
     suffixes: list[Count]
     detector_pages: int = 0     # scanned pages our page-proof detector judged in the month (threats/detector.py)
     detector_positive: int = 0  # of those, pages it found proof of a threat on
-    campaigns: int = 0          # groups of 2+ of the month's own threats sharing page text, origin IP or name servers
-    campaign_domains: int = 0   # threat domains in those groups
-    largest_campaign: int = 0
+    clones: int = 0             # the month's own threats whose page has word for word the text of another's
+    clone_groups: int = 0       # different texts among them (threats/campaigns.py clone_groups)
+    largest_clone: int = 0      # names behind the most copied one
 
 
 class Demand(BaseModel):
@@ -213,13 +215,15 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
                                                     == ClassificationStatus.VERIFIED)) or 0,
         tr_published=session.scalar(select(count).where(*published, tr)) or 0,
         categories_used=session.scalar(select(func.count(func.distinct(Domain.primary_category_id)))
-                                       .where(*published)) or 0)
+                                       .where(*published)) or 0,
+        listed=0, tr_listed=0)  # set below
     # Content-category charts follow the same rule as /api/v1/stats and feeds: confirmed threats leave content lists.
     by_category = (select(Domain.primary_category_id, count)
                    .where(listed(), Domain.first_seen < end, Domain.primary_category_id.is_not(None))
                    .group_by(Domain.primary_category_id))
     categories = _top(session.execute(by_category).all())
     tr_categories = _top(session.execute(by_category.where(tr)).all())
+    totals.listed, totals.tr_listed = (sum(c.count for c in x) for x in (categories, tr_categories))
 
     rows = session.execute(
         select(ThreatIntelligence.domain_id, ThreatIntelligence.threat_type, DataSource.slug)
@@ -249,9 +253,9 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
         if brand := brand_of(name, claimed.get(i), types=types_by_domain.get(i, ())):
             brands[brand] = brands.get(brand, 0) + 1
         suffixes["." + suffix] = suffixes.get("." + suffix, 0) + 1
-    from threats.campaigns import campaign_groups
+    from threats.campaigns import clone_groups
 
-    groups = campaign_groups(session, start, end)
+    groups = clone_groups(session, start, end)
     judged = (DetectorVerdict.created_at >= start, DetectorVerdict.created_at < end,
               DetectorVerdict.scan_result_id.is_not(None))
     threats = Threats(
@@ -259,8 +263,8 @@ def infographic(month: str | None = Query(None, description="YYYY-MM (Türkiye t
                                       .where(*judged)) or 0,
         detector_positive=session.scalar(select(func.count(func.distinct(DetectorVerdict.scan_result_id)))
                                          .where(*judged, DetectorVerdict.positive)) or 0,
-        campaigns=len(groups), campaign_domains=sum(len(g) for g in groups),
-        largest_campaign=len(groups[0]) if groups else 0,
+        clones=len(set().union(*groups)), clone_groups=len(groups),
+        largest_clone=len(groups[0]) if groups else 0,
         new_domains=len(hit),
         own_domains=len({r.domain_id for r in rows if r.slug in OWN_SOURCES}),
         by_type=_top(((k, len(v)) for k, v in by_type.items()), limit=len(by_type) or 1),

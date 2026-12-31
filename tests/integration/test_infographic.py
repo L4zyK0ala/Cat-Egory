@@ -65,7 +65,8 @@ def test_a_month_of_numbers(engine, clean, client, admin):
     j = r.json()
     assert j["month"] == "2026-10" and j["complete"] is True
     assert j["start"].startswith("2026-09-30T21:00")  # Türkiye midnight
-    assert j["totals"] == {"published": 4, "new_published": 3, "verified": 1, "tr_published": 2, "categories_used": 3}
+    assert j["totals"] == {"published": 4, "new_published": 3, "verified": 1, "tr_published": 2, "categories_used": 3,
+                           "listed": 3, "tr_listed": 2}
     assert j["categories"] == [{"key": "news", "count": 2}, {"key": "gaming", "count": 1}]  # flagged domain excluded
     assert {c["key"] for c in j["tr_categories"]} == {"news", "gaming"}
     t = j["threats"]
@@ -243,12 +244,50 @@ def test_what_spared_the_ai_and_what_the_detector_and_guard_did(engine, clean, c
     assert ai["models"] == ["evren-model"]  # the local classifier is not an AI model, a failed call names none
     th = j["threats"]
     assert (th["detector_pages"], th["detector_positive"]) == (3, 2)
-    assert (th["campaigns"], th["campaign_domains"], th["largest_campaign"]) == (1, 2, 2)
+    assert (th["clones"], th["clone_groups"], th["largest_clone"]) == (0, 0, 0)  # two subdomains of one name: one site
     c = j["crawler"]
     assert (c["failed"], c["blocked"], c["page_crashed"]) == (1, 1, 1)  # the crash is the page's, not ours
     u = j["usage"]
     assert (u["feed_downloads"], u["guard_requests"], u["guard_browsers"]) == (4, 132, 5)  # (3 + 1 + 6) / 2 days
     assert {f["key"] for f in u["formats"]} == {"txt"} and j["demand"]["feed_downloads"] == 4
+
+
+def test_clones_are_the_same_text_on_separate_names(engine, clean, client, admin):
+    """A card says in public how many threat sites show one page: the same text counts, a shared server does not."""
+    from classification.engine import REVIEW_SOURCE
+    from database.models import ScanResult
+    from tests.integration.test_classification import make_scan
+
+    def site(name, text, *, ips=(), http=200, threat=True, status=None):
+        scan = make_scan(engine, name)
+        with Session(engine) as s, s.begin():
+            row = s.get(ScanResult, scan)
+            row.content_fingerprint, row.resolved_ips, row.http_status = text, list(ips), http
+            d = s.get(Domain, row.domain_id)
+            d.first_seen = EARLIER
+            if threat:
+                record_threats(s, d, ["scam"], source_slug=REVIEW_SOURCE)
+            if status:
+                d.classification_status = status
+
+    for name in ("example-panel-one.net", "www.example-panel-one.net", "example-panel-two.net", "example-panel-three.net",
+                 "kit-a.framer.website", "kit-b.framer.website"):  # the last two: two customers of one platform
+        site(name, "panel" if name.count("panel") else "kit")
+    for i in range(3):
+        site(f"example-neighbour-{i}.net", f"own text {i}", ips=["198.51.100.7"])  # one server, three pages
+        site(f"example-gone-{i}.net", "not found", http=404)
+    for i in range(2):
+        site(f"example-parked-{i}.net", "this name is for sale")
+        site(f"example-honest-{i}.net", "this name is for sale", threat=False, status=ClassificationStatus.CLASSIFIED)
+    site("example-later.net", "panel")
+    with Session(engine) as s, s.begin():
+        s.execute(update(ThreatIntelligence).values(first_seen=OCTOBER))
+        later = s.scalar(select(Domain.id).where(Domain.normalized_domain == "example-later.net"))
+        s.execute(update(ThreatIntelligence).where(ThreatIntelligence.domain_id == later)
+                  .values(first_seen=datetime(2026, 11, 5, tzinfo=UTC)))
+
+    th = client.get("/api/v1/admin/infographic", headers=admin, params={"month": "2026-10"}).json()["threats"]
+    assert (th["clones"], th["clone_groups"], th["largest_clone"]) == (5, 2, 3)
 
 
 def test_guard_and_custom_lists_are_counted(engine, clean, client, fake_redis):
