@@ -18,6 +18,8 @@ release may contain breaking changes.
   stand beside the text instead of above the content, and `/categories` starts with links to its groups.
 - **The moderator has a name.** Labels say "Confirmed by Ahmet" instead of "a reviewer" or "a person", and "who decides"
   counts the 68 sites settled by visitors' reports apart. Turkish text writes "zeka".
+- **Phones get their own drawings.** The network on `/setup` was cut off at both sides; on a phone the internet now stands above
+  it and every label is in the picture. The hooks on the home page show all five names instead of three.
 - The suggestion form has labels and says what really happens to a suggestion; the file button of the bulk lookup speaks the
   page's language and no longer sticks out on phones.
 - Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the

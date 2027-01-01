@@ -8,12 +8,13 @@
 .stage .clothes-rail a[aria-current] b { color: var(--red); text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
 /* low enough for the choices under it to be in the first screen; the floor runs on at both sides */
 .setup-scene { display: block; width: 100%; height: clamp(11.5rem, 27vh, 21.5rem); overflow: visible; }
+.setup-scene.narrow { display: none; height: auto; }
 .setup-scene .floor { fill: var(--sand); }
 .setup-scene text { font: 600 21px var(--sans); fill: var(--text); }
 .setup-scene .cable { fill: none; stroke: #8A7363; stroke-width: 5; stroke-linecap: round; }
 .setup-scene .dot { offset-rotate: 0deg; animation: travel 5s linear infinite; }
-.setup-scene .good { fill: #2F7D4F; offset-path: path("M250 246H716C770 246 780 104 846 104"); }
-.setup-scene .bad { fill: #C8352B; offset-path: path("M250 246H664"); animation-duration: 3.4s; animation-delay: 1s; }
+.setup-scene .good { fill: #2F7D4F; }
+.setup-scene .bad { fill: #C8352B; animation-duration: 3.4s; animation-delay: 1s; }
 @keyframes travel { 0% { offset-distance: 0%; opacity: 0; } 8% { opacity: 1; } 92% { opacity: 1; } 100% { offset-distance: 100%; opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .setup-scene .dot { animation: none; offset-distance: 55%; } }
 /* by night the wall behind the scene stays light enough for the dark outlines */
@@ -46,5 +47,9 @@
 .setup-foot { margin-top: 1.25rem; }
 @media (max-width: 859px) {
   .setup-work { grid-template-columns: minmax(0, 1fr); gap: 1.75rem; } .setup-menu { position: static; }
-  .stage { overflow: hidden; } .setup-scene { width: 150%; height: auto; margin-left: -27%; } .setup-scene text { font-size: 25px; }
+  .stage { overflow: hidden; } .setup-scene { height: auto; } .setup-scene text { font-size: 24px; }
+}
+/* a phone gets its own drawing: all of it in the picture, and words large enough to read */
+@media (max-width: 640px) {
+  .setup-scene.wide { display: none; } .setup-scene.narrow { display: block; } .setup-scene.narrow text { font-size: 20px; }
 }

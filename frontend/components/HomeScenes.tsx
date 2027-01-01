@@ -103,29 +103,28 @@ export function Rail({ items }: { items: { wear: Outfit; href: string; name: str
 
 // ------------------------------------------------------------------------------------------------ hooks
 
-function Sea({ brands, step, width, className, n, word, label }: { brands: Count[]; step: number; width: number; className: string;
-  n: (v: number) => string; word: (v: number) => string; label?: string }): ReactNode {
-  const top = brands[0].count, low = brands[brands.length - 1].count;
-  const left = width / 2 - ((brands.length - 1) * step) / 2;
-  const hook = "M0 12v130a25 25 0 0 1-50 0v-13l13 13";
+const WATER = `M-1120 78q28-16 56 0${"t56 0".repeat(60)}`;
+const HOOK = "M0 12v130a25 25 0 0 1-50 0v-13l13 13";
+
+/** ``places``: where each name hangs, [x, y], in the order of ``brands`` (the most imitated first). */
+function Sea({ brands, places, width, height, className, n, word, label }: { brands: Count[]; places: [number, number][]; width: number; height: number;
+  className: string; n: (v: number) => string; word: (v: number) => string; label: string }): ReactNode {
   return (
-    <svg className={`hooks ${className}`} viewBox={`0 0 ${width} 350`} role="img" aria-label={label}>
-      <path className="water" d={`M-1120 78q28-16 56 0${"t56 0".repeat(60)}V360H-1120z`} />
-      <path {...D} className="wave" d={`M-1120 78q28-16 56 0${"t56 0".repeat(60)}`} />
-      {brands.map((b, i) => {
-        const x = left + i * step, y = 72 + (top === low ? 0.5 : (b.count - low) / (top - low)) * 105;
+    <svg className={`hooks ${className}`} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
+      <path className="water" d={`${WATER}V${height + 10}H-1120z`} />
+      <path {...D} className="wave" d={WATER} />
+      {places.map(([x, y], i) => <path key={brands[i].key} className="string" d={`M${x} 0V${y}`} strokeWidth="3.5" />)}
+      {places.map(([x, y], i) => {
+        const b = brands[i];
         return (
-          <g key={b.key}>
-            <path className="string" d={`M${x} 0V${y}`} strokeWidth="3.5" />
-            <g transform={`translate(${x} ${y})`}>
-              <circle {...D} cy="3" r="8" fill={GOLD} />
-              <path {...D} strokeWidth="11" d={hook} /><path {...D} stroke="#AEB6C2" strokeWidth="4.5" d={hook} />
-              <g transform={`rotate(${[-3, 2, -2, 3, -2][i]})`}>
-                <rect {...D} fill={PAPER} x="-76" y="28" width="152" height="82" rx="9" />
-                <path {...D} fill={[GREEN, TEAL, INK, RED, GOLD][i]} d="M-76 37a9 9 0 0 1 9-9H67a9 9 0 0 1 9 9v8H-76z" />
-                <text className="brand-name" y="74" textAnchor="middle" fontSize={Math.min(25, 136 / (b.key.length * 0.6))} fill={K}>{b.key}</text>
-                <text y="98" textAnchor="middle" fontSize="17" fill="#5C4A42">{`${n(b.count)} ${word(b.count)}`}</text>
-              </g>
+          <g key={b.key} transform={`translate(${x} ${y})`}>
+            <circle {...D} cy="3" r="8" fill={GOLD} />
+            <path {...D} strokeWidth="11" d={HOOK} /><path {...D} stroke="#AEB6C2" strokeWidth="4.5" d={HOOK} />
+            <g transform={`rotate(${[-3, 2, -2, 3, -2][i]})`}>
+              <rect {...D} fill={PAPER} x="-76" y="28" width="152" height="82" rx="9" />
+              <path {...D} fill={[GREEN, TEAL, INK, RED, GOLD][i]} d="M-76 37a9 9 0 0 1 9-9H67a9 9 0 0 1 9 9v8H-76z" />
+              <text className="brand-name" y="74" textAnchor="middle" fontSize={Math.min(25, 136 / (b.key.length * 0.6))} fill={K}>{b.key}</text>
+              <text y="98" textAnchor="middle" fontSize="17" fill="#5C4A42">{`${n(b.count)} ${word(b.count)}`}</text>
             </g>
           </g>);
       })}
@@ -139,8 +138,14 @@ export function Hooks({ brands, locale, t }: { brands: Count[]; locale: Locale; 
   const n = (v: number) => v.toLocaleString(intl(locale));
   const word = (v: number) => t(v === 1 ? "fake" : "fakes", "taklit");
   const label = t("Most imitated brands: ", "En çok taklit edilen markalar: ") + top.map((b) => `${b.key} ${n(b.count)}`).join(", ");
+  const high = top[0].count, low = top[top.length - 1].count;
+  const wide = top.map((b, i): [number, number] => [560 + (i - (top.length - 1) / 2) * 205, 72 + (high === low ? 0.5 : (b.count - low) / (high - low)) * 105]);
+  // on a phone the two most imitated names hang lower, their strings between the three cards above
+  const phone = ([[181, 232], [359, 232], [92, 72], [270, 72], [448, 72]] as [number, number][]).slice(0, top.length);
+  const few = top.length < 5;
+  const shared = { n, word, label };
   return (<>
-    <Sea className="wide" brands={top} step={205} width={1120} n={n} word={word} label={label} />
-    <Sea className="narrow" brands={top.slice(0, 3)} step={172} width={540} n={n} word={word} label={label} />
+    <Sea className="wide" brands={top} places={wide} width={1120} height={350} {...shared} />
+    <Sea className="narrow" brands={top} places={few ? wide.slice(0, 3).map(([, y], i) => [92 + i * 178, y]) : phone} width={540} height={few ? 350 : 408} {...shared} />
   </>);
 }
