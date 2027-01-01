@@ -4,6 +4,7 @@ import LanguageSwitch from "@/components/LanguageSwitch";
 import MainNav from "@/components/MainNav";
 import GitHubStar, { REPO_URL } from "@/components/GitHubStar";
 import MobileMenu from "@/components/MobileMenu";
+import VisitCount from "@/components/VisitCount";
 import { LocaleProvider } from "@/components/LocaleProvider";
 import { getT } from "@/lib/locale";
 import { siteUrl } from "@/lib/site";
@@ -76,6 +77,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           </div>
         </header>
         <main>{children}</main>
+        {!adminUi && <VisitCount />}
         {adminUi ? (
           <footer className="plain"><div className="inner"><span className="brand"><Brand size={22} /></span><span>{t("Version", "Sürüm")} {pkg.version}</span></div></footer>
         ) : (

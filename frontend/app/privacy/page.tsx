@@ -18,7 +18,7 @@ export default function Privacy() {
   return (
     <div className="about" lang="tr">
       <h1>Gizlilik ve KVKK aydınlatma metni</h1>
-      <p className="muted">Son güncelleme: 22 Kasım 2026 · <span lang="en">An English summary is at the end of this page.</span></p>
+      <p className="muted">Son güncelleme: 1 Ocak 2027 · <span lang="en">An English summary is at the end of this page.</span></p>
 
       <h2>Veri sorumlusu</h2>
       <div className="panel stack">
@@ -33,11 +33,17 @@ export default function Privacy() {
           (Türkçe/İngilizce) hatırlayan, kişisel veri içermeyen tek bir çerez kullanılır. IP adresiniz
           veritabanına yazılmaz. Hız sınırı ve kötüye kullanımın önlenmesi için IP adresinizin geri döndürülemeyen, anahtarlı
           bir özeti kullanılır. Teknik sunucu günlükleri sınırlı boyutta tutulur ve otomatik olarak silinir.</p>
+        <p><b>Ziyaret sayısı:</b> Siteyi günde kaç kişinin kullandığını sayarız. Açtığınız bir sayfa iki saniye açık kalırsa
+          tarayıcınız bunu kendi sunucumuza bildirir. Hangi sayfa olduğunu yazmaz, yalnız bir alan adı sayfası olup
+          olmadığını söyler. Aynı gün iki kez sayılmamanız için IP adresinizin anahtarlı özeti, aşağıda anlatılan türden bir
+          sayaca eklenir. Geriye o günün toplamları kalır. Tarayıcınız izlenmek istemediğinizi bildiriyorsa (Global Privacy
+          Control ya da Do Not Track) ziyaretiniz sayılmaz.</p>
         <p><b>Sorguladığınız alan adları ve indirdiğiniz listeler:</b> Hangi sitelerin taranacağına öncelik vermek için
           sorgulanan alan adlarını ve indirilen listeleri günlük toplamlar olarak sayarız: her alan adı ve liste için o gün
           kaç sorgu yapıldığı ve bunların yaklaşık kaç farklı ziyaretçiden geldiği. Farklı ziyaretçileri ayırt etmek için
           IP adresinizin anahtarlı özeti, içinden tek tek değerlerin geri okunamadığı bir sayaca eklenir. Kimin neyi
-          sorguladığı hiçbir yerde kaydedilmez. Günlük toplamlar 90 gün sonra silinir. Birkaç farklı ziyaretçinin
+          sorguladığı hiçbir yerde kaydedilmez. Alan adı toplamları 90 gün sonra silinir. Liste ve ziyaret toplamları
+          kalır, içlerinde kişiye ait bir bilgi yoktur. Birkaç farklı ziyaretçinin
           sorguladığı ama veritabanımızda olmayan bir alan adı taranıp kategorilendirilebilir.</p>
         <p><b>Öneri veya düzeltme gönderdiğinizde:</b> Alan adı, seçtiğiniz kategori, yazdığınız açıklama ve kanıt
           bağlantıları ile IP adresinizin anahtarlı özeti saklanır. Ad veya e-posta istemiyoruz; lütfen açıklamaya kişisel
@@ -64,9 +70,9 @@ export default function Privacy() {
             öneri verileri gönderilmez. Sağlayıcı, gönderilen içeriğin model eğitiminde veya veri seti oluşturmada
             kullanılmadığını bildirmiştir.</li>
           <li><b>VirusTotal:</b> Yalnızca şüpheli alan adları sorgulanır.</li>
-          <li><b>Cloudflare R2 (yedek depolama):</b> Veritabanının ve taranan sayfa içeriklerinin gecelik yedeği, sunucuda
+          <li><b>Google Drive (yedek depolama):</b> Veritabanının ve taranan sayfa içeriklerinin gecelik yedeği, sunucuda
             şifrelendikten sonra bu depolama hizmetine kopyalanır. Sağlayıcı yalnızca şifreli veriyi görür ve içeriğini
-            okuyamaz; şifre anahtarı yalnızca bizdedir. Depolama yeri yurt dışındadır (Avrupa; KVKK m.9).</li>
+            okuyamaz; şifre anahtarı yalnızca bizdedir. Depolama yeri yurt dışında olabilir (KVKK m.9).</li>
         </ul>
       </div>
 
@@ -91,10 +97,11 @@ export default function Privacy() {
       <h2 lang="en">English Summary</h2>
       <div className="panel stack" lang="en">
         <p>No account and no third-party analytics; one cookie remembers your language choice and nothing else. Your IP address is not stored in our database: a keyed, irreversible hash limits
-          abuse. Looked-up domains and list downloads are counted as daily totals (how many lookups, roughly how many different visitors), never who asked; the totals are deleted after 90 days. Reports keep what you type, so please leave out personal details. Developer keys need no name or e-mail. Page content from scanned sites is private
+          abuse. Looked-up domains and list downloads are counted as daily totals (how many lookups, roughly how many different visitors), never who asked; the domain totals are deleted after 90 days. A page you keep open for two seconds is counted as a visit in the same way: daily totals of people and pages, without saying which page, and not at
+          all if your browser sends Global Privacy Control or Do Not Track. Reports keep what you type, so please leave out personal details. Developer keys need no name or e-mail. Page content from scanned sites is private
           and deleted after 180 days. Cloudflare carries the traffic and Evren reads scanned pages (its provider states that
           it does not train models on them); neither receives your reports. Nightly backups are kept on our server for 14 days; encrypted copies (readable only with our key) are
-          stored with Cloudflare R2 in Europe for up to 12 months. For requests about your data, use the address above.</p>
+          stored on Google Drive for up to 12 months. For requests about your data, use the address above.</p>
       </div>
     </div>
   );

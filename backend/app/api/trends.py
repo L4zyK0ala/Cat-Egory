@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from common.config import get_settings
-from database.models import DemandDaily, Domain, FeedDownloadDaily
+from database.models import DemandDaily, Domain, FeedDownloadDaily, UsageDaily
 from database.session import get_session
 
 from ..demand import local_day
@@ -44,6 +44,15 @@ class DayTotal(BaseModel):
     domains: int
 
 
+class UsageDay(BaseModel):
+    day: str
+    people: int          # distinct visitors of the site, known crawlers left out (approximate)
+    views: int
+    lookups: int         # domain pages they opened
+    list_networks: int   # distinct networks that took any list
+    guard_browsers: int
+
+
 class TrendsOut(BaseModel):
     days: int
     since: str
@@ -51,6 +60,7 @@ class TrendsOut(BaseModel):
     unknown: list[DomainDemand]
     feeds: list[FeedDemand]
     daily: list[DayTotal]
+    usage: list[UsageDay]  # from the day counting began (January 2027)
     min_callers: int  # an unknown name joins discovery with at least this many visitors on one day
 
 
@@ -80,9 +90,12 @@ def trends(days: int = Query(30, ge=1, le=90), limit: int = Query(50, ge=1, le=5
         .order_by(func.sum(FeedDownloadDaily.callers).desc(), FeedDownloadDaily.feed)).all()
     daily = session.execute(select(DemandDaily.day, lookups, func.count()).where(in_window)
                             .group_by(DemandDaily.day).order_by(DemandDaily.day)).all()
+    usage = session.scalars(select(UsageDaily).where(UsageDaily.day >= since).order_by(UsageDaily.day))
     return TrendsOut(days=days, since=since.isoformat(), known=known, unknown=unknown,
                      feeds=[FeedDemand(feed=f, downloads=int(n), callers=int(c)) for f, n, c in feed_rows],
                      daily=[DayTotal(day=d.isoformat(), lookups=int(n), domains=int(k)) for d, n, k in daily],
+                     usage=[UsageDay(day=u.day.isoformat(), people=u.people, views=u.views, lookups=u.lookups,
+                                     list_networks=u.list_networks, guard_browsers=u.guard_browsers) for u in usage],
                      min_callers=settings.demand_min_callers)
 
 

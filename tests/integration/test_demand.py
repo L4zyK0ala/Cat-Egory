@@ -19,6 +19,7 @@ from database.models import (
     DomainSourceRecord,
     FeedDownloadDaily,
     ScanJob,
+    UsageDaily,
 )
 
 NOW = datetime.now(UTC)
@@ -109,6 +110,80 @@ def test_feed_downloads_count_requests_and_distinct_callers(fake_redis, secret):
         demand.record_feed(fake_redis, request(), SimpleNamespace(authenticated=False, fingerprint=fp), "gambling.txt")
     assert int(fake_redis.hget(f"demand:{today()}:feeds", "gambling.txt")) == 3
     assert fake_redis.pfcount(f"demand:{today()}:fc:gambling.txt") == 2
+
+
+# --------------------------------------------------------------------------- people on the site
+
+BROWSER = "Mozilla/5.0 (iPhone; CPU iPhone OS 20_1 like Mac OS X) AppleWebKit/605.1.15 Version/20.1 Mobile Safari/604.1"
+
+
+def site(redis):
+    return {k.decode(): int(v) for k, v in redis.hgetall(f"demand:{today()}:site").items()}
+
+
+def open_page(client, key, ip, lookup=False, agent=BROWSER):
+    return client.post(f"/api/v1/visits?lookup={str(lookup).lower()}",
+                       headers=key | {"X-Category-Visitor": ip, "User-Agent": agent})
+
+
+def test_people_are_counted_once_and_pages_each_time(client, fake_redis, clean, secret, make_key):
+    key, _ = make_key("contributor", scopes=["community:write", "visitors:forward"])
+    for ip, lookup in (("203.0.113.1", False), ("203.0.113.1", True), ("203.0.113.2", False),
+                       ("2001:db8::1", True), ("2001:db8::2", False)):
+        assert open_page(client, key, ip, lookup).status_code == 204
+    assert site(fake_redis) == {"views": 5, "lookups": 2}
+    assert fake_redis.pfcount(f"demand:{today()}:people") == 3
+    assert not any(b"203.0" in k for k in fake_redis.scan_iter())  # no address in Redis
+
+
+def test_only_the_site_may_count_a_visit(client, fake_redis, clean, secret, make_key):
+    other, _ = make_key("contributor")
+    assert open_page(client, other, "203.0.113.1").status_code == 403
+    assert open_page(client, {}, "203.0.113.1").status_code == 401
+    key, _ = make_key("contributor", scopes=["visitors:forward"])
+    assert open_page(client, key, "not an address").status_code == 204  # nobody to count
+    assert site(fake_redis) == {}
+
+
+@pytest.mark.parametrize("agent", ["Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)", "GPTBot/1.3",
+                                   "Mozilla/5.0 HeadlessChrome/140.0", "facebookexternalhit/1.1"])
+def test_known_crawlers_are_not_people(client, fake_redis, clean, secret, make_key, agent):
+    key, _ = make_key("contributor", scopes=["visitors:forward"])
+    open_page(client, key, "203.0.113.1", agent=agent)
+    assert site(fake_redis) == {}
+
+
+def test_a_phone_named_cubot_is_a_person(client, fake_redis, clean, secret, make_key):
+    key, _ = make_key("contributor", scopes=["visitors:forward"])
+    open_page(client, key, "203.0.113.1", agent="Mozilla/5.0 (Linux; Android 15; CUBOT KINGKONG) Chrome/140.0 Mobile")
+    assert site(fake_redis) == {"views": 1}
+
+
+def test_one_visitor_cannot_fill_the_count(fake_redis, secret):
+    principal = SimpleNamespace(authenticated=True, scopes={"visitors:forward"}, api_key_id=1)
+    r = request({"X-Category-Visitor": "203.0.113.1", "User-Agent": BROWSER})
+    counted = [demand.record_visit(fake_redis, r, principal, lookup=False, now=NOW)
+               for _ in range(demand.VISITS_PER_MINUTE + 5)]
+    assert sum(counted) == demand.VISITS_PER_MINUTE
+
+
+def test_a_day_of_use_becomes_one_row(engine, clean, fake_redis, secret):
+    yesterday = NOW - timedelta(days=1)
+    principal = SimpleNamespace(authenticated=True, scopes={"visitors:forward"}, api_key_id=1)
+    for ip, lookup in (("203.0.113.1", True), ("203.0.113.1", False), ("203.0.113.2", False)):
+        demand.record_visit(fake_redis, request({"X-Category-Visitor": ip, "User-Agent": BROWSER}), principal,
+                            lookup=lookup, now=yesterday)
+    for who, feed, agent in (("a", "phishing.txt", "curl/8"), ("a", "gambling.txt", "curl/8"), ("b", "phishing.txt", ""),
+                             ("c", "phishing.txt", "Googlebot/2.1"), ("d", "guard-security.json", BROWSER)):
+        demand.record_feed(fake_redis, request({"User-Agent": agent}),
+                           SimpleNamespace(authenticated=False, fingerprint=who), feed, now=yesterday)
+    settings = get_settings()
+    demand.run(sessionmaker(engine), fake_redis, settings, now=NOW)
+    with Session(engine) as s:
+        u = s.scalars(select(UsageDaily)).one()
+        assert (u.people, u.views, u.lookups, u.list_networks, u.guard_browsers) == (2, 3, 1, 2, 1)
+    day = demand.local_day(yesterday, settings)
+    assert not list(fake_redis.scan_iter(match=f"demand:{day}:*"))
 
 
 # --------------------------------------------------------------------------- nightly roll-up
@@ -210,12 +285,14 @@ def test_the_trends_tab_lists_known_unknown_and_lists(client, admin, engine, cle
             s.add(DemandDaily(day=day, domain="known-example.com", known=True, lookups=10, callers=4))
             s.add(DemandDaily(day=day, domain="wanted-example.com", known=False, lookups=3, callers=2))
             s.add(FeedDownloadDaily(day=day, feed="security.rpz", downloads=96, callers=2))
+        s.add(UsageDaily(day=today() - timedelta(days=1), people=90, views=200, lookups=40, list_networks=28, guard_browsers=9))
         s.add(DemandDaily(day=today() - timedelta(days=60), domain="old-example.com", known=False, lookups=9, callers=9))
     body = client.get("/api/v1/admin/trends?days=30", headers=admin).json()
     assert [(d["domain"], d["callers"], d["lookups"], d["days"], d["primary"]) for d in body["known"]] == [
         ("known-example.com", 8, 20, 2, "news")]
     assert [(d["domain"], d["callers"], d["known"]) for d in body["unknown"]] == [("wanted-example.com", 4, False)]
     assert body["feeds"] == [{"feed": "security.rpz", "downloads": 192, "callers": 4}]
+    assert [(u["people"], u["list_networks"]) for u in body["usage"]] == [(90, 28)]
     assert [d["lookups"] for d in body["daily"]] == [13, 13] and body["min_callers"] == 3
 
     contributor, _ = make_key("contributor")

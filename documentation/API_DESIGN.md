@@ -52,7 +52,8 @@ The OpenAPI document is generated from code at `/api/v1/openapi.json`; Swagger U
 | `GET /api/v1/admin/me`, `GET /api/v1/admin/scopes` | ✅ P2 | key check, scope list |
 | `POST /api/v1/admin/scans`, `GET /api/v1/admin/scans`, `GET /api/v1/admin/scans/stats` | ✅ P2 | queue a scan, list (keyset), counts |
 | `POST /api/v1/admin/scans/{id}/cancel` | ✅ P2 | cancel a queued scan |
-| `GET /api/v1/admin/trends?days=&limit=` | ✅ | admin "Yönelim" tab: most looked-up known and unknown domains, feed downloads, per-day totals (finished days; scope `scans:read`) |
+| `GET /api/v1/admin/trends?days=&limit=` | ✅ | admin "Yönelim" tab: most looked-up known and unknown domains, feed downloads, per-day totals, people on the site (finished days; scope `scans:read`) |
+| `POST /api/v1/visits?lookup=` | ✅ | a person opened a page of the site; only the web UI's key (`visitors:forward`), daily totals, always `204` |
 | `GET /api/v1/admin/yasmama?days=` | ✅ | admin "Yaş Mama" tab: trained models with held-out scores, live agreement with the AI per threshold and per day, people's later decisions (scope `scans:read`) |
 | retry a failed scan = `POST /api/v1/admin/scans` again | ✅ P3 | |
 | `GET /api/v1/admin/providers`, `GET /api/v1/admin/calibration` | ✅ P4 | provider status, accuracy per band |

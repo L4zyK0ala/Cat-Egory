@@ -624,6 +624,20 @@ class FeedDownloadDaily(Base):
     __table_args__ = (UniqueConstraint("day", "feed"),)
 
 
+class UsageDaily(Base):
+    """One day on the site and at the lists (backend/app/demand.py). Totals only, kept: nothing says who came.
+    Distinct counts are approximate and count addresses, so a household or an office is one."""
+
+    __tablename__ = "usage_daily"
+
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    people: Mapped[int] = mapped_column(Integer, nullable=False)          # visitors whose browser kept a page open
+    views: Mapped[int] = mapped_column(Integer, nullable=False)           # pages they opened
+    lookups: Mapped[int] = mapped_column(Integer, nullable=False)         # of those, pages of a domain
+    list_networks: Mapped[int] = mapped_column(Integer, nullable=False)   # took any list (known crawlers apart)
+    guard_browsers: Mapped[int] = mapped_column(Integer, nullable=False)  # synced the browser extension
+
+
 class ThirdPartyHost(Base):
     """An outside host one site's home page asked for when we last saw it (backend/app/third_party.py): a script,
     an image, an iframe of an ad network, a tracker, a CDN. Names and request types only, never a path or a query

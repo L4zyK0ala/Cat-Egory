@@ -47,6 +47,7 @@ from .api import (
     threats,
     trends,
     v1,
+    visits,
     yasmama,
 )
 from .body_limit import BodyLimitMiddleware, request_limit
@@ -195,6 +196,7 @@ def create_app() -> FastAPI:
     app.include_router(community.public)
     app.include_router(adtech.public)
     app.include_router(developer.router)
+    app.include_router(visits.router)
     if settings.admin_routes:
         # Admin, review and moderation endpoints exist only on the admin instance. On the public API they are
         # absent (404), so a leaked admin key cannot be used from the internet.

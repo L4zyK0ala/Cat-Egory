@@ -24,6 +24,15 @@ export const UNCACHED = 0;
  *  ``secondary`` marks a further request of the same page view, so one search counts once. */
 export type DemandHint = { visitor?: string | null; secondary?: boolean };
 
+/** A person opened a page of the site (app/visit/route.ts). Nothing is lost when it fails. */
+export async function countVisit(visitor: string, userAgent: string, lookup: boolean): Promise<void> {
+  if (!process.env.CATEGORY_FRONTEND_API_KEY) return;
+  await fetch(`${INTERNAL}/api/v1/visits?lookup=${lookup}`, {
+    method: "POST", cache: "no-store", signal: AbortSignal.timeout(2000),
+    headers: { Authorization: `Bearer ${process.env.CATEGORY_FRONTEND_API_KEY}`, "X-Category-Visitor": visitor, "User-Agent": userAgent },
+  }).catch(() => undefined);
+}
+
 export async function api<T>(path: string, revalidate = 60, demand: DemandHint = {}): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json" };
   if (process.env.CATEGORY_FRONTEND_API_KEY) headers.Authorization = `Bearer ${process.env.CATEGORY_FRONTEND_API_KEY}`;

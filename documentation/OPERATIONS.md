@@ -383,8 +383,8 @@ downloaded, as daily totals with an approximate number of distinct callers; noth
 (`backend/app/demand.py`). Site visitors are told apart only when the UI's key has `visitors:forward` (above);
 otherwise every site visitor counts as one caller. During the day the counts live in Redis (at most
 `CATEGORY_DEMAND_MAX_NAMES_PER_DAY` = 50,000 names a day); `category.maintenance.demand_rollup` (00:20 Türkiye time)
-moves finished days into `demand_daily` / `feed_downloads_daily`, deletes the Redis keys, and drops domain rows older
-than `CATEGORY_DEMAND_KEEP_DAYS` (90; feed totals stay).
+moves finished days into `demand_daily` / `feed_downloads_daily` / `usage_daily`, deletes the Redis keys, and drops domain rows older
+than `CATEGORY_DEMAND_KEEP_DAYS` (90; feed and usage totals stay).
 
 Unknown names that at least `CATEGORY_DEMAND_MIN_CALLERS` (3) distinct callers looked up on one day are added with the
 `demand` data source, at most `CATEGORY_DEMAND_DAILY_CAP` (100) a day, most wanted first; discovery scans them before
@@ -392,6 +392,15 @@ the popularity lists, within its own budget and token cap. One firewall or one s
 push a name in. The admin tab "Yönelim" shows the most looked-up known and unknown domains (with *Add and Scan*), list
 downloads (requests include the "not modified" checks of polling firewalls; visitors is the better measure) and
 per-day totals. Cloudflare may answer some feed downloads from its cache; those are not counted.
+**People.** Most look-ups come from crawlers that walk through the domain pages (December 2026: a few addresses made
+thousands a day), so they do not say how many people use the site. The site therefore counts those apart: a page that
+stays in view for two seconds sends one request without a body to `/visit` (`frontend/components/VisitCount.tsx`), and
+the site's server passes it on to `POST /api/v1/visits` with the visitor's address, which only a key with
+`visitors:forward` may do. Known crawlers, automated browsers and browsers that send Global Privacy Control or Do Not
+Track are left out, and a visitor counts for at most 30 pages a minute. `usage_daily` keeps one row a day: people, pages,
+domain pages, networks that took any list, browsers that synced the extension. "People" are distinct addresses, so a
+household is one and a phone that changes networks is two. Without JavaScript nobody is counted.
+
 `CATEGORY_DEMAND_COUNTING=false` switches counting off. These settings are code defaults, not passed through compose.
 
 ### Outside hosts of scanned pages (ad and tracker measurement)

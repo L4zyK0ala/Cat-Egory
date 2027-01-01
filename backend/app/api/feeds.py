@@ -30,6 +30,7 @@ from feeds.builder import (
 )
 from threats.records import domain_scoped, listed
 
+from .. import demand
 from ..demand import record_feed
 from ..deps import Principal, get_principal, get_redis, rate_limit
 from ..errors import ApiError
@@ -229,7 +230,7 @@ _GUARD_PROFILES = {
 }
 
 
-GUARD_FEED_PREFIX = "guard-"  # feed_downloads_daily names of the extension's syncs (the infographic keeps them apart)
+GUARD_FEED_PREFIX = demand.GUARD_FEED_PREFIX  # the extension's syncs (the infographic keeps them apart)
 
 
 def guard_label(profile: str, cats: str) -> str:

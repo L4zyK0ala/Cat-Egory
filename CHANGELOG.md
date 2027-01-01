@@ -18,6 +18,9 @@ release may contain breaking changes.
   stand beside the text instead of above the content, and `/categories` starts with links to its groups.
 - **The moderator has a name.** Labels say "Confirmed by Ahmet" instead of "a reviewer" or "a person", and "who decides"
   counts the 68 sites settled by visitors' reports apart. Turkish text writes "zeka".
+- **People are counted, crawlers are not.** A page kept open for two seconds counts as a visit, as daily totals without a
+  cookie and without saying who or which page (migration 0032, admin "Yönelim" tab). Browsers that send Global Privacy
+  Control or Do Not Track are left out. The privacy page explains it and names Google Drive as the place of the encrypted backups.
 - **Phones get their own drawings.** The network on `/setup` was cut off at both sides; on a phone the internet now stands above
   it and every label is in the picture. The hooks on the home page show all five names instead of three.
 - The suggestion form has labels and says what really happens to a suggestion; the file button of the bulk lookup speaks the

@@ -11,8 +11,9 @@ type DomainDemand = { domain: string; lookups: number; callers: number; days: nu
   classification_status: string | null; primary: string | null };
 type FeedDemand = { feed: string; downloads: number; callers: number };
 type DayTotal = { day: string; lookups: number; domains: number };
+type UsageDay = { day: string; people: number; views: number; lookups: number; list_networks: number; guard_browsers: number };
 type Data = { days: number; since: string; known: DomainDemand[]; unknown: DomainDemand[]; feeds: FeedDemand[];
-  daily: DayTotal[]; min_callers: number };
+  daily: DayTotal[]; usage: UsageDay[]; min_callers: number };
 
 function View({ api, canAdd }: { api: string; canAdd: boolean }) {
   const t = useT();
@@ -47,6 +48,7 @@ function View({ api, canAdd }: { api: string; canAdd: boolean }) {
   const peak = data.daily.reduce<DayTotal | null>((best, d) => (!best || d.lookups > best.lookups ? d : best), null);
   const day = (iso: string) => formatDay(locale, iso);
   const lookupsName = t("Lookups", "Sorgu"), domainsName = t("Distinct domains", "Farklı alan adı");
+  const mean = (k: Exclude<keyof UsageDay, "day">) => Math.round(data.usage.reduce((a, d) => a + d[k], 0) / data.usage.length);
   const popular = data.unknown.filter((d) => d.callers > 1);
   const once = data.unknown.length - popular.length;
   const list = allUnknown ? data.unknown : popular;
@@ -65,6 +67,25 @@ function View({ api, canAdd }: { api: string; canAdd: boolean }) {
         <Stat label={t("Looked up but unknown", "Sorgulanan ama kayıtsız")} value={`${n(data.unknown.length)}${data.unknown.length >= 50 ? "+" : ""}`}
               sub={t(`${n(popular.length)} by more than one visitor`, `${n(popular.length)} tanesini birden çok ziyaretçi sordu`)} />
       </div>
+
+      <section className="panel"><h2>{t("People", "Kişiler")}</h2>
+        {data.usage.length === 0 ? <p className="muted">{t("Counting has begun. The first day shows here after midnight.", "Sayım başladı. İlk gün gece yarısından sonra burada görünür.")}</p> : (<>
+          <div className="stats">
+            <Stat label={t("People a day", "Günde kişi")} value={n(mean("people"))} spark={data.usage.map((d) => d.people)} sub={t(`${n(mean("views"))} pages`, `${n(mean("views"))} sayfa`)} />
+            <Stat label={t("Domain pages they opened", "Baktıkları alan adı")} value={n(mean("lookups"))} spark={data.usage.map((d) => d.lookups)} sub={t("a day", "günde")} />
+            <Stat label={t("Networks that take a list", "Liste alan ağ")} value={n(mean("list_networks"))} spark={data.usage.map((d) => d.list_networks)} sub={t("a day", "günde")} />
+            <Stat label="Cat-Egory Guard" value={n(mean("guard_browsers"))} spark={data.usage.map((d) => d.guard_browsers)} sub={t("browsers a day", "günde tarayıcı")} />
+          </div>
+          <details className="admin-how"><summary>{t("As a table", "Tablo olarak")}</summary><table>
+            <thead><tr><th>{t("Day", "Gün")}</th><th className="num">{t("People", "Kişi")}</th><th className="num">{t("Pages", "Sayfa")}</th>
+              <th className="num">{t("Domains", "Alan adı")}</th><th className="num">{t("Networks", "Ağ")}</th><th className="num">Guard</th></tr></thead>
+            <tbody>{[...data.usage].reverse().map((d) => (
+              <tr key={d.day}><td>{day(d.day)}</td><td className="num">{n(d.people)}</td><td className="num">{n(d.views)}</td><td className="num">{n(d.lookups)}</td>
+                <td className="num">{n(d.list_networks)}</td><td className="num">{n(d.guard_browsers)}</td></tr>))}</tbody>
+          </table></details></>)}
+        <p className="muted small">{t("Averages. Pages kept open for two seconds in a browser; known crawlers and browsers that ask not to be tracked are left out. The look-ups below include crawlers.",
+          "Ortalamalar. Tarayıcıda iki saniye açık kalan sayfalar sayılır. Bilinen botlar ve izlenmek istemediğini söyleyen tarayıcılar sayılmaz. Aşağıdaki sorgulara botlar da dahildir.")}</p>
+      </section>
 
       {data.daily.length > 1 && (
         <section className="panel"><h2>{t("Per day", "Günlük")}</h2>
