@@ -16,6 +16,8 @@ from classification.engine import (
     BRAND_WATCH_SOURCE,
     REVIEW_SOURCE,
     apply_categories,
+    borrowed_category,
+    clear_categories,
     open_review,
     record_threats,
     threat_candidate,
@@ -143,6 +145,9 @@ class DecisionIn(BaseModel):
     primary: str | None = None
     secondary: list[str] = Field(default_factory=list, max_length=5)
     risk: list[str] = Field(default_factory=list, description="confirmed security-threat categories")
+    threat_only: bool = Field(default=False, description=(
+        "with approve and risk: confirm the threats and leave the domain without a content category, because the "
+        "model's category is that of the site it imitates"))
     note: str | None = Field(default=None, max_length=2000)
     confirm_protected: bool = Field(default=False, description="flag a threat on a popular or official site "
                                                                "anyway (otherwise 409 protected_domain)")
@@ -411,7 +416,10 @@ def bulk_confirm(body: BulkIn, request: Request, principal: Principal = Depends(
     on its own."""
     done, refused = [], []
     for item in body.items:
-        decision = DecisionIn(action="approve", risk=item.risk, note=distill.BULK_NOTE)
+        prediction = session.scalar(select(AIPrediction.primary_category_id).join(
+            ReviewTask, ReviewTask.ai_prediction_id == AIPrediction.id).where(ReviewTask.id == item.id))
+        decision = DecisionIn(action="approve", risk=item.risk, note=distill.BULK_NOTE,
+                              threat_only=borrowed_category(prediction, item.risk))
         try:
             with session.begin_nested():
                 _decide(session, item.id, decision, principal, getattr(request.state, "request_id", None))
@@ -441,6 +449,8 @@ def _decide(session: Session, task_id: int, body: DecisionIn, principal: Princip
         raise ApiError(422, "invalid_category", f"unknown security-threat categories: {bad_risk}")
     if body.risk and not body.confirm_protected:
         guard_protected(session, domain.normalized_domain)
+    if body.threat_only and (body.action != "approve" or not body.risk):
+        raise ApiError(422, "validation_error", "threat_only goes with approve and at least one risk category")
     withdrawn = 0
     if body.action == "reject" and body.risk:
         # "Reject" means "not this answer" (on a threat candidate: "not a threat"); it must never flag one.
@@ -454,7 +464,9 @@ def _decide(session: Session, task_id: int, body: DecisionIn, principal: Princip
             raise ApiError(409, "nothing_to_withdraw", "the domain has no active threat flag of ours")
 
     primary, secondary, confidence = None, [], None
-    if body.action == "approve":
+    if body.threat_only:
+        clear_categories(session, domain, status=ClassificationStatus.VERIFIED)
+    elif body.action == "approve":
         pred = session.get(AIPrediction, task.ai_prediction_id) if task.ai_prediction_id else None
         if (pred is None or pred.primary_category_id is None) and not body.risk:
             raise ApiError(409, "nothing_to_approve", "this task has no valid model prediction; use action=set")
@@ -477,7 +489,7 @@ def _decide(session: Session, task_id: int, body: DecisionIn, principal: Princip
                              source_slug=REVIEW_SOURCE)
         except ValueError as exc:
             raise ApiError(422, "invalid_category", str(exc)) from exc
-    elif domain.classification_status == ClassificationStatus.NEEDS_REVIEW:
+    elif not body.threat_only and domain.classification_status == ClassificationStatus.NEEDS_REVIEW:
         domain.classification_status = ClassificationStatus.REANALYZE  # rejected and nothing better known
     if body.risk:
         record_threats(session, domain, body.risk, source_slug=REVIEW_SOURCE, reference=f"review:{task.id}")
@@ -487,7 +499,8 @@ def _decide(session: Session, task_id: int, body: DecisionIn, principal: Princip
     task.decision_note = body.note
     audit.record(session, action="review.decide", target_type="domain", target_id=domain.normalized_domain,
                  before=before, after={"action": body.action, "primary": primary, "secondary": secondary,
-                                       "risk": body.risk, "task_id": task.id, "withdrawn": withdrawn,
+                                       "risk": body.risk, "threat_only": body.threat_only, "task_id": task.id,
+                                       "withdrawn": withdrawn,
                                        "undo": change.finish(session, domain, task.ai_prediction_id)},
                  principal=principal, request_id=request_id)
     return task

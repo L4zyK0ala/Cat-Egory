@@ -18,7 +18,8 @@ from .schemas import ClassificationInput
 
 # 2026-12-07.1: the marker code moved from the system prompt to the user message, so the system prompt is the same
 # on every call and EVREN reads it from its prompt cache (3 % of the quota, a fraction of the credit price).
-PROMPT_VERSION = "2026-12-07.1"
+# 2027-01-01.1: what a closure notice of an authority is (the model called it "government").
+PROMPT_VERSION = "2027-01-01.1"
 
 _INJECTION_PATTERNS = [
     re.compile(p, re.IGNORECASE)
@@ -70,6 +71,9 @@ Guidance:
 - "confidence" is your probability (0.0-1.0) that primary_category is correct. Use < 0.5 when the page is empty,
   an error page, a login wall, or in a language you cannot read reliably.
 - Parked or for-sale pages: primary_category "parked-domains", site_type "parked".
+- Seizure and closure notices: when an authority (police, a ministry, a court, the FBI) put its notice in the site's
+  place ("Bu internet adresi erişime kapatılmıştır", "This website has been seized"), the site is not a government
+  site: primary_category "parked-domains", site_type "parked", no risk_categories.
 - Gambling: "gambling" only when the page names its operator's licence from a gambling regulator in some country
   (a licence number, or a state lottery or totalisator) and the domain is the operator's own site. Choose
   "illegal-gambling" when no licence is shown, or for addresses made to get round blocking: "new address" or

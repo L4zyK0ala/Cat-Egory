@@ -7,6 +7,7 @@ import CategoryCombo from "./CategoryCombo";
 import KeyGate from "./KeyGate";
 import { Screenshot } from "./ReviewQueue";
 import VtBadge, { vtEngines, VtNote, type Vt } from "./VtBadge";
+import { borrowed } from "@/lib/borrowed";
 import { categoryName, intl, type T } from "@/lib/i18n";
 import { useLocale, useT } from "./LocaleProvider";
 
@@ -134,6 +135,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
   const [extra, setExtra] = useState("");
   const [decided, setDecided] = useState<Decided[]>([]);
   const [risk, setRisk] = useState<string[]>([]);
+  const [keep, setKeep] = useState(false);  // the reviewer took back the clearing of the category (see cleared)
   const [note, setNote] = useState("");
   const [copied, setCopied] = useState(false);
   const [zoomSrc, setZoomSrc] = useState<string | null>(null);
@@ -149,6 +151,8 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
   const current = items[0];
   const next = items[1];
   const changed = current?.reason === "threat_page_changed";
+  // the ticked threats make the model's category someone else's: "Approve" then confirms the threats alone
+  const cleared = !keep && !choice.trim() && borrowed(current?.prediction?.primary_category, risk);
 
   // The queue comes in pages of BATCH, the most important first ("today": as many as the day's target leaves). When few
   // cards are left the next page is fetched in the background and appended, so the reviewer never has to reload the
@@ -210,11 +214,13 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
     setSecondary(current?.prediction?.secondary_categories ?? []);
     setExtra("");
     setRisk([]);
+    setKeep(false);
     setNote("");
     setCopied(false);
     setZoomSrc(null);
   }, [current?.id]);  // eslint-disable-line react-hooks/exhaustive-deps -- reset per card, not per refetch
 
+  useEffect(() => { if (risk.length === 0) setKeep(false); }, [risk.length]);
   // decided from further down the card (the bar is always in reach on a phone): start the next one at its top
   useEffect(() => {
     const el = card.current;
@@ -262,6 +268,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
   const promote = useCallback((id: string | null) => {
     const model = current?.prediction;
     setMsg(null);
+    setKeep(id === null && cleared);
     if (!model || id === null || id === model.primary_category) {
       setChoice("");
       setSecondary(model?.secondary_categories ?? []);
@@ -273,7 +280,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
       const old = model.primary_category;
       return old && !rest.includes(old) && rest.length < MAX_SECONDARY ? [old, ...rest] : rest;
     });
-  }, [current, name]);
+  }, [cleared, current, name]);
 
   const decide = useCallback(async (requested: Action, preset?: string) => {
     if (!current || busy) return;
@@ -296,7 +303,8 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
     }
     // Approving with other secondary categories than the model's: the model's main category, these secondaries.
     const modelSecondary = current.prediction?.secondary_categories ?? [];
-    if (action === "approve" && current.prediction?.primary_category
+    const threatOnly = action === "approve" && cleared;
+    if (action === "approve" && !threatOnly && current.prediction?.primary_category
         && (secondary.length !== modelSecondary.length || secondary.some((c) => !modelSecondary.includes(c)))) {
       action = "set";
       primary = current.prediction.primary_category;
@@ -306,13 +314,14 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
       action,
       ...(primary ? { primary, secondary: secondary.filter((c) => c !== primary) } : {}),
       risk: action === "reject" || action === "withdraw" ? [] : risk,
+      ...(threatOnly ? { threat_only: true } : {}),
       note: note.trim() || null,
     };
     const res = await postConfirmed(api, `/api/v1/admin/reviews/${current.id}/decision`, body);
     setBusy(false);
     if (res.ok || res.code === "already_decided") {
       const flags = risk.length && action !== "reject" ? ` · ${t("threat", "tehdit")}: ${risk.map(name).join(", ")}` : "";
-      const verb = action === "approve" ? (primary || current.prediction?.primary_category ? t("approved", "onaylandı")
+      const verb = action === "approve" ? (!threatOnly && (primary || current.prediction?.primary_category) ? t("approved", "onaylandı")
                                            : t("threat confirmed", "tehdit onaylandı")) : action === "set" ? t(`set to ${name(primary!)}`, `${name(primary!)} olarak atandı`)
         : action === "withdraw" ? t("threat flag withdrawn", "tehdit işareti kaldırıldı")
         : changed ? t("flag kept", "işaret bırakıldı") : t("rejected", "reddedildi");
@@ -325,7 +334,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
       picker.current?.blur();
       advance();
     } else setMsg({ ok: false, text: `${res.message} (${res.code})` });
-  }, [advance, api, busy, changed, choice, current, name, note, queue, resolve, risk, secondary, t, tally]);
+  }, [advance, api, busy, changed, choice, cleared, current, name, note, queue, resolve, risk, secondary, t, tally]);
 
   /** Take back the newest decision of this session: the domain goes back as it was and its card to the front. */
   const undoLast = useCallback(async () => {
@@ -496,11 +505,11 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
               {p ? (<>
                 <div className="row">
                   {(() => {
-                    const chosen = choice.trim() ? resolve(choice) : p.primary_category;
+                    const chosen = choice.trim() ? resolve(choice) : cleared ? null : p.primary_category;
                     const pick = (c: string) => content.some((x) => x.id === c);
                     return (<>
                       {p.primary_category && pick(p.primary_category)
-                        ? <button type="button" className={`chip quick-main chip-pick${chosen === p.primary_category ? " primary" : ""}`}
+                        ? <button type="button" className={`chip quick-main chip-pick${chosen === p.primary_category ? " primary" : ""}${cleared ? " cleared" : ""}`}
                                   aria-pressed={chosen === p.primary_category} onClick={() => promote(null)}
                                   title={t("The model's main category", "Modelin ana kategorisi")}>{name(p.primary_category)}</button>
                         : <span className="chip primary quick-main">{p.primary_category ? name(p.primary_category) : t("nothing valid", "geçerli bir şey yok")}</span>}
@@ -511,6 +520,11 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
                     </>);
                   })()}
                 </div>
+                {cleared && p.primary_category && (
+                  <p className="muted cleared-note" role="status">
+                    {t(`${name(p.primary_category)} will not be set: it is not this site's own category. Click it to set it anyway.`,
+                       `${name(p.primary_category)} atanmayacak, çünkü bu sitenin kendi kategorisi değil. Yine de atamak için üstüne tıklayın.`)}
+                  </p>)}
                 {p.primary_category && SWAP[p.primary_category] && (
                   <button type="button" className="secondary btn-sm" disabled={busy} onClick={() => decide("set", SWAP[p.primary_category!])}>
                     {t(`Set as ${name(SWAP[p.primary_category])}`, `${name(SWAP[p.primary_category])} olarak ata`)}
@@ -536,7 +550,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
                                label={t("Category", "Kategori")} className="quick-picker" />
               </form>
 
-              <div className="quick-secondary">
+              {!cleared && <div className="quick-secondary">
                 <span className="muted">{t("Secondary", "İkincil")}:</span>
                 {secondary.length === 0 && <span className="muted">–</span>}
                 {secondary.map((c) => (
@@ -553,7 +567,7 @@ function Quick({ api, initialQueue = "today" }: { api: string; initialQueue?: Qu
                                    label={t("Add a secondary category", "İkincil kategori ekle")} className="quick-extra" />
                   </form>
                 )}
-              </div>
+              </div>}
 
               {changed && <div className="notice">{t("This site is flagged as a threat, and its page is clearly different from the previous scan. If the dangerous content is gone, withdraw the flag; phishing kits also show harmless pages to some visitors, so keep it when in doubt.",
                                                      "Bu site tehdit olarak işaretli ve sayfası önceki taramadan belirgin biçimde farklı. Tehlikeli içerik kalktıysa işareti kaldırın; oltalama kitleri bazı ziyaretçilere zararsız sayfa da gösterir, emin değilseniz işaret kalsın.")}</div>}

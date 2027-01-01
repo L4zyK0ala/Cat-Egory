@@ -5,9 +5,10 @@ page on a live site cannot be judged from a scan of its home page.
 
 * The site is up: ``last_seen`` moves on.
 * The site is gone (no DNS, no connection, 404/410), or taken down: the host's "account suspended" page, an expired or
-  for-sale domain, a parking page, a bare web-server default page. After ``threat_expire_days`` without being seen
-  the record is deactivated, so it leaves the public pages and the block lists. It is kept, marked ``raw.expired_at``
-  and ``raw.expired_reason`` (``unreachable`` or ``taken_down``).
+  for-sale domain, a parking page, a bare web-server default page, an authority's seizure notice
+  (classification/notices.py). After ``threat_expire_days`` without being seen the record is deactivated, so it leaves
+  the public pages and the block lists. It is kept, marked ``raw.expired_at`` and ``raw.expired_reason``
+  (``unreachable`` or ``taken_down``).
 * The site is up but its page changed clearly since the previous scan (other text, or it now lands on another
   host): it may have been cleaned. A person decides (review reason ``threat_page_changed``), at most once per
   ``threat_change_cooldown_days``, because phishing kits also show harmless pages to some visitors.
@@ -23,7 +24,6 @@ Takedown notices are matched on the hosting companies' own wording, on short pag
 from __future__ import annotations
 
 import re
-import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
@@ -32,6 +32,8 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from classification.engine import OCTRYX_SOURCE, OWN_THREAT_SOURCES, THREAT_PAGE_CHANGED, THREAT_RETURNED, open_review
+from classification.notices import SEIZED, notice
+from classification.notices import fold as _fold
 from crawler.result import CrawlResult
 from database.models import AIPrediction, DataSource, Domain, ExtractedContent, ScanResult, ThreatIntelligence
 
@@ -68,22 +70,19 @@ SIMILAR = 0.4             # word-set overlap (Jaccard) below this = a different 
 MIN_WORDS = 15            # fewer words than this on either side: compare title and size instead
 
 
-def _fold(text: str | None) -> str:
-    text = (text or "").replace("İ", "i").replace("ı", "i").lower()
-    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
-
-
 def _host(url: str | None) -> str:
     return (urlsplit(url).hostname or "") if url else ""
 
 
 def taken_down(result: CrawlResult) -> bool:
-    """Does this page say the site was suspended, expired, parked or never set up?"""
+    """Does this page say the site was suspended, seized, expired, parked or never set up?"""
     if result.error_code or result.http_status is None:
         return False
     url = _fold(result.final_url)
     host = _host(result.final_url)
     if any(part in url for part in TAKEDOWN_URL_PARTS) or any(host == h or host.endswith("." + h) for h in PARKING_HOSTS):
+        return True
+    if notice(result.page_title, result.text_excerpt, result.word_count) == SEIZED:
         return True
     if (result.word_count or 0) > TAKEDOWN_MAX_WORDS:
         return False

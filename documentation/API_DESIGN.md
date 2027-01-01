@@ -58,7 +58,7 @@ The OpenAPI document is generated from code at `/api/v1/openapi.json`; Swagger U
 | retry a failed scan = `POST /api/v1/admin/scans` again | ✅ P3 | |
 | `GET /api/v1/admin/providers`, `GET /api/v1/admin/calibration` | ✅ P4 | provider status, accuracy per band |
 | `GET /api/v1/admin/reviews?queue=today\|bulk`, `GET /api/v1/admin/review-counts`, `POST /api/v1/admin/reviews/bulk-confirm` | ✅ | the distilled queue (`classification/distill.py`): today's cards, candidates to confirm together (≤ 100 a call, one decision each) |
-| `GET /api/v1/admin/reviews`, `POST /api/v1/admin/reviews/{id}/decision`, `GET /api/v1/admin/domains/{d}/screenshot` | ✅ P4 | human review |
+| `GET /api/v1/admin/reviews`, `POST /api/v1/admin/reviews/{id}/decision`, `GET /api/v1/admin/domains/{d}/screenshot` | ✅ P4 | human review (`threat_only`: confirm the threats, set no category) |
 | `GET /api/v1/admin/submissions`, `POST /api/v1/admin/submissions/{id}/moderate` | ✅ P6 | moderation |
 | `GET /api/v1/admin/threats`, `POST /api/v1/admin/threats`, `POST /api/v1/admin/threats/withdraw` | ✅ | threat records by hand (domain or one URL, evidence required); see `THREATS.md` |
 

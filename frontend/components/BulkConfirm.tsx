@@ -2,6 +2,7 @@
 import Link from "@/components/SiteLink";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { call } from "@/lib/client";
+import { borrowed } from "@/lib/borrowed";
 import { categoryName } from "@/lib/i18n";
 import { Screenshot } from "./ReviewQueue";
 import VtBadge, { type Vt } from "./VtBadge";
@@ -125,7 +126,8 @@ export default function BulkConfirm({ api, reasonText, onChange }:
             : <p className="muted">{t("No screenshot.", "Ekran görüntüsü yok.")}</p>}</div>
           {i.page_title && <p className="muted bulk-title">“{i.page_title}”</p>}
           <div className="row"><span className="badge pending">{reasonText(i.reason)}</span><VtBadge vt={i.vt} />
-            {i.prediction?.primary_category && <span className="chip">{name(i.prediction.primary_category)}</span>}</div>
+            {i.prediction?.primary_category && <span className={`chip${borrowed(i.prediction.primary_category, kinds) ? " cleared" : ""}`}
+              title={borrowed(i.prediction.primary_category, kinds) ? t("Will not be set: not this site's own category", "Atanmayacak, bu sitenin kendi kategorisi değil") : undefined}>{name(i.prediction.primary_category)}</span>}</div>
           {i.prediction?.description && <p className="muted bulk-says">“{i.prediction.description}” <i>{t("(model claim)", "(model iddiası)")}</i></p>}
           <div className="risk-pills">{risks.map((c) => (
             <button key={c.id} type="button" aria-pressed={kinds.includes(c.id)} className={`risk-pill${kinds.includes(c.id) ? " active" : ""}`}

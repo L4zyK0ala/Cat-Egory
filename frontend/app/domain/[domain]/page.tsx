@@ -312,7 +312,9 @@ export default async function DomainPage({ params, searchParams }: {
       <div className="panel verdict">
         <section>
           <h2>{danger ? t("What does it look like?", "Kendini ne gibi gösteriyor?") : t("What kind of site?", "Ne tür bir site?")}</h2>
-          {!main && others.length === 0 ? <p className="muted">{t("Not classified yet.", "Henüz sınıflandırılmadı.")}</p> : (<>
+          {!main && others.length === 0 ? <p className="muted">{danger
+            ? t("No category. A confirmed threat does not get the category of the site it imitates.", "Kategorisi yok. Onaylanmış bir tehdit, taklit ettiği sitenin kategorisini almaz.")
+            : t("Not classified yet.", "Henüz sınıflandırılmadı.")}</p> : (<>
             {main && <p className="main-category"><Link href={`/categories/${main.id}`}>{categoryName(locale, main.id, main.name)}</Link></p>}
             {main && !danger && <Stamp t={t} locale={locale} since={mainSince}
                             label={sourceLabel(t, info.data_source, main.origin) + (main.confidence != null && main.origin === "ai" ? t(`, ${pct(main.confidence)} sure`, `, ${pct(main.confidence)} emin`) : "")}

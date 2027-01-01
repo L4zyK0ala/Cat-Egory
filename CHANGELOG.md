@@ -5,6 +5,14 @@ release may contain breaking changes.
 
 ## [Unreleased]
 
+### Classification
+- **A site the state closed is not a government site.** The notice that police, a ministry or a court puts in a site's place
+  ("Bu İnternet Adresi Erişime Kapatılmıştır", "This website has been seized") was read as `government` because of its
+  emblems. Our own rule now records such a site as `parked-domains`, and a threat flag on it ends like that of any site
+  taken down. A page that only says access is banned publishes nothing. Names only public bodies can register are left alone.
+- **A confirmed imitation no longer takes the category of the site it copies.** Confirming phishing or a look-alike in the
+  review queue strikes the model's category out, and any threat strikes out `government`. One click keeps it.
+
 ### Website
 - **A new home page.** It was a dashboard for the maintainer: tiles, bars, a scan chart. Now it shows what a visitor can do:
   the categories as a shelf, a clothes rail that leads to the setup that fits, the brands on the hooks, who decides and how

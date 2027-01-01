@@ -44,6 +44,7 @@ from database.models import Screenshot as ScreenshotRow
 from database.models import ValidationStatus as DBValidationStatus
 
 from .confidence import DEFAULT_POLICY, ConfidencePolicy, Decision
+from .notices import BLOCKED, NOTICE_SOURCE, SEIZED, notice_on
 from .taxonomy import Taxonomy
 
 log = logging.getLogger("category.classify")
@@ -175,6 +176,41 @@ def apply_categories(session: Session, domain: Domain, *, primary: str, secondar
     domain.classification_status = status
     domain.updated_at = now
     return changed
+
+
+# A confirmed imitation has the category of whoever it imitates: a fake appointment page is no government site. These
+# categories describe the page itself, so they stay whatever the threat.
+OWN_CATEGORIES = frozenset({"parked-domains", "illegal-gambling", "adult-content", "piracy"})
+IMITATIONS = frozenset({"phishing", "lookalike-domain"})
+
+
+def borrowed_category(primary: str | None, risk_ids: list[str] | tuple) -> bool:
+    """Does the category belong to the imitated site, not to this one? With an imitation every category but
+    ``OWN_CATEGORIES``; with any other threat only government, which no threat site is. The review card starts from the
+    same rule (frontend/components/QuickReview.tsx ``borrowed``)."""
+    if primary is None or not risk_ids:
+        return False
+    return primary == "government" or (bool(IMITATIONS & set(risk_ids)) and primary not in OWN_CATEGORIES)
+
+
+def clear_categories(session: Session, domain: Domain, *, status: ClassificationStatus) -> bool:
+    """Leave the domain without a content category. History rows are closed, not deleted."""
+    now = datetime.now(UTC)
+    rows = current_assignments(session, domain.id)
+    for row in rows:
+        row.valid_to = now
+    session.flush()
+    domain.primary_category_id, domain.secondary_categories, domain.confidence = None, [], None
+    domain.classification_status, domain.updated_at = status, now
+    return bool(rows)
+
+
+def confirmed_without_category(session: Session, domain: Domain) -> bool:
+    """A person confirmed this site as a threat and left it without a category."""
+    return domain.primary_category_id is None and session.scalar(
+        select(ThreatIntelligence.id).join(DataSource, DataSource.id == ThreatIntelligence.source_id)
+        .where(ThreatIntelligence.domain_id == domain.id, ThreatIntelligence.is_active,
+               ThreatIntelligence.url_id.is_(None), DataSource.slug == REVIEW_SOURCE).limit(1)) is not None
 
 
 def record_threats(session: Session, domain: Domain, risk_ids: list[str], *, source_slug: str = REVIEW_SOURCE,
@@ -555,6 +591,21 @@ def _review_reason(result: ProviderResult, decision: Decision) -> str:
     return "low_confidence" if decision == Decision.HUMAN_REVIEW else "needs_extra_validation"
 
 
+BLOCKED_RECHECK_DAYS = 7
+
+
+def apply_seizure(session: Session, domain: Domain, note: str, *, taxonomy: Taxonomy) -> None:
+    """An authority closed the site (``notices``): parked, as our rule and not as the AI's answer. Every open question
+    about the old site is answered by that, threat candidates included."""
+    if not any(r.is_primary and r.category_id == PARKED and r.origin in (AssignmentOrigin.HUMAN, AssignmentOrigin.COMMUNITY)
+               for r in current_assignments(session, domain.id)):
+        apply_categories(session, domain, primary=PARKED, secondary=[], confidence=None, origin=AssignmentOrigin.RULE,
+                         taxonomy=taxonomy, status=ClassificationStatus.CLASSIFIED, source_slug=NOTICE_SOURCE)
+    for task in session.scalars(select(ReviewTask).where(ReviewTask.domain_id == domain.id,
+                                                         ReviewTask.status == ReviewStatus.OPEN)):
+        task.status, task.decided_at, task.decision_note = ReviewStatus.SKIPPED, datetime.now(UTC), note
+
+
 def decide(session: Session, domain: Domain, scan: ScanResult | None, result: ProviderResult, *,
            taxonomy: Taxonomy, policy: ConfidencePolicy, data: ClassificationInput | None = None,
            second_provider: AIProvider | None = None, reanalyze_days: int = 1,
@@ -580,6 +631,20 @@ def decide(session: Session, domain: Domain, scan: ScanResult | None, result: Pr
     human_rows = [r for r in current_assignments(session, domain.id)
                   if r.origin in (AssignmentOrigin.HUMAN, AssignmentOrigin.COMMUNITY)]
     human_primary = next((r.category_id for r in human_rows if r.is_primary), None)
+
+    shown = None if result.injection_signals else notice_on(session, domain.normalized_domain, scan)
+    if shown == SEIZED and human_primary in (None, PARKED):
+        apply_seizure(session, domain, f"an authority closed the site (prediction {first.id})", taxonomy=taxonomy)
+        outcome.action, outcome.reason = "applied", "seizure_notice"
+        return outcome
+    if shown == BLOCKED and human_primary is None:
+        _mark_reanalyze(domain, BLOCKED_RECHECK_DAYS)
+        outcome.action, outcome.reason = "reanalyze", "access_ban_notice"
+        return outcome
+
+    if confirmed_without_category(session, domain):
+        outcome.action, outcome.reason = "watch", "confirmed_threat"  # decided: no category while the flag stands
+        return outcome
 
     if human_primary is None and (lookalike := lookalike_reason(session, domain)):
         verdict = parked_check(primary=out.primary_category, confidence=out.confidence, risk=out.risk_categories,

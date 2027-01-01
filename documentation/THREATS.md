@@ -19,7 +19,11 @@ without consent; see `integrations/sources.yaml`). What we observe and confirm o
    domains in `/api/v1/stats`. URL-scoped records are counted apart (`threat_urls`, `risk.reported_urls`).
 3. **A threat outranks its content category.** A domain with a public domain-scoped record leaves every
    content-category list (feeds, `all.csv`/`all.json`, category pages, the distribution chart) and appears only
-   under Security Threats: those lists are also used as allow lists. Its own domain page still shows both.
+   under Security Threats: those lists are also used as allow lists. Its own domain page still shows both, when there is
+   a category: a person who confirms phishing or a look-alike leaves the site without the model's category, which is that
+   of the imitated site (`threat_only`; `parked-domains`, `illegal-gambling`, `adult-content` and `piracy` stay). With
+   any other threat only `government` is left out. The card shows it struck through, and a click keeps it. Without
+   this the fake page would enter the imitated category's list on the day its flag ends.
 4. **Visibility.** Public output (domain page, URL lookup, stats, risk listing) shows only active records from
    sources whose licence allows redistribution (`threats.records.public`). Feeds are stricter: only our own
    reviewer records (`feeds.builder.THREAT_SOURCES`).
@@ -190,6 +194,7 @@ Scans that say nothing about the site (timeouts, robots.txt, our own failures, 4
 - a parking page or a redirect to a parking service
 - a bare nginx/Apache/IIS default page
 - Cloudflare's phishing warning
+- an authority's seizure notice (`classification/notices.py`), which also makes the site `parked-domains`
 
 These records expire with `raw.expired_reason = taken_down`; dead sites get `unreachable` instead. Notices are
 matched on the providers' own wording, and only on pages of at most 400 words. A lure such as "your account has
