@@ -13,12 +13,15 @@ national list is published (its terms forbid it); this module only reads its yes
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Collection
 from datetime import UTC, datetime, timedelta
 from email.utils import parseaddr
+from functools import lru_cache
 from typing import Any
 
 import httpx
+import idna
 from sqlalchemy import delete, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
@@ -36,7 +39,7 @@ from database.models import (
     UsomMail,
     UsomReport,
 )
-from integrations.brand_watch import default_watchlist, global_watchlist
+from integrations.brand_watch import default_watchlist, global_watchlist, skeleton
 
 from . import listings, sgb
 from .records import domain_scoped
@@ -64,6 +67,11 @@ def defang(name: str) -> str:
     return name.replace(".", "[.]")
 
 
+# The watchlist means the Turkish company, so that the detector can tell the group's own pages abroad apart; the sites that
+# use the name are after customers in Italy and Spain too.
+SHOWN_AS = {"Vodafone TR": "Vodafone"}
+
+
 def brand_of(
     name: str,
     claimed: str | None = None,
@@ -72,16 +80,47 @@ def brand_of(
 ) -> str | None:
     """The brand a domain imitates (page proof first, then Turkish/global watchlist).
 
+    A name alone counts only when the brand is a word of it (``named_brand``).
+
     When ``types`` is provided, only domains confirmed as ``phishing`` or ``lookalike-domain``
     are attributed to a target brand so ``suspicious`` / ``malware`` / ``malicious-downloads``
     entries with accidental substring or token overlap do not pollute brand statistics.
     """
     if types is not None and not ({str(t) for t in types} & BRAND_IMPERSONATION_TYPES):
         return None
-    if claimed:
-        return claimed
-    match = default_watchlist().match(name) or global_watchlist().match(name)
-    return match.brand.name if match else None
+    brand = claimed or named_brand(name)
+    return SHOWN_AS.get(brand, brand) if brand else None
+
+
+# Ordinary words that begin with a brand string: "is bank open tomorrow", "paparazzi".
+NOT_A_BRAND = re.compile(r"isbank(open|ciosed|hoiiday)|paparazz")  # skeletons (l -> i)
+
+
+@lru_cache(maxsize=8192)
+def named_brand(name: str) -> str | None:
+    """The watched brand a host name really names, for counting. The certificate watch looks for the letters anywhere,
+    so that a person can look at the site; counted that way, "mobiletyres" was Obilet and "axisbank" İş Bankası. Here
+    the brand has to be a word: alone, with phishing affixes (classification/distill.py ``brand_word``) or written with
+    hyphens ("yurtici-kargo"). Rather one too few than an honest name on a brand's account."""
+    from classification.distill import MIN_BRAND, brand_word
+
+    try:
+        name = idna.decode(name) if "xn--" in name else name
+    except idna.IDNAError:
+        pass
+    if NOT_A_BRAND.search(skeleton(name).replace("-", "")):
+        return None
+    if brand := brand_word(name):
+        return brand
+    for watchlist in (default_watchlist(), global_watchlist()):
+        hit = watchlist.match(name)
+        if hit is None or len(wanted := hit.matched.replace("-", "")) < MIN_BRAND:
+            continue
+        for label in name.lower().split("."):
+            parts = label.split("-")
+            if any("".join(parts[i:j]) == wanted for i in range(len(parts)) for j in range(i + 2, len(parts) + 1)):
+                return hit.brand.name
+    return None
 
 
 def mail_ready(settings: Settings) -> bool:

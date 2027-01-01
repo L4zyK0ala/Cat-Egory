@@ -200,6 +200,34 @@ def test_brand_of_requires_phishing_or_lookalike_type() -> None:
     assert brand_of("random-phish.com", claimed="Ziraat Bankası", types={"phishing"}) == "Ziraat Bankası"
 
 
+@pytest.mark.parametrize("name, brand", [
+    # the letters are there, the brand is not
+    ("mobiletyres.example.com", None), ("mobile-70.example.com", None), ("tmobile-tw.example.com", None),
+    ("shop-bilet.example.com", None),
+    ("axisbank.example.com", None), ("dlt-handelsbank.example.com", None), ("www.royalsbanks.example.com", None),
+    ("ls-bank.example.com", None), ("www.isbankopentomorrow.example.com", None), ("withconfigdashboard.example.com", None),
+    ("details-7eb.pages.dev", None), ("senparacare.example.com", None), ("paparazzigrill.example.com", None),
+    ("tren-dy-oil.example.com", None),
+    # ... and another brand's is
+    ("mobile-telegram-app.example.com", "Telegram"), ("login.paypal-mobiletopup.example.com", "PayPal"),
+    # the brand as a word, glued to a lure, or with hyphens
+    ("isbankasi.example.com", "İş Bankası"), ("giris-isbank.example.com", "İş Bankası"), ("obilet.example.com", "Obilet"),
+    ("obilet-kampanya.example.com", "Obilet"), ("akbankbasvuru.example.com", "Akbank"), ("e-devlet-tr.example.com", "e-Devlet"),
+    ("servis-yurtici-kargo.example.com", "Yurtiçi Kargo"), ("xn--nstagram-skb.example.com", "Instagram"),
+])
+def test_a_brand_is_counted_only_when_the_name_names_it(name, brand):
+    from threats.usom import brand_of
+
+    assert brand_of(name, types={"phishing"}) == brand
+
+
+def test_vodafone_is_shown_without_the_country():
+    from threats.usom import brand_of
+
+    assert brand_of("vodafone-offerte.example.com", types={"phishing"}) == "Vodafone"
+    assert brand_of("odeme.example.com", claimed="Vodafone TR", types={"phishing"}) == "Vodafone"
+
+
 def test_pure_numeric_token_does_not_match_brand_token() -> None:
     from integrations.brand_watch import default_watchlist
 

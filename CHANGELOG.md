@@ -12,6 +12,10 @@ release may contain breaking changes.
   taken down. A page that only says access is banned publishes nothing. Names only public bodies can register are left alone.
 - **A confirmed imitation no longer takes the category of the site it copies.** Confirming phishing or a look-alike in the
   review queue strikes the model's category out, and any threat strikes out `government`. One click keeps it.
+- **The radar counts a brand only when the name names it.** It looked for the letters anywhere, so "mobiletyres" was Obilet
+  and "axisbank" İş Bankası. The brand now has to be a word of the name, or proven on the page. The same count feeds the
+  home page, the monthly report, the RSS and MISP feeds and the brand in reports to USOM. What is scanned does not change.
+  "Vodafone TR" is shown as Vodafone, since many of those sites are after customers in Italy and Spain.
 
 ### Website
 - **A new home page.** It was a dashboard for the maintainer: tiles, bars, a scan chart. Now it shows what a visitor can do:
