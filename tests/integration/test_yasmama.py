@@ -2,7 +2,7 @@
 import random
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.orm import Session
 
 from backend.app import classify_tasks
@@ -12,6 +12,7 @@ from classification.yasmama import Page, Weights, fit, held_out, snapshot, train
 from common.config import Settings
 from crawler.storage import MemoryStore
 from database.models import (
+    AIPrediction,
     AssignmentOrigin,
     ClassificationStatus,
     Domain,
@@ -24,6 +25,7 @@ from database.models import (
     ScanReason,
     ScanResult,
     TrainingExample,
+    ValidationStatus,
 )
 from tests.integration.test_classification import Scripted, make_scan
 
@@ -270,6 +272,171 @@ def test_the_report_without_a_model(engine, clean):
 def test_weekly_training_does_nothing_while_shadow_mode_is_off(monkeypatch):
     monkeypatch.setattr(classify_tasks, "get_settings", lambda: Settings(_env_file=None, local_shadow=False))
     assert classify_tasks.yasmama_train.run() == "off"
+
+
+# --------------------------------------------------------------------------- a container of its own, and the way back
+
+def test_training_apart_holds_no_transaction_while_it_computes(engine, clean, monkeypatch):
+    from sqlalchemy.orm import sessionmaker
+
+    corpus(engine)
+    store, seen = MemoryStore(), []
+    compute = yasmama.fit
+
+    def watched(*args, **kw):
+        with engine.connect() as c:
+            seen.append(c.scalar(text("SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() "
+                                      "AND state LIKE 'idle in transaction%'")))
+        return compute(*args, **kw)
+
+    monkeypatch.setattr(yasmama, "fit", watched)
+    out = yasmama.train_apart(sessionmaker(bind=engine, expire_on_commit=False), store, S)
+    assert seen == [0] and out.set_aside is None
+    with Session(engine) as s:
+        row = s.scalar(select(LocalModel))
+        assert row.is_current and row.version == out.weights.version and store.get(row.object_key)
+        assert s.scalar(select(func.count()).select_from(TrainingExample)) == 36
+
+
+def test_the_limit_cuts_what_is_learnt_but_not_the_exam(engine, clean):
+    corpus(engine)
+    with Session(engine) as s, s.begin():
+        row = train(s, MemoryStore(), S.model_copy(update={"local_max_train": 24}))
+        held = sum(held_out(i) for i in s.scalars(select(TrainingExample.domain_id)))
+        assert row.train_examples == 24 and row.test_examples == held > 0
+
+
+def scores(right, pages, alone_right, alone):
+    return {"groups": {"ai": {"pages": pages, "correct": right,
+                              "thresholds": {"0.8": {"answered": alone, "correct": alone_right}}}}}
+
+
+def test_a_model_is_only_replaced_by_one_about_as_good():
+    old = scores(780, 1000, 390, 400)
+    assert yasmama.worse_than(scores(775, 1000, 390, 400), old) is None  # half a point: two trainings differ that much
+    assert "78.0 %" in yasmama.worse_than(scores(740, 1000, 390, 400), old)
+    assert "at least 0.8 sure" in yasmama.worse_than(scores(790, 1000, 480, 500), old)  # sure and wrong more often
+    assert yasmama.worse_than(scores(790, 1000, 90, 100), old) is None  # too few sure pages to tell
+
+
+def models(engine):
+    with Session(engine) as s:
+        return {m.version: (m.is_current, (m.metrics or {}).get("set_aside"), m.object_key is not None)
+                for m in s.scalars(select(LocalModel).order_by(LocalModel.trained_at))}
+
+
+def test_a_model_worse_in_the_exam_is_stored_but_not_used(engine, clean, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    store = trained(engine)
+    [first] = models(engine)
+    monkeypatch.setattr(yasmama, "worse_than", lambda new, old: "exam: worse")
+    for day in (1, 2, 3):
+        with Session(engine) as s, s.begin():
+            row = train(s, store, S.model_copy(update={"local_keep_models": 1}), now=datetime.now(UTC) + timedelta(days=day))
+            assert row.metrics["set_aside"] == "exam: worse"
+            last = row.version
+    state = models(engine)
+    assert state[first] == (True, None, True)  # still in use, and its weights are kept although three are newer
+    assert [v[0] for v in state.values()] == [True, False, False, False]
+    with Session(engine) as s, s.begin():  # a person may still choose it
+        assert yasmama.use(s, last) is None
+        assert "no kept weights" in yasmama.use(s, "nope")
+    assert models(engine)[last] == (True, None, True) and not models(engine)[first][0]
+
+
+def audited(engine, version, *, agree, differ):
+    """Pages the cascade would have answered but EVREN was asked too."""
+    with Session(engine) as s, s.begin():
+        domain_id = s.scalar(select(Domain.id).limit(1))
+        for i in range(agree + differ):
+            p = AIPrediction(domain_id=domain_id, provider="evren", model="m", prompt_version="p", taxonomy_version="2.0.0",
+                             validation_status=ValidationStatus.VALID, confidence=0.95, requires_human_review=False,
+                             primary_category_id="news" if i < agree else "e-commerce")
+            s.add(p)
+            s.flush()
+            s.add(LocalPrediction(domain_id=domain_id, ai_prediction_id=p.id, model_version=version,
+                                  primary_category_id="news", confidence=0.93, top=[["news", 0.93]]))
+
+
+def test_a_model_that_does_badly_in_real_work_makes_way_for_the_one_before(engine, clean):
+    from datetime import UTC, datetime, timedelta
+
+    store = trained(engine)
+    graduate(engine)
+    [first] = models(engine)
+    with Session(engine) as s, s.begin():
+        second = train(s, store, S, now=datetime.now(UTC) + timedelta(days=7)).version
+    graduate(engine)
+    audited(engine, second, agree=100, differ=20)
+    with Session(engine) as s, s.begin():
+        assert yasmama.step_back(s, S) is None  # bad, but too few pages to be sure
+    audited(engine, second, agree=40, differ=0)
+    with Session(engine) as s, s.begin():
+        assert yasmama.step_back(s, S) == "live: same answer as the AI on 140 of 160 pages it may answer alone"
+        assert yasmama.step_back(s, S) is None
+    state = models(engine)
+    assert state[first][0] and not state[second][0] and state[second][1].startswith("live:")
+
+    audited(engine, first, agree=100, differ=60)  # the earlier one fails too, and nothing is left behind it
+    with Session(engine) as s, s.begin():
+        assert yasmama.step_back(s, S)
+        row = s.scalar(select(LocalModel).where(LocalModel.is_current))
+        assert row.version == first and yasmama.graduated_categories(row.metrics) == set()  # it only watches now
+        assert yasmama.rival(s, store) is None  # and the next training takes over without beating it
+        assert "answers nothing alone" in yasmama.report(s, S)
+
+
+def test_a_model_that_does_well_stays(engine, clean):
+    trained(engine)
+    graduate(engine)
+    [version] = models(engine)
+    audited(engine, version, agree=196, differ=4)
+    with Session(engine) as s, s.begin():
+        assert yasmama.live_cascade(s, S, s.scalar(select(LocalModel))) == (196, 200)
+        assert yasmama.step_back(s, S) is None
+    assert models(engine)[version] == (True, None, True)
+
+
+def test_the_daily_check_trains_when_a_week_has_passed(engine, clean, monkeypatch):
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+    from sqlalchemy.orm import sessionmaker
+
+    sent = []
+    monkeypatch.setattr(classify_tasks, "get_settings", lambda: S)
+    monkeypatch.setattr(classify_tasks, "session_factory", lambda: sessionmaker(bind=engine))
+    monkeypatch.setattr(classify_tasks.yasmama_train, "apply_async", lambda **kw: sent.append(kw))
+    assert classify_tasks.yasmama_check.run() == "training"  # no model yet
+    trained(engine)
+    assert classify_tasks.yasmama_check.run() == "ok" and len(sent) == 1
+    with Session(engine) as s, s.begin():
+        s.execute(update(LocalModel).values(trained_at=datetime.now(UTC) - timedelta(days=7) + timedelta(minutes=5)))
+    assert classify_tasks.yasmama_check.run() == "training" and sent[-1] == {"expires": 12 * 3600}
+    monkeypatch.setattr(classify_tasks, "get_settings", lambda: Settings(_env_file=None, local_shadow=False))
+    assert classify_tasks.yasmama_check.run() == "off" and len(sent) == 2
+
+
+def test_training_has_a_worker_of_its_own():
+    """With 40,000 pages it takes over an hour: on the main worker it would hold one of two classification slots, and
+    Redis would hand the unacknowledged task out a second time after an hour."""
+    from pathlib import Path
+
+    import yaml
+
+    from backend.app.worker import celery_app
+
+    root = Path(__file__).resolve().parents[2] / "deployment"
+    services = yaml.safe_load((root / "docker-compose.yml").read_text())["services"]
+    worker = services["worker-train"]
+    assert worker["command"][worker["command"].index("-Q") + 1] == "train"
+    assert worker["networks"] == ["core"] and "CATEGORY_EVREN_API_KEY" not in worker["environment"]
+    assert "train" not in services["worker"]["command"][services["worker"]["command"].index("-Q") + 1].split(",")
+    assert "worker-train" in (root / "scripts/restore.sh").read_text()
+    task = celery_app.tasks["category.train.yasmama"]
+    assert celery_app.amqp.router.route({}, task.name)["queue"].name == "train"
+    assert task.acks_late is False and task.soft_time_limit >= 3 * 3600
 
 
 # --------------------------------------------------------------------------- over time (admin tab, report)

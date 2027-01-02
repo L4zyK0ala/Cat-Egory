@@ -106,11 +106,11 @@ class Settings(BaseSettings):
     local_shadow: bool = Field(default=False, description="record the local classifier's guess next to every AI answer")
     local_train_on_ai_labels: bool = Field(default=True, description="learn from confident AI labels too, not only "
                                            "from people's (turn off if the AI provider's terms forbid it)")
-    local_train_hours: int = Field(default=168, ge=1, description="retrain this often while shadow mode is on")
+    local_train_hours: int = Field(default=168, ge=1, description="retrain this often while shadow mode is on (checked daily)")
     local_min_examples: int = Field(default=5, ge=2, description="categories with fewer training pages are left out")
     local_min_train: int = Field(default=200, ge=10, description="do not train on fewer pages than this")
-    local_max_train: int = Field(default=20_000, ge=100,
-                                 description="newest pages used for training (worker memory: ~450 MB at 20,000)")
+    local_max_train: int = Field(default=32_000, ge=100, description="most pages learnt from, people's first; the held-out "
+                                 "fifth comes on top (worker-train: ~1.3 GB and ~80 minutes at 32,000)")
     local_text_chars: int = Field(default=2000, ge=200, description="characters of visible text kept per page")
     local_class_balance: float = Field(
         default=0.5, ge=0, le=1, description="weigh categories against their size when training: 0 = as they come "

@@ -5,7 +5,8 @@ decisions (weighted higher) and, unless ``local_train_on_ai_labels`` is off, con
 live publication thresholds: ``confidence_auto_approve`` for sensitive categories and
 ``confidence_auto_approve_ordinary`` for ordinary ones). Small categories weigh more than their page count
 (``local_class_balance``), and stratified/human-first sampling keeps rare categories and human decisions inside
-``local_max_train``. It runs on the CPU in the worker and costs nothing per page.
+``local_max_train``. It runs on the CPU and costs nothing per page; it is trained in a container of its own
+(``worker-train``), because that takes over an hour and more than a gigabyte.
 
 In **shadow mode** (``CATEGORY_LOCAL_SHADOW=true``) its guess after every AI answer is stored in
 ``local_predictions`` and compared, by ``report``, with the AI and with people; there it never publishes a category,
@@ -13,7 +14,8 @@ never opens a review and never says anything about threats. The Faz 3 cascade (`
 default, ``cascade_classify``) lets it answer confident pages of graduated ordinary categories instead of the AI;
 those answers (provider ``yasmama``) are kept out of the training labels and out of the live agreement.
 
-    python -m classification.yasmama train     # snapshot the labels, train, store the model (runs in the worker)
+    python -m classification.yasmama train     # snapshot the labels, train, store the model (runs in worker-train)
+    python -m classification.yasmama use VERSION   # go back to a model whose weights are still kept
     python -m classification.yasmama report    # held-out scores and live shadow agreement (Markdown)
 
 Model (v2): field-prefixed hashed word 1-2-grams (title, description/OG site name, body text), structural tokens
@@ -79,6 +81,13 @@ TOP = 3
 CHUNK = 1000
 BATCH = 2000  # pages hashed at a time
 MIN_PER_CATEGORY_REPORT = 5
+ALONE = 0.8  # the confidence the daily view follows: above it the model could one day answer without the AI
+# A new model replaces the one in use only if it is at most this much less often right on the same exam pages
+# (two trainings on the same pages already differ by a few tenths of a point).
+EXAM_SLACK = 0.01
+EXAM_MIN_ALONE = 200      # pages both must be ALONE sure of before that share is compared
+LIVE_MIN_AGREEMENT = 0.95  # in use: agreement with the AI on pages it may answer alone below which it is set aside
+LIVE_MIN_PAGES = 150
 _PATH_PART = re.compile(r"[a-z0-9]{2,32}")
 
 
@@ -623,15 +632,66 @@ def evaluate(model: Weights, examples: list[TrainingExample]) -> dict:
     return out
 
 
-def train(session: Session, store, settings: Settings, now: datetime | None = None) -> LocalModel | str:
-    """Snapshot, train, score and store a model. Returns the new current model, or why nothing was trained."""
-    started, now = time.monotonic(), now or datetime.now(UTC)
+@dataclass
+class Trained:
+    """A finished training, before it is stored."""
+    weights: Weights
+    metrics: dict
+    train_examples: int
+    test_examples: int
+    trained_at: datetime
+
+    @property
+    def set_aside(self) -> str | None:
+        return self.metrics.get("set_aside")
+
+
+def prepare(session: Session, settings: Settings) -> tuple[dict[str, int], list[TrainingExample]]:
     stats = snapshot(session, settings)
     # A fixed order: saga visits the rows in this order, and the model it stops at after MAX_ITER differs with it
     # (the planner's row order changes once the tables have statistics).
-    all_examples = list(session.scalars(select(TrainingExample).order_by(TrainingExample.domain_id)))
-    examples = select_examples(all_examples, settings.local_max_train)
-    learn = [e for e in examples if not held_out(e.domain_id)]
+    return stats, list(session.scalars(select(TrainingExample).order_by(TrainingExample.domain_id)))
+
+
+def rival(session: Session, store) -> Weights | None:
+    """The model in use, for the comparison on the exam pages. None: there is none, its weights cannot be read, or it
+    was set aside itself."""
+    row = session.scalar(select(LocalModel).where(LocalModel.is_current))
+    if row is None or row.object_key is None or (row.metrics or {}).get("set_aside"):
+        return None
+    try:
+        return Weights.from_bytes(store.get(row.object_key))
+    except Exception:  # noqa: BLE001 - without the old weights the new model is stored without a comparison
+        log.warning("the current local model could not be read", extra={"version": row.version}, exc_info=True)
+        return None
+
+
+def _shares(metrics: dict) -> dict[str, tuple[int, int]]:
+    """(right, pages) on all held-out pages and on those answered at ``ALONE``, people's and AI labels together."""
+    groups = list((metrics.get("groups") or {}).values())
+    alone = [g["thresholds"][str(ALONE)] for g in groups]
+    return {"all": (sum(g["correct"] for g in groups), sum(g["pages"] for g in groups)),
+            "alone": (sum(t["correct"] for t in alone), sum(t["answered"] for t in alone))}
+
+
+def worse_than(new: dict, old: dict) -> str | None:
+    """Why a model with the exam scores ``new`` must not replace one with ``old`` (the same pages), or None."""
+    ours, theirs = _shares(new), _shares(old)
+    for part, least, where in (("all", 1, "of the held-out pages"),
+                               ("alone", EXAM_MIN_ALONE, f"of those it was at least {ALONE} sure of")):
+        (right, pages), (old_right, old_pages) = ours[part], theirs[part]
+        if min(pages, old_pages) >= least and right / pages < old_right / old_pages - EXAM_SLACK:
+            return (f"exam: right on {100 * right / pages:.1f} % {where}, "
+                    f"the model in use on {100 * old_right / old_pages:.1f} %")
+    return None
+
+
+def build(examples: list[TrainingExample], stats: dict[str, int], settings: Settings, *, now: datetime,
+          current_model: Weights | None = None) -> Trained | str:
+    """Train on the examples and score the result on the held-out ones (no database). Returns why if it cannot."""
+    started = time.monotonic()
+    learn = select_examples([e for e in examples if not held_out(e.domain_id)], settings.local_max_train)
+    # every held-out page sits the exam: cutting it with local_max_train too made it smaller and unlike the real mix
     test = [e for e in examples if held_out(e.domain_id)]
     per_category = Counter(e.label for e in learn)
     classes = {c for c, n in per_category.items() if n >= settings.local_min_examples}
@@ -639,6 +699,7 @@ def train(session: Session, store, settings: Settings, now: datetime | None = No
     if len(learn) < settings.local_min_train or len(classes) < 2:
         return (f"not enough labelled pages: {len(learn)} in {len(classes)} categories "
                 f"(need {settings.local_min_train} in at least 2)")
+    learn.sort(key=lambda e: e.domain_id)
     version = now.strftime("%Y%m%d-%H%M%S")
     balance = class_weights(Counter(e.label for e in learn), settings.local_class_balance)
     model = fit([page_of(e) for e in learn], [e.label for e in learn],
@@ -652,23 +713,124 @@ def train(session: Session, store, settings: Settings, now: datetime | None = No
         "train_by_category": dict(sorted(per_category.items())),
         "too_small": sorted(c for c in per_category if c not in classes),
         "ai_labels": settings.local_train_on_ai_labels,
-        "seconds": round(time.monotonic() - started, 1),
-        "peak_memory_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024),
     }
+    if current_model is not None and (why := worse_than(metrics, evaluate(current_model, test))):
+        metrics["set_aside"] = why
+    metrics |= {"seconds": round(time.monotonic() - started, 1),
+                "peak_memory_mb": round(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024)}
+    return Trained(model, metrics, len(learn), len(test), now)
+
+
+def keep(session: Session, store, trained: Trained, settings: Settings) -> LocalModel:
+    """Store a trained model. It becomes the current one unless the exam set it aside."""
+    version = trained.weights.version
     key = f"models/yasmama/{version}.npz"
-    store.put(key, model.to_bytes(), "application/octet-stream")
-    session.execute(update(LocalModel).where(LocalModel.is_current).values(is_current=False))
-    row = LocalModel(version=version, object_key=key, is_current=True, train_examples=len(learn),
-                     test_examples=len(test), metrics=metrics, trained_at=now)
+    store.put(key, trained.weights.to_bytes(), "application/octet-stream")
+    if not trained.set_aside:
+        session.execute(update(LocalModel).where(LocalModel.is_current).values(is_current=False))
+    row = LocalModel(version=version, object_key=key, is_current=not trained.set_aside,
+                     train_examples=trained.train_examples, test_examples=trained.test_examples,
+                     metrics=trained.metrics, trained_at=trained.trained_at)
     session.add(row)
     session.flush()
     for old in session.scalars(select(LocalModel).where(LocalModel.object_key.is_not(None))
                                .order_by(LocalModel.trained_at.desc()).offset(settings.local_keep_models)):
+        if old.is_current:  # newer ones were set aside: the one in use keeps its weights
+            continue
         store.delete(old.object_key)
         old.object_key = None
-    log.info("Yaş Mama trained", extra={"version": version, "train": len(learn), "test": len(test),
-                                        "temperature": model.temperature, "seconds": metrics["seconds"]})
+    log.log(logging.WARNING if trained.set_aside else logging.INFO, "Yaş Mama trained",
+            extra={"version": version, "train": row.train_examples, "test": row.test_examples,
+                   "set_aside": trained.set_aside, "seconds": trained.metrics["seconds"]})
     return row
+
+
+def train(session: Session, store, settings: Settings, now: datetime | None = None) -> LocalModel | str:
+    """Snapshot, train, score and store a model in the caller's transaction. Returns it, or why nothing was trained."""
+    stats, examples = prepare(session, settings)
+    trained = build(examples, stats, settings, now=now or datetime.now(UTC), current_model=rival(session, store))
+    return trained if isinstance(trained, str) else keep(session, store, trained, settings)
+
+
+def train_apart(sessions, store, settings: Settings, now: datetime | None = None) -> Trained | str:
+    """``train`` with no transaction open during the hour of computing (an open one keeps PostgreSQL from cleaning up
+    old row versions in every table). ``sessions`` is the session factory."""
+    with sessions() as session, session.begin():
+        stats, examples = prepare(session, settings)
+        in_use = rival(session, store)
+        session.expunge_all()  # the pages are read after the commit
+    trained = build(examples, stats, settings, now=now or datetime.now(UTC), current_model=in_use)
+    if not isinstance(trained, str):
+        with sessions() as session, session.begin():
+            keep(session, store, trained, settings)
+    return trained
+
+
+# --------------------------------------------------------------------------- the way back
+
+
+def training_due(session: Session, settings: Settings, now: datetime | None = None) -> bool:
+    """The newest model (in use or set aside) is ``local_train_hours`` old. Asked once a day, so a training lost to a
+    restart or a power cut is made up the next day; the hour's grace keeps a weekly training weekly."""
+    newest = session.scalar(select(func.max(LocalModel.trained_at)))
+    age = timedelta(hours=settings.local_train_hours - 1)
+    return newest is None or newest <= (now or datetime.now(UTC)) - age
+
+
+def live_cascade(session: Session, settings: Settings, row: LocalModel) -> tuple[int, int]:
+    """(same as the AI, compared) over pages this model would have answered alone but the AI was asked too: the audit
+    sample, mostly. Its other confident guesses are no measure: the more a model answers itself, the harder the rest."""
+    graduated = graduated_categories(row.metrics, min_precision=settings.local_cascade_min_precision,
+                                     min_samples=settings.local_cascade_min_samples,
+                                     sensitive=settings.local_cascade_sensitive)
+    if not graduated:
+        return 0, 0
+    sure = case((LocalPrediction.primary_category_id.in_(SENSITIVE),
+                 max(SENSITIVE_THRESHOLD, settings.local_cascade_threshold)), else_=settings.local_cascade_threshold)
+    same = LocalPrediction.primary_category_id == AIPrediction.primary_category_id
+    compared, agree = session.execute(
+        select(func.count(), func.count().filter(same))
+        .select_from(LocalPrediction).join(AIPrediction, AIPrediction.id == LocalPrediction.ai_prediction_id)
+        .where(LocalPrediction.model_version == row.version, AIPrediction.provider != CASCADE_PROVIDER,
+               LocalPrediction.primary_category_id.in_(graduated), LocalPrediction.confidence >= sure,
+               _confident(settings))).one()
+    return agree, compared
+
+
+def step_back(session: Session, settings: Settings) -> str | None:
+    """Set the current model aside when it disagrees with the AI too often on the pages it may answer alone, and go back
+    to the newest earlier model that was not set aside. Without one it stays, but answers nothing alone. Returns why."""
+    row = session.scalar(select(LocalModel).where(LocalModel.is_current).with_for_update())
+    if row is None or (row.metrics or {}).get("set_aside"):
+        return None
+    agree, compared = live_cascade(session, settings, row)
+    if compared < LIVE_MIN_PAGES or agree / compared >= LIVE_MIN_AGREEMENT:
+        return None
+    why = f"live: same answer as the AI on {agree} of {compared} pages it may answer alone"
+    row.metrics = {**row.metrics, "set_aside": why}
+    earlier = next((m for m in session.scalars(
+        select(LocalModel).where(LocalModel.object_key.is_not(None), LocalModel.trained_at < row.trained_at)
+        .order_by(LocalModel.trained_at.desc())) if not (m.metrics or {}).get("set_aside")), None)
+    if earlier is not None:
+        row.is_current = False
+        session.flush()
+        earlier.is_current = True
+    session.flush()
+    log.warning("Yaş Mama model set aside", extra={"version": row.version, "why": why,
+                                                   "now": earlier.version if earlier else None})
+    return why
+
+
+def use(session: Session, version: str) -> str | None:
+    """Make a stored model the current one by hand. Returns why if it cannot."""
+    row = session.scalar(select(LocalModel).where(LocalModel.version == version))
+    if row is None or row.object_key is None:
+        return f"no kept weights for {version}"
+    session.execute(update(LocalModel).where(LocalModel.is_current).values(is_current=False))
+    row.is_current = True
+    row.metrics = {k: v for k, v in row.metrics.items() if k != "set_aside"}
+    session.flush()
+    return None
 
 
 # --------------------------------------------------------------------------- shadow mode
@@ -748,10 +910,11 @@ def graduated_categories(
     sensitive: Iterable[str] = (),
 ) -> set[str]:
     """Categories the cascade may answer: ordinary ones whose held-out precision at ``ALONE`` meets the gate, and
-    the listed ``sensitive`` ones whose held-out precision at ``SENSITIVE_THRESHOLD`` meets the stricter one."""
+    the listed ``sensitive`` ones whose held-out precision at ``SENSITIVE_THRESHOLD`` meets the stricter one. None for
+    a model that was set aside."""
     from classification.confidence import SENSITIVE
 
-    if not metrics:
+    if not metrics or metrics.get("set_aside"):
         return set()
     allowed = set(sensitive) & SENSITIVE
     graduated: set[str] = set()
@@ -948,6 +1111,8 @@ def report(session: Session, settings: Settings, now: datetime | None = None, da
         f"peak memory {m.get('peak_memory_mb')} MB.",
         "",
     ]
+    if m.get("set_aside"):
+        out += [f"Set aside, it answers nothing alone ({m['set_aside']}).", ""]
     names = {"human": "people's labels", "ai": "confident AI labels"}
     # JSONB does not keep key order (it sorts keys by length), so the order is set here
     groups = m.get("groups", {})
@@ -994,7 +1159,11 @@ def report(session: Session, settings: Settings, now: datetime | None = None, da
     return "\n".join(out)
 
 
-ALONE = 0.8  # the confidence the daily view follows: above it the model could one day answer without the AI
+def _confident(settings: Settings):
+    """SQL: the joined AI answer is valid and as sure as publication asks (so its category can be compared with)."""
+    ordinary = settings.confidence_auto_approve_ordinary or settings.confidence_auto_approve
+    least = case((AIPrediction.primary_category_id.in_(SENSITIVE), settings.confidence_auto_approve), else_=ordinary)
+    return (AIPrediction.validation_status == ValidationStatus.VALID) & (AIPrediction.confidence >= least)
 
 
 def live(session: Session, settings: Settings, *, now: datetime | None = None, days: int = 30) -> dict:
@@ -1006,15 +1175,9 @@ def live(session: Session, settings: Settings, *, now: datetime | None = None, d
     now = now or datetime.now(UTC)
     zone = timezone(timedelta(hours=settings.app_utc_offset_hours))
     since = local_midnight(now, settings.app_utc_offset_hours) - timedelta(days=days - 1)
-    ordinary = settings.confidence_auto_approve_ordinary or settings.confidence_auto_approve
-    min_conf = case(
-        (AIPrediction.primary_category_id.in_(SENSITIVE), settings.confidence_auto_approve),
-        else_=ordinary,
-    )
     rows = session.execute(
         select(LocalPrediction.created_at, LocalPrediction.model_version, LocalPrediction.primary_category_id,
-               LocalPrediction.confidence, AIPrediction.primary_category_id.label("ai"),
-               (AIPrediction.validation_status == ValidationStatus.VALID) & (AIPrediction.confidence >= min_conf))
+               LocalPrediction.confidence, AIPrediction.primary_category_id.label("ai"), _confident(settings))
         .outerjoin(AIPrediction, AIPrediction.id == LocalPrediction.ai_prediction_id)
         # a cascade guess points at its own answer, not at the AI's: comparing them would always agree
         .where(LocalPrediction.created_at >= since, AIPrediction.provider.is_distinct_from(CASCADE_PROVIDER))
@@ -1062,21 +1225,28 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("train", help="snapshot the labels, train and store a model (no AI calls)")
     p = sub.add_parser("report", help="held-out scores and live shadow agreement (Markdown)")
     p.add_argument("--days", type=int, default=30, help="live window (default 30)")
+    p = sub.add_parser("use", help="make a model whose weights are still kept the current one")
+    p.add_argument("version", help="e.g. 20261208-054708")
     args = parser.parse_args(argv)
 
     from common.config import get_settings
     from database.session import session_factory
 
     settings = get_settings()
-    with session_factory()() as session, session.begin():
-        if args.command == "train":
-            from crawler.storage import S3Store
+    if args.command == "train":
+        from crawler.storage import S3Store
 
-            result = train(session, S3Store(settings), settings)
-            if isinstance(result, str):
-                print(result, file=sys.stderr)
-                return 1
-            print(f"trained {result.version}: {result.train_examples} pages, {result.test_examples} held out")
+        result = train_apart(session_factory(), S3Store(settings), settings)
+        if isinstance(result, str):
+            print(result, file=sys.stderr)
+            return 1
+        print(f"trained {result.weights.version}: {result.train_examples} pages, {result.test_examples} held out")
+        if result.set_aside:
+            print(f"set aside, the model in use stays ({result.set_aside})")
+    with session_factory()() as session, session.begin():
+        if args.command == "use" and (why := use(session, args.version)):
+            print(why, file=sys.stderr)
+            return 1
         print(report(session, settings, days=getattr(args, "days", 30)))
     return 0
 

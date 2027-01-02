@@ -10,7 +10,7 @@ type Threshold = { threshold: number; answered: number; correct: number };
 type Group = { pages: number; correct: number; thresholds: Threshold[] };
 type Model = { version: string; trained_at: string; current: boolean; train_examples: number; test_examples: number;
   ai_labels: boolean | null; seconds: number | null; peak_memory_mb: number | null;
-  class_balance: number | null; macro_recall: number | null; human: Group | null; ai: Group | null };
+  class_balance: number | null; macro_recall: number | null; set_aside?: string | null; human: Group | null; ai: Group | null };
 type Day = { day: string; models: string[]; guesses: number; compared: number; agree: number; alone: number;
   alone_agree: number };
 type Data = { shadow: boolean; cascade?: boolean; cascade_threshold?: number; graduated?: string[]; cascade_saved?: number;
@@ -225,7 +225,9 @@ function View({ api }: { api: string }) {
               <th className="num">{peopleName}</th><th className="num">{aiName}</th><th className="num">{macroName}</th>
               <th className="num">{t("Balance", "Denge")}</th><th className="num">{t("Time", "Süre")}</th></tr></thead>
             <tbody>{[...data.models].reverse().map((m) => (
-              <tr key={m.version}><td className="mono small">{m.version}{m.current && <> <span className="badge ok">{t("current", "güncel")}</span></>}</td>
+              <tr key={m.version}><td className="mono small">{m.version}{m.current && <> <span className="badge ok">{t("current", "güncel")}</span></>}
+                {m.set_aside && <> <span className="badge" title={m.set_aside}>{m.set_aside.startsWith("exam")
+                  ? t("not used: worse in the exam", "kullanılmadı: sınavda daha kötü") : t("set aside: worse in real work", "bırakıldı: gerçek işte kötü")}</span></>}</td>
                 <td>{f.when(m.trained_at)}</td><td className="num">{f.num(m.train_examples)}</td>
                 <td className="num">{m.human ? f.pct(ratio(m.human.correct, m.human.pages)) : "–"}</td>
                 <td className="num">{m.ai ? f.pct(ratio(m.ai.correct, m.ai.pages)) : "–"}</td>

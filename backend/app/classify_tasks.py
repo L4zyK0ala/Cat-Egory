@@ -109,21 +109,39 @@ def shadow_guess(session: Session, scan: ScanResult, ai_prediction_id: int | Non
         log.warning("local shadow guess failed", extra={"scan_result_id": scan.id}, exc_info=True)
 
 
-@celery_app.task(name="category.classify.yasmama_train", ignore_result=True, soft_time_limit=1800, time_limit=1900)
+# Acknowledged at the start: Redis hands an unacknowledged task out again after an hour, and a training takes longer. One
+# lost to a restart is made up by the next day's yasmama_check.
+@celery_app.task(name="category.train.yasmama", ignore_result=True, acks_late=False,
+                 soft_time_limit=4 * 3600, time_limit=4 * 3600 + 120)
 def yasmama_train() -> str:
-    """Weekly retraining of Yaş Mama while shadow mode is on (no AI calls)."""
-    from classification.yasmama import train
+    """Retraining of Yaş Mama while shadow mode is on (no AI calls), on the worker-train container."""
+    from classification.yasmama import train_apart
     from crawler.storage import S3Store
 
     settings = get_settings()
     if not settings.local_shadow:
         return "off"
-    with session_factory()() as session, session.begin():
-        result = train(session, S3Store(settings), settings)
+    result = train_apart(session_factory(), S3Store(settings), settings)
     if isinstance(result, str):
         log.info("local model not trained", extra={"reason": result})
         return "skipped"
-    return result.version
+    return result.weights.version
+
+
+@celery_app.task(name="category.maintenance.yasmama_check", ignore_result=True)
+def yasmama_check() -> str:
+    """Once a day: set the current Yaş Mama model aside if it does badly in real work, and train when one is due."""
+    from classification.yasmama import step_back, training_due
+
+    settings = get_settings()
+    if not settings.local_shadow:
+        return "off"
+    with session_factory()() as session, session.begin():
+        why = step_back(session, settings)
+        due = training_due(session, settings)
+    if due:
+        yasmama_train.apply_async(expires=12 * 3600)
+    return "training" if due else "stepped back" if why else "ok"
 
 
 @celery_app.task(name="category.classify.scan", bind=True, ignore_result=True, max_retries=3,

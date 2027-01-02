@@ -17,6 +17,13 @@ release may contain breaking changes.
   home page, the monthly report, the RSS and MISP feeds and the brand in reports to USOM. What is scanned does not change.
   "Vodafone TR" is shown as Vodafone, since many of those sites are after customers in Italy and Spain.
 
+- **Yaş Mama learns from twice the pages.** Our own classifier learns from 32,000 pages instead of 16,000 and is examined on
+  every page set aside for the exam, 8,000 instead of 4,000. Training runs in a container of its own (`worker-train`), so
+  classification does not wait for it.
+- **A new Yaş Mama has to earn its place.** It sits the same exam as the one in use and is not used if it does worse. One
+  that disagrees with EVREN too often in real work is set aside for the one before it. A training missed because of a
+  restart or a power cut is made up the next day.
+
 ### Website
 - **A new home page.** It was a dashboard for the maintainer: tiles, bars, a scan chart. Now it shows what a visitor can do:
   the categories as a shelf, a clothes rail that leads to the setup that fits, the brands on the hooks, who decides and how

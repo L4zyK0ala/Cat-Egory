@@ -304,12 +304,13 @@ same); compare it with earlier models in the admin tab before keeping the settin
 guesses after every AI answer and stores the guess in `local_predictions`. It never publishes, never opens a
 review and never says anything about threats; a failure in it never affects the classification.
 
-Switch on: set `CATEGORY_LOCAL_SHADOW=true` in `.env`, `$DC up -d` (migration `0011`, beat schedules the weekly
-retraining), then train once by hand, since the first scheduled run comes a week later:
+Switch on: set `CATEGORY_LOCAL_SHADOW=true` in `.env` and `$DC up -d`. The daily check at 05:00 (Türkiye) trains the first
+model and then a new one every week. By hand:
 
 ```bash
-$DC exec -T worker python -m classification.yasmama train       # snapshot + train + report (~5 min at 20,000 pages)
-$DC exec -T worker python -m classification.yasmama report      # any time; --days 7 for a shorter live window
+$DC exec -T worker-train python -m classification.yasmama train < /dev/null    # over an hour at 40,000 labelled pages
+$DC exec -T worker python -m classification.yasmama report < /dev/null         # any time; --days 7 for a shorter window
+$DC exec -T worker python -m classification.yasmama use 20261208-054708 < /dev/null   # go back to a kept model
 ```
 
 - **Training data** lives in `training_examples`: label, origin, title, description and the first 2,000 characters
@@ -325,9 +326,28 @@ $DC exec -T worker python -m classification.yasmama report      # any time; --da
   marked, pages compared per day, held-out accuracy of every weekly model, and the current model per threshold and
   category. The admin API serves them at `GET /api/v1/admin/yasmama?days=`; the public API has no such route.
 - **Model:** hashed word and character n-grams, TF-IDF, logistic regression; ~15 MB of weights per version in the
-  object store (`models/yasmama/`, the last 4 kept), loaded without pickle. Training uses the newest
-  `CATEGORY_LOCAL_MAX_TRAIN` pages (20,000; ~450 MB of extra memory for ~5 minutes, which is why the worker's limit
-  is 1.5 GB) and runs on the `classify` queue every `CATEGORY_LOCAL_TRAIN_HOURS` (168).
+  object store (`models/yasmama/`, the last 4 and the one in use kept), loaded without pickle.
+- **Training** runs in a container of its own, `worker-train` (queue `train`, 2.5 GB, one core, no AI key, no internet),
+  so it takes neither memory nor a slot from classification. It learns from at most `CATEGORY_LOCAL_MAX_TRAIN` pages
+  (32,000), people's labels first, then the AI's filled up from the smallest categories; the held-out fifth comes on top and
+  is never cut. Measured on 2027-01-02 on a busy host: 32,000 pages took 80 minutes and 1.3 GB, 16,000 took 38 minutes and
+  0.85 GB. No database transaction is open while it computes.
+- **Why the balance stays at 0.5:** tried on 2027-01-02 with 32,000 pages to learn from and the same 8,143 held-out pages.
+  At 0.7 the category average rose from 53 to 61 %, but the model could answer 1,010 of those pages alone instead of 1,711,
+  equally reliably (99.9 and 99.8 % right). At 0.9 it was not sure enough to answer any. The small categories that gain are
+  not ones it may answer alone, so EVREN would only get more work.
+- **When:** `category.maintenance.yasmama_check` runs once a day and starts a training when the newest model is
+  `CATEGORY_LOCAL_TRAIN_HOURS` (168) old. A training lost to a restart or a power cut is made up the next day.
+
+**A new model has to earn its place.** Two checks, both shown in the admin tab under *Weekly models*:
+
+- **In the exam.** The model in use sits the same held-out pages as the new one. If the new one is right on over a point less
+  of them, or of those it is at least 0.8 sure of, it is stored but not used, and the old one stays (`EXAM_SLACK` in
+  `classification/yasmama.py`).
+- **In real work.** Every day the check looks at the pages the model in use may answer alone but EVREN was asked too (the
+  audit sample below). Under 95 % the same answer on at least 150 pages, the model is set aside and the newest earlier
+  one that was not takes over. If there is none, the model stays in shadow mode only and EVREN answers everything until
+  the next training (`LIVE_MIN_*`).
 
 Letting it answer on its own is a separate decision, taken from these numbers: the cascade below.
 
@@ -1191,7 +1211,8 @@ Docker interface).
 findings, and scans a person queues at that priority. They may use one crawl slot above
 `CATEGORY_MAX_IN_FLIGHT_SCANS` (`CATEGORY_FAST_LANE_EXTRA_SLOTS`). Their scan and classification steps run on
 the `fast` queue, which the `worker-fast` container works through on its own. Routine scanning also has its own
-`worker-scan` container (queue `scan`: dispatch, DNS pre-check, storing results). Long AI calls on the main
+`worker-scan` container (queue `scan`: dispatch, DNS pre-check, storing results), and the weekly training of Yaş Mama its
+`worker-train`. Long AI calls on the main
 `worker` cannot starve it; on 2026-11-15 they did, and scanning stopped for an hour (**scheduler stopped** alert). The crawler reads `crawl-fast`
 before `crawl`.
 

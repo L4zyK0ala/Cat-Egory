@@ -74,6 +74,7 @@ flowchart LR
 |---|---|---|---|---|
 | API | `backend/` | `uvicorn backend.app.main:app` | Postgres, Redis, object store | AI provider, the open internet |
 | Worker | `backend/app/worker.py` + `classification/`, `integrations/`, `feeds/` | `celery worker -Q classify,ingest,feeds,maintenance` | Postgres, Redis, object store, AI provider, source feed URLs (allow-listed) | arbitrary user URLs |
+| Training | `classification/yasmama.py` | `celery worker -Q train` (weekly) | Postgres, Redis, object store | AI provider, the internet |
 | Crawler | `crawler/` | `celery worker -Q crawl` in its own image | Redis, object store, internet through the egress proxy | Postgres (no DB credentials at all) |
 | Scheduler | `backend/app/worker.py` | `celery beat` | Redis | — |
 | AI providers | `ai_providers/` | library | the provider's HTTPS endpoint | — |

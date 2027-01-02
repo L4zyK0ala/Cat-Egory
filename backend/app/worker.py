@@ -9,6 +9,7 @@
 * ``maintenance`` – health checks, retention, retries
 * ``fast``, ``crawl-fast`` – the threat fast lane: scan and classification steps (``fast``, own worker) and crawling
   (``crawl-fast``, read before ``crawl``) of suspected threats, so routine work never delays them
+* ``train``       – the weekly training of Yaş Mama, over an hour and a gigabyte, on its own worker (worker-train)
 """
 from __future__ import annotations
 
@@ -24,7 +25,7 @@ from kombu import Queue
 
 from common.config import get_settings
 
-QUEUES = ("crawl", "scan", "classify", "ingest", "feeds", "maintenance", "fast", "crawl-fast")
+QUEUES = ("crawl", "scan", "classify", "ingest", "feeds", "maintenance", "fast", "crawl-fast", "train")
 
 settings = get_settings()
 celery_app = Celery("category", broker=settings.redis_url, backend=settings.redis_url,
@@ -46,7 +47,8 @@ celery_app.conf.update(
     task_queues=[Queue(q) for q in QUEUES],
     task_routes={"category.crawl.*": {"queue": "crawl"}, "category.scan.*": {"queue": "scan"},
                  "category.classify.*": {"queue": "classify"},
-                 "category.ingest.*": {"queue": "ingest"}, "category.feeds.*": {"queue": "feeds"}},
+                 "category.ingest.*": {"queue": "ingest"}, "category.feeds.*": {"queue": "feeds"},
+                 "category.train.*": {"queue": "train"}},
     beat_schedule={
         "provider-health": {"task": "category.maintenance.provider_health", "schedule": 300.0},
         "scan-dispatch": {"task": "category.scan.dispatch", "schedule": 10.0, "options": {"expires": 9}},
@@ -90,10 +92,10 @@ celery_app.conf.update(
     },
     timezone="UTC",
 )
-if settings.local_shadow:  # retrain Yaş Mama, the local classifier, while in shadow mode (classification/yasmama.py)
-    celery_app.conf.beat_schedule["yasmama-train"] = {"task": "category.classify.yasmama_train",
-                                                    "schedule": settings.local_train_hours * 3600.0,
-                                                    "options": {"expires": 3600}}
+if settings.local_shadow:  # Yaş Mama, the local classifier: 05:00 in Türkiye, after the backup and the nightly patch
+    celery_app.conf.beat_schedule["yasmama-check"] = {
+        "task": "category.maintenance.yasmama_check",
+        "schedule": crontab(minute=0, hour=(5 - settings.app_utc_offset_hours) % 24), "options": {"expires": 6 * 3600}}
 
 
 # ----------------------------------------------------------------------------- heartbeats

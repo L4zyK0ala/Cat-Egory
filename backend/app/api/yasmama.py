@@ -53,6 +53,7 @@ class Model(BaseModel):
     temperature: float | None = None
     ece: float | None = None
     format_version: int | None = None
+    set_aside: str | None = None  # why it is not used ("exam: ..." after training, "live: ..." later)
     human: Group | None  # held-out pages a person labelled
     ai: Group | None     # held-out pages with a confident AI label
 
@@ -108,6 +109,7 @@ def _model(row: LocalModel) -> Model:
                  seconds=m.get("seconds"), peak_memory_mb=m.get("peak_memory_mb"),
                  class_balance=m.get("class_balance"), macro_recall=m.get("macro_recall", _macro(m)),
                  temperature=m.get("temperature"), ece=m.get("ece"), format_version=m.get("format_version"),
+                 set_aside=m.get("set_aside"),
                  human=_group(groups.get("human")), ai=_group(groups.get("ai")))
 
 
