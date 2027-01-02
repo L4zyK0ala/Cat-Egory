@@ -35,6 +35,8 @@ release may contain breaking changes.
   Control or Do Not Track are left out. The privacy page explains it and names Google Drive as the place of the encrypted backups.
 - **Phones get their own drawings.** The network on `/setup` was cut off at both sides; on a phone the internet now stands above
   it and every label is in the picture. The hooks on the home page show all five names instead of three.
+- **Mr Kostüm swims on the home page.** With a mask, a snorkel and flippers he follows four fish behind the hooks. He stays still
+  for visitors who prefer reduced motion, and on phones the names hang a little lower to leave him room.
 - The suggestion form has labels and says what really happens to a suggestion; the file button of the bulk lookup speaks the
   page's language and no longer sticks out on phones.
 - Links no longer prefetch. One look at `/categories` made 62 requests, and three pages opened within seconds ran into the

@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { categoryName, intl, type Locale, type T } from "@/lib/i18n";
 import CostumedCat, { type Outfit } from "./CostumedCat";
 import Garment from "./Garment";
+import Snorkeler from "./Snorkeler";
 
 // The three pictures of the home page: the shelf of categories, the clothes rail and the hooks. The monthly infographic
 // (InfographicCards.tsx) draws the same world at a fixed size.
@@ -112,6 +113,8 @@ function Sea({ brands, places, width, height, className, n, word, label }: { bra
   return (
     <svg className={`hooks ${className}`} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <path className="water" d={`${WATER}V${height + 10}H-1120z`} />
+      <g transform={`translate(0 85) scale(${className === "wide" ? 0.7 : 0.64})`}><Snorkeler id={`swim-${className}`} /></g>
+      <path className="water over" d={`${WATER}V${height + 10}H-1120z`} />
       <path {...D} className="wave" d={WATER} />
       {places.map(([x, y], i) => <path key={brands[i].key} className="string" d={`M${x} 0V${y}`} strokeWidth="3.5" />)}
       {places.map(([x, y], i) => {
@@ -140,12 +143,13 @@ export function Hooks({ brands, locale, t }: { brands: Count[]; locale: Locale; 
   const label = t("Most imitated brands: ", "En çok taklit edilen markalar: ") + top.map((b) => `${b.key} ${n(b.count)}`).join(", ");
   const high = top[0].count, low = top[top.length - 1].count;
   const wide = top.map((b, i): [number, number] => [560 + (i - (top.length - 1) / 2) * 205, 72 + (high === low ? 0.5 : (b.count - low) / (high - low)) * 105]);
-  // on a phone the two most imitated names hang lower, their strings between the three cards above
-  const phone = ([[181, 232], [359, 232], [92, 72], [270, 72], [448, 72]] as [number, number][]).slice(0, top.length);
+  // on a phone the two most imitated names hang lower, their strings between the three cards above; the swimmer needs the
+  // water above the cards
+  const phone = ([[181, 272], [359, 272], [92, 112], [270, 112], [448, 112]] as [number, number][]).slice(0, top.length);
   const few = top.length < 5;
   const shared = { n, word, label };
   return (<>
     <Sea className="wide" brands={top} places={wide} width={1120} height={350} {...shared} />
-    <Sea className="narrow" brands={top} places={few ? wide.slice(0, 3).map(([, y], i) => [92 + i * 178, y]) : phone} width={540} height={few ? 350 : 408} {...shared} />
+    <Sea className="narrow" brands={top} places={few ? wide.slice(0, 3).map(([, y], i) => [92 + i * 178, y + 40]) : phone} width={540} height={few ? 390 : 448} {...shared} />
   </>);
 }

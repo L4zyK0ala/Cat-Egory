@@ -55,6 +55,29 @@ main:has(.home) + footer { margin-top: 0; }
 .hooks .water { fill: var(--sea); } .hooks .string { stroke: var(--string); }
 .hooks .brand-name { font-family: var(--serif); font-weight: 700; }
 .hooks text { font-family: var(--sans); }
+/* the snorkeler: crosses the sea behind the cards. 1 svg unit is 1px up to 70rem wide, so beyond that the way is as long as
+   the window; --mid is the middle of the picture, --half the part of it that shows on either side and --size the scale in HomeScenes.tsx. */
+.hooks .water.over { fill-opacity: .32; }
+.hooks.wide { --mid: 560px; --half: max(50vw, 560px); --size: .7; --rest: 200px; } .hooks.narrow { --mid: 270px; --half: 270px; --size: .64; --rest: 194px; }
+.snorkeler { transform: translateX(var(--rest)); }
+@media (prefers-reduced-motion: no-preference) {
+  .snorkeler { animation: swim-across 30s linear infinite; }
+  .hooks.narrow .snorkeler { animation-duration: 18s; }
+  .snorkeler .float { animation: swim-bob 2.4s ease-in-out infinite alternate; }
+  .snorkeler .kick { animation: swim-kick .5s ease-in-out infinite alternate; }
+  .snorkeler .kick.late { animation-direction: alternate-reverse; }
+  .snorkeler .reach { animation: swim-reach 1.5s ease-in-out infinite alternate; transform-box: view-box; transform-origin: 134px 54px; }
+  .snorkeler .dart { animation: swim-dart 1.7s ease-in-out infinite alternate; }
+  .snorkeler .dart.late { animation-delay: -1.1s; }
+  .snorkeler .bubbles circle { animation: swim-bubble 2.2s ease-in infinite; }
+  .snorkeler .bubbles circle:nth-child(2) { animation-delay: -.8s; } .snorkeler .bubbles circle:nth-child(3) { animation-delay: -1.5s; }
+}
+@keyframes swim-across { from { transform: translateX(calc((var(--mid) - var(--half)) / var(--size) - 440px)); } to { transform: translateX(calc((var(--mid) + var(--half)) / var(--size) + 60px)); } }
+@keyframes swim-bob { from { transform: translateY(-2px) rotate(-1deg); } to { transform: translateY(4px) rotate(1deg); } }
+@keyframes swim-kick { from { transform: rotate(-16deg); } to { transform: rotate(16deg); } }
+@keyframes swim-reach { from { transform: rotate(-7deg); } to { transform: rotate(9deg); } }
+@keyframes swim-dart { from { transform: translate(-5px, 3px); } to { transform: translate(9px, -4px); } }
+@keyframes swim-bubble { from { transform: none; opacity: .9; } to { transform: translate(4px, -34px); opacity: 0; } }
 .under-water { position: relative; background: var(--sea); padding: .5rem 0 2.25rem; }
 .under-water .wrap { display: flex; flex-wrap: wrap; gap: .75rem 2rem; align-items: center; justify-content: space-between; }
 .under-water p { margin: 0; max-width: 46em; flex: 1 1 24rem; }
